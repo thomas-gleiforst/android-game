@@ -1,0 +1,92 @@
+package com.thomasgleiforst.androidgame
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.thomasgleiforst.androidgame.common.rememberHighScores
+
+enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
+    HILL_RIDER(
+        "Hill Rider",
+        "Physics driving over endless hills. Hold right for gas, left for brake. Grab fuel, don't land on your head.",
+        "m", Color(0xFF66BB6A),
+    ),
+    DROP_MERGE(
+        "Drop & Merge",
+        "Drop numbered tiles into columns. Matching neighbours merge and can chain. Don't fill the board.",
+        "pts", Color(0xFF42A5F5),
+    ),
+    TINY_TOWERS(
+        "Tiny Towers",
+        "Tap grass to build a tower, tap a tower to upgrade it. Hold off the waves for as long as you can.",
+        "waves", Color(0xFFFFA726),
+    ),
+    DODGE(
+        "Dodge",
+        "Drag to dodge falling blocks. They keep getting faster.",
+        "s", Color(0xFFEF5350),
+    ),
+}
+
+@Composable
+fun MenuScreen(onPlay: (Game) -> Unit) {
+    val scores = rememberHighScores()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(Color(0xFF101418))
+            .safeDrawingPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Prototypes", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Text("Pick one to try. Everything runs offline.", color = Color(0xFFB0BEC5))
+            Spacer(Modifier.height(4.dp))
+            Game.entries.forEach { game ->
+                Card(
+                    onClick = { onPlay(game) },
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2329)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.padding(18.dp)) {
+                        Text(game.title, color = game.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(game.blurb, color = Color(0xFFCFD8DC))
+                        val best = scores.best(game.name)
+                        if (best > 0) {
+                            Spacer(Modifier.height(8.dp))
+                            Text("Best: $best ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,76 @@
+package com.thomasgleiforst.androidgame.merge
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class MergeBoardTest {
+
+    private fun board() = MergeBoard(columns = 3, rows = 3, random = Random(1))
+
+    @Test
+    fun tileFallsToBottom() {
+        val b = board()
+        b.next = 2
+        assertTrue(b.drop(1))
+        assertEquals(2, b[1, 0])
+    }
+
+    @Test
+    fun equalTilesMerge() {
+        val b = board()
+        b[0, 0] = 4
+        b.next = 4
+        b.drop(0)
+        assertEquals(8, b[0, 0])
+        assertEquals(0, b[0, 1])
+        assertEquals(8, b.score)
+    }
+
+    @Test
+    fun mergesChainAfterGravity() {
+        val b = board()
+        b[0, 0] = 4
+        b[1, 0] = 2
+        b.next = 2
+        b.drop(1)
+        // 2 lands on 2 -> 4 falls to the bottom, then merges with the 4 beside it.
+        assertEquals(8, b[1, 0])
+        assertEquals(0, b[0, 0])
+        assertEquals(12, b.score)
+        assertEquals(2, b.lastChain)
+    }
+
+    @Test
+    fun absorbingSeveralNeighboursMultiplies() {
+        val b = board()
+        b[0, 0] = 2
+        b[2, 0] = 2
+        b.next = 2
+        b.drop(1)
+        assertEquals(8, b[1, 0])
+        assertEquals(0, b[0, 0])
+        assertEquals(0, b[2, 0])
+    }
+
+    @Test
+    fun fullColumnRejectsDropAndFullBoardEndsGame() {
+        val b = board()
+        var v = 2
+        for (row in 0 until 3) for (col in 0 until 3) {
+            b[col, row] = v; v *= 2
+        }
+        assertFalse(b.drop(0))
+        val b2 = board()
+        v = 2
+        for (row in 0 until 3) for (col in 0 until 3) {
+            if (row == 2 && col == 2) continue
+            b2[col, row] = v; v *= 2
+        }
+        b2.next = 2
+        b2.drop(2)
+        assertTrue(b2.isGameOver)
+    }
+}
