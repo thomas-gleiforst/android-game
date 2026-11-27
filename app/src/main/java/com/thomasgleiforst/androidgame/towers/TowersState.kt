@@ -1,5 +1,8 @@
 package com.thomasgleiforst.androidgame.towers
 
+import com.thomasgleiforst.androidgame.common.SavableGame
+import com.thomasgleiforst.androidgame.common.SaveReader
+import com.thomasgleiforst.androidgame.common.SaveWriter
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -9,7 +12,7 @@ import kotlin.math.pow
  * Mini tower defense. Positions are in grid cells (a cell centre is col + 0.5, row + 0.5).
  * Enemies walk a fixed path; towers shoot homing bullets at the enemy furthest along.
  */
-class TowersState {
+class TowersState : SavableGame {
 
     data class Cell(val col: Int, val row: Int)
 
@@ -53,8 +56,10 @@ class TowersState {
     /** Waves started so far. */
     var wave = 0
         private set
-    var isGameOver = false
+    override var isGameOver = false
         private set
+    override var paused = false
+    override val hasProgress get() = wave > 0 || towers.isNotEmpty()
     /** Seconds until the next wave starts, or 0 while one is running. */
     var countdown = 0f
         private set
@@ -69,7 +74,8 @@ class TowersState {
         reset()
     }
 
-    fun reset() {
+    override fun reset() {
+        paused = false
         enemies.clear(); towers.clear(); bullets.clear()
         gold = START_GOLD
         lives = START_LIVES
@@ -105,7 +111,7 @@ class TowersState {
     }
 
     fun update(dt: Float) {
-        if (isGameOver) return
+        if (isGameOver || paused) return
         if (messageTime > 0f) {
             messageTime -= dt
             if (messageTime <= 0f) message = ""
@@ -182,6 +188,40 @@ class TowersState {
         }
     }
 
+    override fun save(out: SaveWriter) {
+        out.int(SAVE_VERSION).int(gold).int(lives).int(wave).float(countdown).int(toSpawn).float(spawnTimer)
+        out.int(towers.size)
+        towers.values.forEach { out.int(it.cell.col).int(it.cell.row).int(it.level).float(it.cooldown) }
+        out.int(enemies.size)
+        enemies.forEach { out.float(it.maxHp).float(it.speed).int(it.reward).bool(it.big).float(it.hp).float(it.distance) }
+        // Bullets in flight are dropped; it's a fraction of a second of shooting.
+    }
+
+    override fun load(input: SaveReader) {
+        check(input.int() == SAVE_VERSION)
+        gold = input.int(); lives = input.int(); wave = input.int()
+        countdown = input.float(); toSpawn = input.int(); spawnTimer = input.float()
+        towers.clear()
+        repeat(input.int()) {
+            val t = Tower(Cell(input.int(), input.int()))
+            t.level = input.int()
+            t.cooldown = input.float()
+            towers[t.cell] = t
+        }
+        enemies.clear()
+        repeat(input.int()) {
+            val e = Enemy(input.float(), input.float(), input.int(), input.bool())
+            e.hp = input.float()
+            e.distance = input.float()
+            place(e)
+            enemies += e
+        }
+        bullets.clear()
+        isGameOver = lives <= 0
+        message = ""
+        messageTime = 0f
+    }
+
     private fun startWave() {
         wave++
         toSpawn = 5 + wave * 2
@@ -227,6 +267,7 @@ class TowersState {
     }
 
     companion object {
+        private const val SAVE_VERSION = 1
         const val START_GOLD = 100
         const val START_LIVES = 20
         const val BUILD_COST = 40

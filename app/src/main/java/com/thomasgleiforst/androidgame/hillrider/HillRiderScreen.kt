@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
 import com.thomasgleiforst.androidgame.common.GameFrame
+import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import kotlin.math.cos
@@ -46,8 +47,7 @@ private val Body = Color(0xFFE53935)
 private val Tyre = Color(0xFF263238)
 
 @Composable
-fun HillRiderScreen(onExit: () -> Unit) {
-    val state = remember { HillRiderState() }
+fun HillRiderScreen(state: HillRiderState, onExit: () -> Unit) {
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.HILL_RIDER.name)) }
     var newBest by remember { mutableStateOf(false) }
@@ -176,6 +176,8 @@ fun HillRiderScreen(onExit: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center),
             )
         }
+
+        if (state.paused.also { frame }) PausedOverlay { state.paused = false }
     }
 }
 

@@ -16,21 +16,33 @@ import com.thomasgleiforst.androidgame.merge.MergeScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
 
 class MainActivity : ComponentActivity() {
+    private lateinit var sessions: GameSessions
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sessions = GameSessions(applicationContext)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
-                val exit = { current = null }
-                when (current?.let { name -> Game.entries.firstOrNull { it.name == name } }) {
-                    null -> MenuScreen(onPlay = { current = it.name })
-                    Game.HILL_RIDER -> HillRiderScreen(onExit = exit)
-                    Game.DROP_MERGE -> MergeScreen(onExit = exit)
-                    Game.TINY_TOWERS -> TowersScreen(onExit = exit)
-                    Game.DODGE -> DodgeScreen(onExit = exit)
+                val game = current?.let { name -> Game.entries.firstOrNull { it.name == name } }
+                val exit = {
+                    game?.let { sessions.leave(it) }
+                    current = null
+                }
+                when (game) {
+                    null -> MenuScreen(inProgress = sessions::inProgress, onPlay = { current = it.name })
+                    Game.HILL_RIDER -> HillRiderScreen(sessions.hillRider, onExit = exit)
+                    Game.DROP_MERGE -> MergeScreen(sessions.merge, onExit = exit)
+                    Game.TINY_TOWERS -> TowersScreen(sessions.towers, onExit = exit)
+                    Game.DODGE -> DodgeScreen(sessions.dodge, onExit = exit)
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        sessions.pauseAndSaveAll()
     }
 }

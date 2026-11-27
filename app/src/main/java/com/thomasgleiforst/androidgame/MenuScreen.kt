@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +52,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
 }
 
 @Composable
-fun MenuScreen(onPlay: (Game) -> Unit) {
+fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit) {
     val scores = rememberHighScores()
     Box(
         Modifier
@@ -76,7 +79,21 @@ fun MenuScreen(onPlay: (Game) -> Unit) {
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(18.dp)) {
-                        Text(game.title, color = game.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(game.title, color = game.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            if (inProgress(game)) {
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    "Resume",
+                                    color = Color(0xFF101418),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .background(game.accent, RoundedCornerShape(50))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                         Spacer(Modifier.height(6.dp))
                         Text(game.blurb, color = Color(0xFFCFD8DC))
                         val best = scores.best(game.name)

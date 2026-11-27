@@ -45,4 +45,27 @@ class DodgeStateTest {
         assertTrue(game.obstacles.isEmpty())
         assertEquals(0f, game.score)
     }
+
+    @Test
+    fun saveRoundTripAndPause() {
+        val game = newGame()
+        game.update(1f)
+        game.paused = true
+        val before = game.score
+        game.update(1f)
+        assertEquals(before, game.score)
+
+        val copy = DodgeState(Random(1))
+        copy.load(com.thomasgleiforst.androidgame.common.SaveReader(game.saveToString()))
+        assertEquals(game.score, copy.score)
+        assertEquals(game.playerX, copy.playerX)
+        assertEquals(game.obstacles, copy.obstacles)
+    }
+
+    @Test
+    fun corruptSaveStartsFresh() {
+        val game = newGame()
+        assertFalse(game.loadFromString("garbage"))
+        assertEquals(0f, game.score)
+    }
 }

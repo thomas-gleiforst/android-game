@@ -1,0 +1,63 @@
+package com.thomasgleiforst.androidgame
+
+import android.content.Context
+import com.thomasgleiforst.androidgame.common.SavableGame
+import com.thomasgleiforst.androidgame.dodge.DodgeState
+import com.thomasgleiforst.androidgame.hillrider.HillRiderState
+import com.thomasgleiforst.androidgame.merge.MergeBoard
+import com.thomasgleiforst.androidgame.towers.TowersState
+
+/**
+ * Holds each game's state for the life of the activity, so going to the menu and back
+ * resumes where you left off, and writes it to the device so it also survives the app
+ * being closed. Finished games aren't saved; reopening one starts fresh.
+ */
+class GameSessions(context: Context) {
+    private val prefs = context.getSharedPreferences("saved_games", Context.MODE_PRIVATE)
+    private val live = mutableMapOf<Game, SavableGame>()
+
+    val hillRider get() = get(Game.HILL_RIDER) as HillRiderState
+    val merge get() = get(Game.DROP_MERGE) as MergeBoard
+    val towers get() = get(Game.TINY_TOWERS) as TowersState
+    val dodge get() = get(Game.DODGE) as DodgeState
+
+    private fun get(game: Game): SavableGame = live.getOrPut(game) {
+        val state = when (game) {
+            Game.HILL_RIDER -> HillRiderState()
+            Game.DROP_MERGE -> MergeBoard()
+            Game.TINY_TOWERS -> TowersState()
+            Game.DODGE -> DodgeState()
+        }
+        prefs.getString(game.name, null)?.let { state.loadFromString(it) }
+        if (state.hasProgress) state.paused = true
+        state
+    }
+
+    /** Whether the menu should offer to resume [game]. */
+    fun inProgress(game: Game): Boolean {
+        live[game]?.let { return it.hasProgress && !it.isGameOver }
+        return prefs.contains(game.name)
+    }
+
+    /** Called when leaving a game for the menu. */
+    fun leave(game: Game) {
+        val state = live[game] ?: return
+        if (state.isGameOver) state.reset() else if (state.hasProgress) state.paused = true
+        save(game, state)
+    }
+
+    /** Called when the app goes to the background. */
+    fun pauseAndSaveAll() {
+        live.forEach { (game, state) ->
+            if (state.hasProgress && !state.isGameOver) state.paused = true
+            save(game, state)
+        }
+    }
+
+    private fun save(game: Game, state: SavableGame) {
+        val editor = prefs.edit()
+        if (state.hasProgress && !state.isGameOver) editor.putString(game.name, state.saveToString())
+        else editor.remove(game.name)
+        editor.apply()
+    }
+}
