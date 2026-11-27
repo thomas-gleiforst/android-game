@@ -1,5 +1,8 @@
 package com.thomasgleiforst.androidgame.hillrider
 
+import com.thomasgleiforst.androidgame.common.SavableGame
+import com.thomasgleiforst.androidgame.common.SaveReader
+import com.thomasgleiforst.androidgame.common.SaveWriter
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -13,7 +16,7 @@ import kotlin.math.sqrt
  * corners) held together by distance constraints; the wheel-to-roof links are soft, which
  * gives the suspension. Wheels collide with the terrain; the roof touching it is a crash.
  */
-class HillRiderState {
+class HillRiderState : SavableGame {
 
     class Particle(var x: Float, var y: Float) {
         var px = x
@@ -45,7 +48,9 @@ class HillRiderState {
         internal set
     var end = End.NONE
         private set
-    val isGameOver get() = end != End.NONE
+    override val isGameOver get() = end != End.NONE
+    override var paused = false
+    override val hasProgress get() = distance > 0 || fuel < 1f
     var timeSinceEnd = 0f
         private set
 
@@ -70,7 +75,8 @@ class HillRiderState {
         reset()
     }
 
-    fun reset() {
+    override fun reset() {
+        paused = false
         val baseY = terrainHeight(START_X)
         rearWheel.place(START_X, baseY + WHEEL_RADIUS)
         frontWheel.place(START_X + WHEELBASE, baseY + WHEEL_RADIUS)
@@ -99,6 +105,11 @@ class HillRiderState {
     }
 
     fun update(dt: Float) {
+        if (paused) {
+            gas = false
+            brake = false
+            return
+        }
         if (isGameOver) {
             timeSinceEnd += dt
             // Let the wreck keep tumbling for a moment.
@@ -133,6 +144,26 @@ class HillRiderState {
         } else {
             furthestX = max(furthestX, carX)
         }
+    }
+
+    override fun save(out: SaveWriter) {
+        out.int(SAVE_VERSION)
+        particles.forEach { out.float(it.x).float(it.y).float(it.px).float(it.py) }
+        out.float(fuel).float(wheelAngle).float(nextCanX).float(stoppedTime).float(furthestX)
+        out.int(fuelCans.size)
+        fuelCans.forEach { out.float(it) }
+    }
+
+    override fun load(input: SaveReader) {
+        check(input.int() == SAVE_VERSION)
+        reset() // rebuilds the car's links at their rest lengths before positions are restored
+        particles.forEach {
+            it.x = input.float(); it.y = input.float(); it.px = input.float(); it.py = input.float()
+        }
+        fuel = input.float(); wheelAngle = input.float(); nextCanX = input.float()
+        stoppedTime = input.float(); furthestX = input.float()
+        fuelCans.clear()
+        repeat(input.int()) { fuelCans += input.float() }
     }
 
     private fun simulate(dt: Float, controls: Boolean) {
@@ -248,6 +279,7 @@ class HillRiderState {
     }
 
     companion object {
+        private const val SAVE_VERSION = 1
         const val WHEEL_RADIUS = 0.45f
         const val START_X = 0f
         private const val WHEELBASE = 2.6f

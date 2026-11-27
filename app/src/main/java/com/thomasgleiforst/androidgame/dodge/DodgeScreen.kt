@@ -25,13 +25,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
 import com.thomasgleiforst.androidgame.common.GameFrame
+import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 
 /** Drag anywhere to move; tap after a game over to restart. */
 @Composable
-fun DodgeScreen(onExit: () -> Unit) {
-    val state = remember { DodgeState() }
+fun DodgeScreen(state: DodgeState, onExit: () -> Unit) {
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.DODGE.name)) }
     var newBest by remember { mutableStateOf(false) }
@@ -92,5 +92,7 @@ fun DodgeScreen(onExit: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center),
             )
         }
+
+        if (state.paused.also { frame }) PausedOverlay { state.paused = false }
     }
 }

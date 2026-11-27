@@ -37,4 +37,31 @@ class HillRiderStateTest {
         run(s, 5f)
         assertEquals(HillRiderState.End.OUT_OF_FUEL, s.end)
     }
+
+    @Test
+    fun saveRoundTripContinuesTheSameRun() {
+        val s = HillRiderState()
+        s.gas = true
+        run(s, 3f)
+        val copy = HillRiderState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(s.distance, copy.distance)
+        assertEquals(s.fuel, copy.fuel, 0f)
+        // Both continue identically from the same state.
+        copy.gas = true
+        run(s, 1f)
+        run(copy, 1f)
+        assertEquals(s.carX, copy.carX, 0.01f)
+    }
+
+    @Test
+    fun pausedCarDoesNotMove() {
+        val s = HillRiderState()
+        s.gas = true
+        run(s, 2f)
+        s.paused = true
+        val x = s.carX
+        run(s, 2f)
+        assertEquals(x, s.carX, 0f)
+    }
 }

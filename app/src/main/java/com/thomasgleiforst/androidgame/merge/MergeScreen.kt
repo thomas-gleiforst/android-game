@@ -56,8 +56,8 @@ private fun tileColor(value: Int): Color {
 private fun label(value: Int) = if (value >= 10_000) "${value / 1000}K" else value.toString()
 
 @Composable
-fun MergeScreen(onExit: () -> Unit) {
-    val board = remember { MergeBoard() }
+fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
+    val board = state
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.DROP_MERGE.name)) }
     var newBest by remember { mutableStateOf(false) }

@@ -1,5 +1,8 @@
 package com.thomasgleiforst.androidgame.merge
 
+import com.thomasgleiforst.androidgame.common.SavableGame
+import com.thomasgleiforst.androidgame.common.SaveReader
+import com.thomasgleiforst.androidgame.common.SaveWriter
 import kotlin.random.Random
 
 /**
@@ -13,7 +16,7 @@ class MergeBoard(
     val columns: Int = 5,
     val rows: Int = 7,
     private val random: Random = Random.Default,
-) {
+) : SavableGame {
     data class Cell(val col: Int, val row: Int)
 
     private val cells = Array(rows) { IntArray(columns) }
@@ -24,8 +27,11 @@ class MergeBoard(
         private set
     var maxTile = 2
         private set
-    var isGameOver = false
+    override var isGameOver = false
         private set
+    /** Turn-based, so pausing changes nothing; kept for the shared interface. */
+    override var paused = false
+    override val hasProgress get() = cells.any { row -> row.any { it != 0 } }
 
     /** Cells changed by the last drop, for a highlight effect. */
     var lastChanged: Set<Cell> = emptySet()
@@ -45,7 +51,7 @@ class MergeBoard(
         if (value > maxTile) maxTile = value
     }
 
-    fun reset() {
+    override fun reset() {
         cells.forEach { it.fill(0) }
         score = 0
         maxTile = 2
@@ -53,6 +59,22 @@ class MergeBoard(
         lastChanged = emptySet()
         lastChain = 0
         next = randomTile()
+    }
+
+    override fun save(out: SaveWriter) {
+        out.int(SAVE_VERSION).int(columns).int(rows).int(next).int(score).int(maxTile)
+        cells.forEach { row -> row.forEach { out.int(it) } }
+    }
+
+    override fun load(input: SaveReader) {
+        check(input.int() == SAVE_VERSION)
+        check(input.int() == columns && input.int() == rows)
+        val n = input.int(); val sc = input.int(); val mx = input.int()
+        val loaded = Array(rows) { IntArray(columns) { input.int() } }
+        loaded.forEachIndexed { r, row -> row.copyInto(cells[r]) }
+        next = n; score = sc; maxTile = mx
+        lastChanged = emptySet(); lastChain = 0
+        isGameOver = (0 until columns).none { cells[rows - 1][it] == 0 }
     }
 
     fun canDrop(col: Int) = !isGameOver && col in 0 until columns && cells[rows - 1][col] == 0
@@ -130,5 +152,9 @@ class MergeBoard(
         val options = generateSequence(2) { it * 2 }.takeWhile { it <= cap }.toList()
         val i = minOf(random.nextInt(options.size), random.nextInt(options.size))
         return options[i]
+    }
+
+    private companion object {
+        const val SAVE_VERSION = 1
     }
 }

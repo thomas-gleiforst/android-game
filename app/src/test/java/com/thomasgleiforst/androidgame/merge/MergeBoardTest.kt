@@ -73,4 +73,19 @@ class MergeBoardTest {
         b2.drop(2)
         assertTrue(b2.isGameOver)
     }
+
+    @Test
+    fun saveRoundTrip() {
+        val b = board()
+        b[0, 0] = 8
+        b[1, 0] = 2
+        b.next = 4
+        b.drop(2)
+        val copy = board()
+        assertTrue(copy.loadFromString(b.saveToString()))
+        for (r in 0 until 3) for (c in 0 until 3) assertEquals(b[c, r], copy[c, r])
+        assertEquals(b.score, copy.score)
+        assertEquals(b.next, copy.next)
+        assertTrue(copy.hasProgress)
+    }
 }

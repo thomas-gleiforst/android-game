@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
 import com.thomasgleiforst.androidgame.common.GameFrame
+import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import kotlin.math.ceil
@@ -42,8 +43,7 @@ private val PathColor = Color(0xFFD7B37A)
 private val TowerColors = listOf(Color(0xFF90A4AE), Color(0xFF4FC3F7), Color(0xFFBA68C8), Color(0xFFFFD54F))
 
 @Composable
-fun TowersScreen(onExit: () -> Unit) {
-    val state = remember { TowersState() }
+fun TowersScreen(state: TowersState, onExit: () -> Unit) {
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.TINY_TOWERS.name)) }
     var newBest by remember { mutableStateOf(false) }
@@ -167,6 +167,8 @@ fun TowersScreen(onExit: () -> Unit) {
                 modifier = Modifier.align(Alignment.Center),
             )
         }
+
+        if (state.paused.also { frame }) PausedOverlay { state.paused = false }
     }
 }
 

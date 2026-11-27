@@ -1,5 +1,8 @@
 package com.thomasgleiforst.androidgame.dodge
 
+import com.thomasgleiforst.androidgame.common.SavableGame
+import com.thomasgleiforst.androidgame.common.SaveReader
+import com.thomasgleiforst.androidgame.common.SaveWriter
 import kotlin.random.Random
 
 /**
@@ -8,7 +11,7 @@ import kotlin.random.Random
  * Coordinates are in pixels of the play area. The player sits near the bottom and
  * moves horizontally; obstacles fall from the top. Touching one ends the run.
  */
-class DodgeState(private val random: Random = Random.Default) {
+class DodgeState(private val random: Random = Random.Default) : SavableGame {
 
     data class Obstacle(val x: Float, val y: Float, val size: Float, val speed: Float)
 
@@ -26,19 +29,32 @@ class DodgeState(private val random: Random = Random.Default) {
 
     var score = 0f
         private set
-    var isGameOver = false
+    override var isGameOver = false
         private set
+    override var paused = false
+    override val hasProgress get() = score > 0f
 
     private var spawnTimer = 0f
 
     fun resize(newWidth: Float, newHeight: Float) {
         if (newWidth == width && newHeight == height) return
-        width = newWidth
-        height = newHeight
-        reset()
+        if (width > 0f && height > 0f) {
+            // Screen size changed (e.g. rotation or a restored save): scale the world to fit.
+            val sx = newWidth / width
+            val sy = newHeight / height
+            playerX *= sx
+            obstacles.replaceAll { it.copy(x = it.x * sx, y = it.y * sy, size = it.size * sx, speed = it.speed * sy) }
+            width = newWidth
+            height = newHeight
+        } else {
+            width = newWidth
+            height = newHeight
+            reset()
+        }
     }
 
-    fun reset() {
+    override fun reset() {
+        paused = false
         playerX = width / 2f
         obstacles.clear()
         score = 0f
@@ -53,7 +69,7 @@ class DodgeState(private val random: Random = Random.Default) {
 
     /** Advances the simulation by [dt] seconds. */
     fun update(dt: Float) {
-        if (isGameOver || width <= 0f) return
+        if (isGameOver || paused || width <= 0f) return
 
         score += dt
         // Difficulty ramps up with time survived.
@@ -86,8 +102,27 @@ class DodgeState(private val random: Random = Random.Default) {
         return kotlin.math.abs(o.x - playerX) < reach && kotlin.math.abs(o.y - playerY) < reach
     }
 
+    override fun save(out: SaveWriter) {
+        out.int(SAVE_VERSION).float(width).float(height).float(playerX).float(score).float(spawnTimer)
+        out.int(obstacles.size)
+        obstacles.forEach { out.float(it.x).float(it.y).float(it.size).float(it.speed) }
+    }
+
+    override fun load(input: SaveReader) {
+        check(input.int() == SAVE_VERSION)
+        width = input.float(); height = input.float()
+        playerX = input.float(); score = input.float(); spawnTimer = input.float()
+        obstacles.clear()
+        repeat(input.int()) { obstacles += Obstacle(input.float(), input.float(), input.float(), input.float()) }
+        isGameOver = false
+    }
+
     /** Test hook: place an obstacle directly. */
     internal fun addObstacle(obstacle: Obstacle) {
         obstacles += obstacle
+    }
+
+    private companion object {
+        const val SAVE_VERSION = 1
     }
 }
