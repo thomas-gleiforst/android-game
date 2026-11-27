@@ -44,6 +44,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Tap grass to build a tower, tap a tower to upgrade it. Hold off the waves for as long as you can.",
         "waves", Color(0xFFFFA726),
     ),
+    CASCADE(
+        "Cascade",
+        "Falling blocks with colours. Clear full rows or groups of 6 matching blocks, then watch loose blocks tumble into chain reactions.",
+        "pts", Color(0xFFAB47BC),
+    ),
     DODGE(
         "Dodge",
         "Drag to dodge falling blocks. They keep getting faster.",

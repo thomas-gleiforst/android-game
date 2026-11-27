@@ -4,12 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -27,7 +29,7 @@ jobs:
           name: game-lab-apk
           path: game-lab.apk
       # Every merge to main replaces the "latest" release, so the newest APK is always at
-      # https://github.com/<owner>/<repo>/releases/latest
+      # https://github.com/<owner>/<repo>/releases/latest/download/game-lab.apk
       - name: Publish latest release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -38,3 +40,28 @@ jobs:
             --target "$GITHUB_SHA" \
             --title "Latest build" \
             --notes "Built from ${GITHUB_SHA::7}. Download game-lab.apk on your phone or tablet and open it to install."
+      # Pull requests from this repo get their own pre-release, so a change can be tried on a
+      # device before merging: releases/download/pr-<number>/game-lab.apk
+      - name: Publish PR build
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          gh release delete "pr-$PR" --yes --cleanup-tag || true
+          gh release create "pr-$PR" game-lab.apk \
+            --target "$SHA" \
+            --prerelease \
+            --title "PR #$PR test build" \
+            --notes "Test build of PR #$PR at ${SHA::7}. Removed when the PR closes."
+
+  cleanup-pr-build:
+    if: github.event_name == 'pull_request' && github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete the PR's test build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: gh release delete "pr-$PR" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag || true

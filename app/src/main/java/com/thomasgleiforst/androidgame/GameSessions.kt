@@ -1,6 +1,7 @@
 package com.thomasgleiforst.androidgame
 
 import android.content.Context
+import com.thomasgleiforst.androidgame.cascade.CascadeState
 import com.thomasgleiforst.androidgame.common.SavableGame
 import com.thomasgleiforst.androidgame.dodge.DodgeState
 import com.thomasgleiforst.androidgame.hillrider.HillRiderState
@@ -20,6 +21,7 @@ class GameSessions(context: Context) {
     val merge get() = get(Game.DROP_MERGE) as MergeBoard
     val towers get() = get(Game.TINY_TOWERS) as TowersState
     val dodge get() = get(Game.DODGE) as DodgeState
+    val cascade get() = get(Game.CASCADE) as CascadeState
 
     private fun get(game: Game): SavableGame = live.getOrPut(game) {
         val state = when (game) {
@@ -27,6 +29,7 @@ class GameSessions(context: Context) {
             Game.DROP_MERGE -> MergeBoard()
             Game.TINY_TOWERS -> TowersState()
             Game.DODGE -> DodgeState()
+            Game.CASCADE -> CascadeState()
         }
         prefs.getString(game.name, null)?.let { state.loadFromString(it) }
         if (state.hasProgress) state.paused = true
