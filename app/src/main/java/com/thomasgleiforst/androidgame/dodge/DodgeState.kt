@@ -1,4 +1,4 @@
-package com.thomasgleiforst.androidgame.game
+package com.thomasgleiforst.androidgame.dodge
 
 import kotlin.random.Random
 
@@ -8,7 +8,7 @@ import kotlin.random.Random
  * Coordinates are in pixels of the play area. The player sits near the bottom and
  * moves horizontally; obstacles fall from the top. Touching one ends the run.
  */
-class GameState(private val random: Random = Random.Default) {
+class DodgeState(private val random: Random = Random.Default) {
 
     data class Obstacle(val x: Float, val y: Float, val size: Float, val speed: Float)
 

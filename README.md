@@ -1,14 +1,27 @@
-# android-game
+# Game Lab (android-game)
 
-A 2D Android game written in Kotlin with Jetpack Compose. Rendering happens on a Compose `Canvas` driven by a frame-synced game loop, so there's no engine dependency.
+A handful of small, fully offline Android game prototypes in Kotlin and Jetpack Compose. Each one draws on a Compose `Canvas` driven by a frame-synced game loop, so there's no engine dependency. The app has no internet permission and no ads, and the layout adapts to phones and tablets in either orientation.
 
-The current placeholder game is a simple dodger: drag to move the yellow ball and avoid the falling red blocks. The longer you survive, the faster they fall. Tap after a game over to restart.
+| Game | What it is | Best score |
+| --- | --- | --- |
+| Hill Rider | A soft-body car on endless hills. Hold right for gas and left for brake, and use them mid-air to tilt. Pick up fuel cans and don't land on your roof. | metres |
+| Drop & Merge | Drop numbered tiles into columns. A tile absorbs matching neighbours, doubling once for each one, and merges can chain after tiles fall. | points |
+| Tiny Towers | Tap grass to build a tower and tap a tower to upgrade it (up to level 4). Waves get tougher and every 5th wave brings big ones. | waves |
+| Dodge | Drag to dodge falling blocks, which keep getting faster. | seconds |
+
+Best scores are stored on the device and shown on the menu and in each game.
+
+## Install on a phone or tablet
+
+Every merge to `main` publishes a fresh `game-lab.apk` to the [latest release](../../releases/latest). Open that page on the device while signed in to GitHub, download the APK, and open it. Android will ask you once to allow installs from your browser.
+
+CI builds are always signed with the same key (`app/debug.keystore`, a debug-only key with no secrets), so newer builds install over older ones and your best scores are kept.
 
 ## Project layout
 
-- `app/src/main/java/.../game/GameState.kt`: pure game logic (no Android imports, unit tested)
-- `app/src/main/java/.../game/GameScreen.kt`: game loop, input and drawing
-- `app/src/main/java/.../MainActivity.kt`: entry point
+- `common/`: game loop, menu frame and high scores
+- `<game>/…State.kt` or `MergeBoard.kt`: pure game logic with no Android imports, unit tested
+- `<game>/…Screen.kt`: input and drawing
 
 ## Building
 
@@ -19,6 +32,4 @@ Open the folder in Android Studio and press Run, or from the command line:
 ./gradlew installDebug        # build and install on a connected device/emulator
 ```
 
-Requires JDK 17+ and the Android SDK (compileSdk 35, minSdk 26).
-
-Every push and pull request is built by GitHub Actions, and the debug APK is attached to the workflow run as an artifact.
+You need JDK 17+ and the Android SDK (compileSdk 35, minSdk 26).

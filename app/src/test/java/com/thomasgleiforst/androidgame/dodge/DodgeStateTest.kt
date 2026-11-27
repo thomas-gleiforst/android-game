@@ -1,4 +1,4 @@
-package com.thomasgleiforst.androidgame.game
+package com.thomasgleiforst.androidgame.dodge
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-class GameStateTest {
+class DodgeStateTest {
 
-    private fun newGame() = GameState(Random(42)).apply { resize(1000f, 2000f) }
+    private fun newGame() = DodgeState(Random(42)).apply { resize(1000f, 2000f) }
 
     @Test
     fun playerStartsCentred() {
@@ -36,7 +36,7 @@ class GameStateTest {
     @Test
     fun hittingObstacleEndsGameAndResetRestarts() {
         val game = newGame()
-        game.addObstacle(GameState.Obstacle(game.playerX, game.playerY, 50f, 0f))
+        game.addObstacle(DodgeState.Obstacle(game.playerX, game.playerY, 50f, 0f))
         game.update(0.01f)
         assertTrue(game.isGameOver)
 
