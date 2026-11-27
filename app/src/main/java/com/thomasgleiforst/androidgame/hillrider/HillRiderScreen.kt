@@ -1,6 +1,13 @@
 package com.thomasgleiforst.androidgame.hillrider
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -35,29 +41,32 @@ import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
-import kotlin.math.sin
 
 private val Sky = Brush.verticalGradient(listOf(Color(0xFF4FC3F7), Color(0xFFB3E5FC)))
 private val Grass = Color(0xFF7CB342)
 private val Dirt = Color(0xFF8D6E63)
-private val Body = Color(0xFFE53935)
-private val Tyre = Color(0xFF263238)
 
 @Composable
-fun HillRiderScreen(state: HillRiderState, onExit: () -> Unit) {
+fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit, onExit: () -> Unit) {
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.HILL_RIDER.name)) }
     var newBest by remember { mutableStateOf(false) }
+    var wallet by remember { mutableIntStateOf(garage.coins) }
     // Camera, smoothed so bumps don't shake the view.
     val camera = remember { floatArrayOf(state.carX, state.carY) }
 
     val frame by rememberGameLoop { dt ->
         val wasOver = state.isGameOver
         state.update(dt)
-        if (!wasOver && state.isGameOver) { val previous = best; best = scores.submit(Game.HILL_RIDER.name, state.distance); newBest = best > previous }
+        if (!wasOver && state.isGameOver) {
+            val previous = best
+            best = scores.submit(Game.HILL_RIDER.name, state.distance)
+            newBest = best > previous
+            garage.addCoins(state.runEarnings)
+            wallet = garage.coins
+        }
         val k = min(1f, dt * 4f)
         camera[0] += (state.carX + 3f - camera[0]) * k
         camera[1] += (state.carY - camera[1]) * k
@@ -74,11 +83,6 @@ fun HillRiderScreen(state: HillRiderState, onExit: () -> Unit) {
                             if (state.isGameOver) {
                                 state.gas = false
                                 state.brake = false
-                                if (event.type == PointerEventType.Press && state.timeSinceEnd > 0.8f) {
-                                    state.reset()
-                                    camera[0] = state.carX
-                                    camera[1] = state.carY
-                                }
                             } else {
                                 val down = event.changes.filter { it.pressed }
                                 state.gas = down.any { it.position.x > size.width / 2 }
@@ -122,7 +126,22 @@ fun HillRiderScreen(state: HillRiderState, onExit: () -> Unit) {
                 drawRect(Color(0xFFE65100), Offset(sx(can) - ppm * 0.2f, sy(gy + 0.75f)), Size(ppm * 0.4f, ppm * 0.4f))
             }
 
-            drawCar(state, ppm, ::sx, ::sy)
+            for (c in state.coins) {
+                if (c.x < left - 1f || c.x > right + 1f) continue
+                val center = Offset(sx(c.x), sy(c.y))
+                drawCircle(Color(0xFFFFC107), radius = ppm * 0.3f, center = center)
+                drawCircle(Color(0xFFFFE082), radius = ppm * 0.18f, center = center)
+            }
+
+            drawCar(
+                state.spec,
+                Offset(sx(state.rearWheel.x), sy(state.rearWheel.y)),
+                Offset(sx(state.frontWheel.x), sy(state.frontWheel.y)),
+                Offset(sx(state.rearRoof.x), sy(state.rearRoof.y)),
+                Offset(sx(state.frontRoof.x), sy(state.frontRoof.y)),
+                state.wheelAngle,
+                ppm,
+            )
 
             // Pedal hints.
             val pedal = Size(size.width * 0.18f, size.height * 0.14f)
@@ -156,6 +175,7 @@ fun HillRiderScreen(state: HillRiderState, onExit: () -> Unit) {
                 )
             }
             Text("Fuel", color = Color.White, fontSize = 12.sp)
+            Text("● ${state.coinsThisRun}", color = Color(0xFFFFE082), fontSize = 18.sp, fontWeight = FontWeight.Bold)
         }
 
         Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 32.dp)) {
@@ -166,15 +186,51 @@ fun HillRiderScreen(state: HillRiderState, onExit: () -> Unit) {
         }
 
         if (state.isGameOver.also { frame }) {
-            Text(
-                text = (if (state.end == HillRiderState.End.CRASHED) "Crashed!" else "Out of fuel") +
-                    "\n${state.distance} m" + (if (newBest) "  New best!" else "") + "\nTap to try again",
-                color = Color.White,
-                fontSize = 28.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.align(Alignment.Center),
-            )
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .background(Color(0x88000000), RoundedCornerShape(16.dp))
+                    .padding(24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    if (state.end == HillRiderState.End.CRASHED) "Crashed!" else "Out of fuel",
+                    color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "${state.distance} m" + if (newBest) "  New best!" else "",
+                    color = Color.White, fontSize = 20.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "+${state.runEarnings} coins  (${state.coinsThisRun} picked up, ${state.distance / 10} distance bonus)",
+                    color = Color(0xFFFFE082), fontSize = 15.sp, textAlign = TextAlign.Center,
+                )
+                Text("Wallet: $wallet", color = Color.White, fontSize = 15.sp)
+                Spacer(Modifier.height(16.dp))
+                Row {
+                    Button(onClick = onGarage) { Text("Garage") }
+                    Spacer(Modifier.width(12.dp))
+                    Button(
+                        onClick = {
+                            state.nextSpec = garage.spec()
+                            state.reset()
+                            camera[0] = state.carX
+                            camera[1] = state.carY
+                        },
+                        enabled = state.timeSinceEnd > 0.8f,
+                    ) { Text("Drive again") }
+                }
+            }
+        }
+        if (!state.isGameOver && !state.hasProgress && !state.paused) {
+            Button(
+                onClick = onGarage,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 8.dp),
+            ) { Text("Garage  ● ${wallet}") }
         }
 
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }
@@ -203,39 +259,4 @@ private fun DrawScope.drawTerrain(
     path.close()
     drawPath(path, Dirt)
     drawPath(top, Grass, style = Stroke(width = ppm * 0.35f))
-}
-
-private fun DrawScope.drawCar(
-    s: HillRiderState,
-    ppm: Float,
-    sx: (Float) -> Float,
-    sy: (Float) -> Float,
-) {
-    val rw = Offset(sx(s.rearWheel.x), sy(s.rearWheel.y))
-    val fw = Offset(sx(s.frontWheel.x), sy(s.frontWheel.y))
-    val rr = Offset(sx(s.rearRoof.x), sy(s.rearRoof.y))
-    val fr = Offset(sx(s.frontRoof.x), sy(s.frontRoof.y))
-
-    // Body: a box between the axles and the roof line.
-    val body = Path().apply {
-        moveTo(rw.x, rw.y); lineTo(fw.x, fw.y); lineTo(fr.x, fr.y); lineTo(rr.x, rr.y); close()
-    }
-    drawPath(body, Body)
-
-    // Driver's head poking out of the roof.
-    val mid = Offset((rr.x + fr.x) / 2f, (rr.y + fr.y) / 2f)
-    val ax = fr.x - rr.x
-    val ay = fr.y - rr.y
-    val len = kotlin.math.sqrt(ax * ax + ay * ay)
-    val up = Offset(ay / len, -ax / len)
-    drawCircle(Color(0xFFFFCC80), radius = ppm * 0.28f, center = mid + up * (ppm * 0.3f))
-
-    val r = HillRiderState.WHEEL_RADIUS * ppm
-    for (c in listOf(rw, fw)) {
-        drawCircle(Tyre, radius = r, center = c)
-        drawCircle(Color(0xFF90A4AE), radius = r * 0.45f, center = c)
-        val a = -s.wheelAngle
-        val spoke = Offset(cos(a), sin(a)) * (r * 0.9f)
-        drawLine(Color(0xFF90A4AE), c - spoke, c + spoke, strokeWidth = r * 0.15f)
-    }
 }
