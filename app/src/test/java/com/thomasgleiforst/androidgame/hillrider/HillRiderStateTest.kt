@@ -64,4 +64,43 @@ class HillRiderStateTest {
         run(s, 2f)
         assertEquals(x, s.carX, 0f)
     }
+
+    @Test
+    fun everyCarSettlesAndDrives() {
+        for (body in Body.entries) for (tire in Tire.entries) {
+            val s = HillRiderState()
+            s.nextSpec = CarSpec.build(body, tire, emptyMap())
+            s.reset()
+            run(s, 3f)
+            assertFalse("$body/$tire crashed at rest", s.isGameOver)
+            s.gas = true
+            run(s, 3f)
+            assertTrue("$body/$tire didn't drive", s.distance > 8)
+        }
+    }
+
+    @Test
+    fun drivingCollectsCoins() {
+        val s = HillRiderState()
+        s.gas = true
+        run(s, 4f)
+        assertTrue(s.coinsThisRun > 0)
+        assertTrue(s.runEarnings >= s.coinsThisRun)
+    }
+
+    @Test
+    fun saveKeepsTheCarAndCoins() {
+        val s = HillRiderState()
+        s.nextSpec = CarSpec.build(Body.MONSTER, Tire.OFFROAD, mapOf(Upgrade.ENGINE to 2))
+        s.reset()
+        s.gas = true
+        run(s, 4f)
+        s.nextSpec = CarSpec() // garage changed mid-run
+        val copy = HillRiderState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(s.spec, copy.spec)
+        assertEquals(CarSpec(), copy.nextSpec)
+        assertEquals(s.coinsThisRun, copy.coinsThisRun)
+        assertEquals(s.coins.size, copy.coins.size)
+    }
 }

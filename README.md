@@ -4,7 +4,7 @@ A handful of small, fully offline Android game prototypes in Kotlin and Jetpack 
 
 | Game | What it is | Best score |
 | --- | --- | --- |
-| Hill Rider | A soft-body car on endless hills. Hold right for gas and left for brake, and use them mid-air to tilt. Pick up fuel cans and don't land on your roof. | metres |
+| Hill Rider | A soft-body car on endless hills. Hold right for gas and left for brake, and use them mid-air to tilt. Pick up fuel cans and don't land on your roof. Coins from each run buy upgrades (engine, fuel tank, grip, air control), new bodies (Bubble, Pickup, Coupe, Monster) and tyres (Bouncy, Off-road, Slicks) in the garage. | metres |
 | Drop & Merge | Drop numbered tiles into columns. A tile absorbs matching neighbours, doubling once for each one, and merges can chain after tiles fall. | points |
 | Tiny Towers | Tap grass to build a tower and tap a tower to upgrade it (up to level 4). Waves get tougher and every 5th wave brings big ones. | waves |
 | Dodge | Drag to dodge falling blocks, which keep getting faster. | seconds |
