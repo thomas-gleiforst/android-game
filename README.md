@@ -7,6 +7,7 @@ A handful of small, fully offline Android game prototypes in Kotlin and Jetpack 
 | Hill Rider | A soft-body car on endless hills. Hold right for gas and left for brake, and use them mid-air to tilt. Pick up fuel cans and don't land on your roof. Coins from each run buy upgrades (engine, fuel tank, grip, air control), new bodies (Bubble, Pickup, Coupe, Monster) and tyres (Bouncy, Off-road, Slicks) in the garage. | metres |
 | Drop & Merge | Drop numbered tiles into columns. A tile absorbs matching neighbours, doubling once for each one, and merges can chain after tiles fall. | points |
 | Tiny Towers | Tap grass to build a tower and tap a tower to upgrade it (up to level 4). Waves get tougher and every 5th wave brings big ones. | waves |
+| Cascade | Falling blocks in four colours. A full row clears, and so does any group of 6+ touching blocks of one colour. After a clear, loose blocks fall one by one and can set off chain reactions. Tap to rotate, drag to move, swipe down to drop. | points |
 | Dodge | Drag to dodge falling blocks, which keep getting faster. | seconds |
 
 Best scores are stored on the device and shown on the menu and in each game.
@@ -15,7 +16,7 @@ Leaving a game (Menu button, back gesture, or switching apps) pauses it and save
 
 ## Install on a phone or tablet
 
-Every merge to `main` publishes a fresh `game-lab.apk` to the [latest release](../../releases/latest). Open that page on the device while signed in to GitHub, download the APK, and open it. Android will ask you once to allow installs from your browser.
+Every merge to `main` publishes a fresh `game-lab.apk` to the [latest release](../../releases/latest) (direct link: `releases/latest/download/game-lab.apk`). Each open pull request also gets a test build at `releases/download/pr-<number>/game-lab.apk`, which is removed when the PR closes. Open that page on the device while signed in to GitHub, download the APK, and open it. Android will ask you once to allow installs from your browser.
 
 CI builds are always signed with the same key (`app/debug.keystore`, a debug-only key with no secrets), so newer builds install over older ones and your best scores are kept.
 

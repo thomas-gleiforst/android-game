@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.thomasgleiforst.androidgame.dodge.DodgeScreen
+import com.thomasgleiforst.androidgame.cascade.CascadeScreen
 import com.thomasgleiforst.androidgame.common.PrefsStore
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.GarageScreen
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
                     Game.DROP_MERGE -> MergeScreen(sessions.merge, onExit = exit)
                     Game.TINY_TOWERS -> TowersScreen(sessions.towers, onExit = exit)
                     Game.DODGE -> DodgeScreen(sessions.dodge, onExit = exit)
+                    Game.CASCADE -> CascadeScreen(sessions.cascade, onExit = exit)
                 }
             }
         }
