@@ -1,103 +1,240 @@
 package com.thomasgleiforst.androidgame.hillrider
 
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotateRad
+import androidx.compose.ui.graphics.drawscope.translate
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
-import kotlin.math.sqrt
+
+private val Outline = Color(0x55000000)
+private val Skin = Color(0xFFFFCC80)
+private val Helmet = Color(0xFFFFFFFF)
+private val Metal = Color(0xFF90A4AE)
 
 /**
- * Draws a car from its four physics points, already converted to screen pixels.
- * [ppm] is pixels per metre.
+ * Draws one non-wheel part centred on [c] (pixels), [s] pixels per grid square, upright.
+ * Call inside a transform to lean it with the car.
  */
-fun DrawScope.drawCar(
-    spec: CarSpec,
-    rearWheel: Offset,
-    frontWheel: Offset,
-    rearRoof: Offset,
-    frontRoof: Offset,
-    wheelAngle: Float,
-    ppm: Float,
-) {
-    val ax = frontRoof.x - rearRoof.x
-    val ay = frontRoof.y - rearRoof.y
-    val len = sqrt(ax * ax + ay * ay).coerceAtLeast(1e-3f)
-    // Roof frame in screen space: x along the roof, "up" perpendicular to it.
-    val ux = Offset(ax / len, ay / len)
-    val up = Offset(ay / len, -ax / len)
-    fun roof(p: P) = rearRoof + ux * (p.x * ppm) + up * (p.y * ppm)
-
-    val bodyColor = Color(spec.body.color)
-    // Struts from the body down to each wheel, so the suspension is visible.
-    val strut = Color(0xFF37474F)
-    drawLine(strut, roof(P(0f, -0.5f)), rearWheel, strokeWidth = ppm * 0.12f)
-    drawLine(strut, roof(P(len / ppm, -0.5f)), frontWheel, strokeWidth = ppm * 0.12f)
-
-    // Driver, then the body over their lower half.
-    drawCircle(Color(0xFFFFCC80), radius = ppm * 0.26f, center = roof(P(len / ppm * 0.45f, 0.3f)))
-    val shape = Path().apply {
-        spec.body.shape.forEachIndexed { i, p ->
-            val o = roof(p)
-            if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y)
+fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
+    val part = placed.part
+    val h = s / 2f
+    val color = Color(part.color)
+    val tl = Offset(c.x - h, c.y - h)
+    val full = Size(s, s)
+    when (part) {
+        Part.BLOCK -> {
+            drawRect(color, tl, full)
+            drawRect(Outline, tl, full, style = Stroke(s * 0.06f))
+            drawCircle(Color(0x33000000), s * 0.05f, c + Offset(-h * 0.6f, -h * 0.6f))
+            drawCircle(Color(0x33000000), s * 0.05f, c + Offset(h * 0.6f, h * 0.6f))
         }
-        close()
+        Part.WEDGE -> {
+            val path = Path()
+            placed.wedgeCorners().forEachIndexed { i, p ->
+                val o = Offset(c.x + p.x / Part.CELL * s, c.y - p.y / Part.CELL * s)
+                if (i == 0) path.moveTo(o.x, o.y) else path.lineTo(o.x, o.y)
+            }
+            path.close()
+            drawPath(path, color)
+            drawPath(path, Outline, style = Stroke(s * 0.06f))
+        }
+        Part.STRUT -> {
+            val w = s * 0.09f
+            val a = tl + Offset(w, w)
+            val b = Offset(c.x + h - w, c.y + h - w)
+            drawRect(color, a, Size(b.x - a.x, b.y - a.y), style = Stroke(w))
+            drawLine(color, a, b, w)
+            drawLine(color, Offset(a.x, b.y), Offset(b.x, a.y), w)
+        }
+        Part.SEAT -> {
+            // Seat base and back, then the driver.
+            drawRect(color, Offset(c.x - h, c.y + h * 0.2f), Size(s, h * 0.8f))
+            drawRect(color, Offset(c.x - h, c.y - h * 0.6f), Size(s * 0.22f, h * 1.6f))
+            drawRect(Color(0xFF3949AB), Offset(c.x - h * 0.4f, c.y - h * 0.3f), Size(s * 0.5f, h * 0.6f))
+            drawCircle(Skin, s * 0.24f, Offset(c.x + h * 0.05f, c.y - h * 0.65f))
+            drawArc(Helmet, 180f, 180f, true, Offset(c.x + h * 0.05f - s * 0.26f, c.y - h * 0.65f - s * 0.26f), Size(s * 0.52f, s * 0.52f))
+            drawCircle(Color(0xFF263238), s * 0.04f, Offset(c.x + h * 0.3f, c.y - h * 0.6f))
+        }
+        Part.ENGINE, Part.TURBO -> {
+            drawRoundRect(color, tl, full, CornerRadius(s * 0.1f))
+            for (i in 0 until 3) {
+                val x = c.x - h * 0.6f + i * h * 0.6f
+                drawLine(Color(0xFF37474F), Offset(x, c.y - h * 0.65f), Offset(x, c.y + h * 0.65f), s * 0.12f)
+            }
+            if (part == Part.TURBO) {
+                drawCircle(Color(0xFFFFB300), s * 0.16f, c + Offset(h * 0.55f, -h * 0.55f))
+                drawCircle(Color(0xFF6A1B9A), s * 0.08f, c + Offset(h * 0.55f, -h * 0.55f))
+            }
+        }
+        Part.TANK -> {
+            drawRoundRect(color, Offset(c.x - h * 0.9f, c.y - h * 0.75f), Size(s * 0.9f, s * 0.85f), CornerRadius(s * 0.15f))
+            drawRect(Color(0xFFE65100), Offset(c.x - h * 0.9f, c.y - h * 0.1f), Size(s * 0.9f, s * 0.12f))
+            drawRect(Color(0xFF424242), Offset(c.x + h * 0.25f, c.y - h * 0.98f), Size(s * 0.2f, s * 0.14f))
+        }
+        Part.GYRO -> {
+            drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
+            drawCircle(color, s * 0.34f, c, style = Stroke(s * 0.08f))
+            drawCircle(color, s * 0.12f, c)
+        }
+        Part.SPRING -> {
+            drawRect(Color(0xFF455A64), Offset(c.x - h, c.y - h), Size(s, s * 0.18f))
+            drawCoil(Offset(c.x, c.y - h), Offset(c.x, c.y + h), s * 0.5f)
+        }
+        else -> Unit
     }
-    drawPath(shape, bodyColor)
-    drawPath(shape, Color(0x33000000), style = Stroke(width = ppm * 0.05f))
-    // A window.
-    val window = Path().apply {
-        val a = roof(P(len / ppm * 0.62f, -0.05f))
-        val b = roof(P(len / ppm * 0.92f, -0.05f))
-        val c = roof(P(len / ppm * 0.98f, -0.4f))
-        val d = roof(P(len / ppm * 0.62f, -0.4f))
-        moveTo(a.x, a.y); lineTo(b.x, b.y); lineTo(c.x, c.y); lineTo(d.x, d.y); close()
-    }
-    drawPath(window, Color(0xAAB3E5FC))
-
-    val r = spec.wheelRadius * ppm
-    for (c in listOf(rearWheel, frontWheel)) drawWheel(spec.tire, c, r, wheelAngle)
 }
 
-private fun DrawScope.drawWheel(tire: Tire, c: Offset, r: Float, angle: Float) {
-    val rubber = Color(tire.color)
-    if (tire == Tire.OFFROAD) {
+/** A zigzag spring from [a] to [b], [width] pixels across. */
+fun DrawScope.drawCoil(a: Offset, b: Offset, width: Float) {
+    val dx = b.x - a.x
+    val dy = b.y - a.y
+    val len = hypot(dx, dy).coerceAtLeast(1f)
+    val nx = -dy / len * width / 2f
+    val ny = dx / len * width / 2f
+    val turns = 6
+    var prev = a
+    for (i in 1..turns * 2) {
+        val t = i / (turns * 2f + 1f)
+        val side = if (i % 2 == 0) -1f else 1f
+        val p = Offset(a.x + dx * t + nx * side, a.y + dy * t + ny * side)
+        drawLine(Color(Part.SPRING.color), prev, p, width * 0.18f, cap = StrokeCap.Round)
+        prev = p
+    }
+    drawLine(Color(Part.SPRING.color), prev, b, width * 0.18f, cap = StrokeCap.Round)
+}
+
+/** A wheel of [part] at [c], [r] pixels in radius, turned by [angle] radians. */
+fun DrawScope.drawWheel(part: Part, c: Offset, r: Float, angle: Float) {
+    val rubber = Color(part.color)
+    if (part == Part.OFFROAD_WHEEL || part == Part.MONSTER_WHEEL) {
         // Chunky tread blocks around the rim.
-        for (i in 0 until 10) {
-            val a = -angle + i * (2 * PI.toFloat() / 10)
-            drawCircle(rubber, radius = r * 0.16f, center = c + Offset(cos(a), sin(a)) * (r * 0.95f))
+        val n = if (part == Part.MONSTER_WHEEL) 14 else 10
+        for (i in 0 until n) {
+            val a = -angle + i * (2 * PI.toFloat() / n)
+            drawCircle(rubber, radius = r * 0.15f, center = c + Offset(cos(a), sin(a)) * (r * 0.95f))
         }
     }
     drawCircle(rubber, radius = r, center = c)
-    if (tire == Tire.SLICKS) drawCircle(Color(0xFFFFEB3B), radius = r * 0.92f, center = c, style = Stroke(width = r * 0.06f))
-    val hub = if (tire == Tire.BOUNCY) Color(0xFFFFE0B2) else Color(0xFF90A4AE)
+    val hub = if (part == Part.MONSTER_WHEEL) Color(0xFFFFC107) else Metal
     drawCircle(hub, radius = r * 0.45f, center = c)
     for (k in 0 until 2) {
         val a = -angle + k * (PI.toFloat() / 2)
         val spoke = Offset(cos(a), sin(a)) * (r * 0.8f)
         drawLine(hub, c - spoke, c + spoke, strokeWidth = r * 0.14f)
     }
+    drawCircle(Color(0xFF37474F), radius = r * 0.12f, center = c)
 }
 
-/** Draws [spec] at rest, centred on [center], for the garage. */
-fun DrawScope.drawCarPreview(spec: CarSpec, center: Offset, ppm: Float) {
-    val body = spec.body
-    val r = spec.wheelRadius
-    val height = r + maxOf(body.rearRoof.y, body.frontRoof.y)
-    // World (metres, y up) to screen, with the car's bounding box centred.
-    val ox = center.x - body.wheelbase / 2f * ppm
-    val oy = center.y + height / 2f * ppm
-    fun s(x: Float, y: Float) = Offset(ox + x * ppm, oy - y * ppm)
-    drawCar(
-        spec,
-        rearWheel = s(0f, r),
-        frontWheel = s(body.wheelbase, r),
-        rearRoof = s(body.rearRoof.x, r + body.rearRoof.y),
-        frontRoof = s(body.frontRoof.x, r + body.frontRoof.y),
-        wheelAngle = 0f,
-        ppm = ppm,
-    )
+/** A run of tread squares: a belt around road wheels at [centres]. */
+fun DrawScope.drawTread(centres: List<Offset>, r: Float, angle: Float) {
+    if (centres.isEmpty()) return
+    val first = centres.first()
+    val last = centres.last()
+    drawLine(Color(0xFF1B1B1B), first, last, r * 2f, cap = StrokeCap.Round)
+    drawLine(Color(0xFF37474F), first, last, r * 1.4f, cap = StrokeCap.Round)
+    for (c in centres) {
+        drawCircle(Color(0xFF263238), r * 0.62f, c)
+        val a = -angle
+        val spoke = Offset(cos(a), sin(a)) * (r * 0.5f)
+        drawLine(Metal, c - spoke, c + spoke, r * 0.16f)
+        drawCircle(Metal, r * 0.18f, c)
+    }
+    // Lugs that run around the belt as it turns.
+    val dx = last.x - first.x
+    val dy = last.y - first.y
+    val len = hypot(dx, dy)
+    if (len > 1f) {
+        val ux = dx / len
+        val uy = dy / len
+        val gap = r * 0.9f
+        val shift = ((-angle * r) % gap + gap) % gap
+        var d = shift
+        while (d < len) {
+            for (side in listOf(-1f, 1f)) {
+                // Top runs forward, bottom backward.
+                val along = if (side < 0) d else len - d
+                val p = Offset(first.x + ux * along - uy * r * 0.85f * side, first.y + uy * along + ux * r * 0.85f * side)
+                drawCircle(Color(0xFF616161), r * 0.14f, p)
+            }
+            d += gap
+        }
+    }
+}
+
+/** Runs of tread squares that sit side by side in a row, each as a list in order. */
+fun treadRuns(parts: List<Placed>): List<List<Placed>> {
+    val runs = mutableListOf<MutableList<Placed>>()
+    for (p in parts.filter { it.part == Part.TREAD }.sortedWith(compareBy({ it.row }, { it.col }))) {
+        val run = runs.lastOrNull()
+        val prev = run?.lastOrNull()
+        if (prev != null && prev.row == p.row && prev.col == p.col - 1) run.add(p) else runs += mutableListOf(p)
+    }
+    return runs
+}
+
+/**
+ * Draws the car driving: body parts lean with the rigid body, sprung wheels hang on their
+ * coils. [sx]/[sy] convert world metres to pixels; [ppm] is pixels per metre.
+ */
+fun DrawScope.drawCar(state: HillRiderState, sx: (Float) -> Float, sy: (Float) -> Float, ppm: Float) {
+    val car = state.car
+    val s = Part.CELL * ppm
+    val hubOf = car.hubs.withIndex().associate { it.value.placed to it.index }
+    fun hubAt(i: Int) = Offset(sx(state.hubX(i)), sy(state.hubY(i)))
+
+    // Coils from each spring down to its wheel.
+    val springsInUse = mutableSetOf<Pair<Int, Int>>()
+    car.hubs.forEachIndexed { i, hub ->
+        val axis = hub.axis ?: return@forEachIndexed
+        val spring = P(hub.rest.x + axis.x * Part.CELL, hub.rest.y + axis.y * Part.CELL)
+        springsInUse += (hub.placed.col + axis.x.toInt()) to (hub.placed.row + axis.y.toInt())
+        drawCoil(Offset(sx(state.worldX(spring)), sy(state.worldY(spring))), hubAt(i), s * 0.5f)
+    }
+
+    val origin = Offset(sx(state.x), sy(state.y))
+    translate(origin.x, origin.y) {
+        rotateRad(-state.angle, pivot = Offset.Zero) {
+            for (contact in car.body) {
+                val p = contact.placed
+                val c = Offset((p.center.x + car.gridOrigin.x) * ppm, -(p.center.y + car.gridOrigin.y) * ppm)
+                if (p.part == Part.SPRING && (p.col to p.row) in springsInUse) {
+                    drawRect(Color(0xFF455A64), Offset(c.x - s / 2f, c.y - s / 2f), Size(s, s * 0.3f))
+                } else {
+                    drawPart(p, c, s)
+                }
+            }
+        }
+    }
+
+    for (run in treadRuns(car.hubs.map { it.placed })) {
+        val idx = run.mapNotNull { hubOf[it] }
+        drawTread(idx.map(::hubAt), Part.TREAD.radius * ppm, idx.firstOrNull()?.let { state.hubSpin[it] } ?: 0f)
+    }
+    car.hubs.forEachIndexed { i, hub ->
+        if (hub.part.isWheel) drawWheel(hub.part, hubAt(i), hub.radius * ppm, state.hubSpin[i])
+    }
+}
+
+/**
+ * Draws a design as built, [s] pixels per grid square, with the grid's bottom-left corner at
+ * [origin]. [loose] parts are tinted red.
+ */
+fun DrawScope.drawDesign(design: Design, origin: Offset, s: Float, loose: Set<Placed> = emptySet()) {
+    fun centre(p: Placed) = Offset(origin.x + (p.col + 0.5f) * s, origin.y - (p.row + 0.5f) * s)
+    for (p in design.parts) if (!p.part.rolls) drawPart(p, centre(p), s)
+    for (run in treadRuns(design.parts)) drawTread(run.map(::centre), Part.TREAD.radius / Part.CELL * s, 0f)
+    for (p in design.parts) if (p.part.isWheel) drawWheel(p.part, centre(p), p.part.radius / Part.CELL * s, 0f)
+    for (p in loose) {
+        val c = centre(p)
+        drawRect(Color(0x88FF1744), Offset(c.x - s / 2f, c.y - s / 2f), Size(s, s))
+    }
 }

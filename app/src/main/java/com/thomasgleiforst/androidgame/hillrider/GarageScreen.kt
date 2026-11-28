@@ -4,13 +4,19 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,15 +24,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -35,215 +44,415 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.floor
+import kotlin.math.min
 
 private val Panel = Color(0xFF1C2329)
 private val Muted = Color(0xFFB0BEC5)
 private val Gold = Color(0xFFFFE082)
+private val Bad = Color(0xFFFF8A80)
 
-/** Spend Hill Rider coins on upgrades, bodies and tyres. */
+/** A part being dragged: from the palette ([from] null) or off the grid. */
+private class Drag(val part: Part, val turn: Int, val from: Placed?) {
+    /** Finger position in root coordinates. */
+    var at by mutableStateOf(Offset.Zero)
+}
+
+/** Where the grid sits inside its canvas. */
+private class GridGeometry(size: IntSize, val cols: Int, val rows: Int) {
+    // Leave room below the bottom row for big wheels, and a little all round.
+    val cell = min(size.width / (cols + 1f), size.height / (rows + 2.2f))
+    val left = (size.width - cols * cell) / 2f
+    val bottom = size.height - cell * 1.6f
+    val origin = Offset(left, bottom)
+
+    fun cellAt(p: Offset): Pair<Int, Int>? {
+        val c = floor((p.x - left) / cell).toInt()
+        val r = floor((bottom - p.y) / cell).toInt()
+        return if (c in 0 until cols && r in 0 until rows) c to r else null
+    }
+}
+
+/**
+ * Build your car: drag parts from the palette onto the grid, drag them around or off the
+ * grid to remove them, tap a wedge to turn it. Locked parts and a bigger build area are
+ * bought with coins earned on the hills.
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
     BackHandler(onBack = onDone)
+    var design by remember { mutableStateOf(garage.design) }
     // Bumped after every purchase so everything re-reads the garage.
     var version by remember { mutableIntStateOf(0) }
-    val refresh = { version++ }
+    var brush by remember { mutableStateOf<Part?>(Part.BLOCK) }
+    var erasing by remember { mutableStateOf(false) }
+    var drag by remember { mutableStateOf<Drag?>(null) }
+    var buying by remember { mutableStateOf<Part?>(null) }
+    var gridRoot by remember { mutableStateOf(Offset.Zero) }
+    var gridSize by remember { mutableStateOf(IntSize.Zero) }
+    var overlayRoot by remember { mutableStateOf(Offset.Zero) }
+
+    fun edit(d: Design) {
+        design = d
+        garage.saveDesign(d)
+    }
+
+    fun geometry() = GridGeometry(gridSize, garage.columns, garage.rows)
+
+    /** Drops [d] at its finger position: onto a grid square, or off the grid to remove it. */
+    fun drop(d: Drag) {
+        val g = geometry()
+        val target = g.cellAt(d.at - gridRoot + Offset(0f, -g.cell * GHOST_LIFT))
+        var next = design
+        if (d.from != null) next = next.without(d.from.col, d.from.row)
+        if (target != null) next = next.with(Placed(target.first, target.second, d.part, d.turn))
+        edit(next)
+    }
 
     Box(
         Modifier
             .fillMaxSize()
             .background(Color(0xFF101418))
-            .safeDrawingPadding(),
-        contentAlignment = Alignment.TopCenter,
+            .safeDrawingPadding()
     ) {
         version
-        val spec = garage.spec()
-        Column(
-            Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Garage", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                Text("● ${garage.coins}", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.width(12.dp))
-                Button(onClick = onDone) { Text("Done") }
-            }
-            if (runInProgress) {
-                Text("Changes apply from your next run.", color = Muted, fontSize = 13.sp)
-            }
+        val loose = design.loose()
+        val problems = design.problems()
+        val car = Blueprint(design)
 
-            // Current car and its stats.
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .background(Panel, RoundedCornerShape(12.dp))
-                    .padding(12.dp),
-            ) {
-                Canvas(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(120.dp)
-                ) {
-                    drawRoundRect(Color(0xFF4FC3F7), cornerRadius = CornerRadius(12.dp.toPx()))
-                    drawRect(Color(0xFF8D6E63), Offset(0f, size.height * 0.82f), Size(size.width, size.height * 0.18f))
-                    val ppm = size.height / 4.2f
-                    val h = spec.wheelRadius + maxOf(spec.body.rearRoof.y, spec.body.frontRoof.y)
-                    // Sit the wheels on the ground line.
-                    drawCarPreview(spec, Offset(size.width / 2f, size.height * 0.82f - h / 2f * ppm), ppm)
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val wide = maxWidth > maxHeight * 1.15f
+
+            val header = @Composable {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Garage", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.width(12.dp))
+                    Text("● ${garage.coins}", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = onDone, enabled = problems.isEmpty()) { Text(if (runInProgress) "Done" else "Drive") }
                 }
-                Spacer(Modifier.height(8.dp))
-                Text("${spec.body.title} on ${spec.tire.title} tyres", color = Color.White, fontWeight = FontWeight.Bold)
-                Stat("Top speed", spec.maxSpeed / 32f)
-                Stat("Acceleration", spec.driveAccel / 18f)
-                Stat("Fuel", spec.fuelSeconds / 70f)
-                Stat("Grip", spec.grip / 2f)
-                Stat("Air control", spec.airSpin / 16f)
             }
 
-            Section("Upgrades")
-            Upgrade.entries.forEach { upgrade ->
-                val level = garage.level(upgrade)
-                val price = garage.upgradePrice(upgrade)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Panel, RoundedCornerShape(12.dp))
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(upgrade.title, color = Color.White, fontWeight = FontWeight.Bold)
-                        Text(upgrade.blurb, color = Muted, fontSize = 13.sp)
-                        Row(Modifier.padding(top = 6.dp)) {
-                            repeat(Upgrade.MAX_LEVEL) { i ->
-                                Box(
-                                    Modifier
-                                        .padding(end = 4.dp)
-                                        .size(width = 22.dp, height = 8.dp)
-                                        .background(if (i < level) Gold else Color(0xFF37474F), RoundedCornerShape(4.dp))
-                                )
+            val grid = @Composable { modifier: Modifier ->
+                Canvas(
+                    modifier
+                        .onGloballyPositioned { gridRoot = it.positionInRoot(); gridSize = it.size }
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown()
+                                val g = geometry()
+                                val start = g.cellAt(down.position)
+                                val existing = start?.let { design.at(it.first, it.second) }
+                                if (erasing) {
+                                    start?.let { edit(design.without(it.first, it.second)) }
+                                    while (true) {
+                                        val e = awaitPointerEvent()
+                                        val c = e.changes.first()
+                                        if (!c.pressed) break
+                                        g.cellAt(c.position)?.let { edit(design.without(it.first, it.second)) }
+                                        c.consume()
+                                    }
+                                } else if (existing != null) {
+                                    // Tap to turn; drag to move or remove.
+                                    var moving: Drag? = null
+                                    var travelled = 0f
+                                    while (true) {
+                                        val e = awaitPointerEvent()
+                                        val c = e.changes.first()
+                                        if (!c.pressed) break
+                                        travelled += c.positionChange().getDistance()
+                                        if (moving == null && travelled > viewConfiguration.touchSlop) {
+                                            moving = Drag(existing.part, existing.turn, existing).also { drag = it }
+                                        }
+                                        moving?.at = gridRoot + c.position
+                                        c.consume()
+                                    }
+                                    val m = moving
+                                    if (m != null) {
+                                        drop(m)
+                                        drag = null
+                                    } else {
+                                        val b = brush
+                                        edit(
+                                            if (existing.part.turns && (b == null || b == existing.part)) design.turned(existing.col, existing.row)
+                                            else if (b != null && b != existing.part) design.with(Placed(existing.col, existing.row, b))
+                                            else design
+                                        )
+                                    }
+                                } else if (start != null) {
+                                    // Paint the selected part, square by square.
+                                    val b = brush ?: return@awaitEachGesture
+                                    edit(design.with(Placed(start.first, start.second, b)))
+                                    while (b != Part.SEAT) {
+                                        val e = awaitPointerEvent()
+                                        val c = e.changes.first()
+                                        if (!c.pressed) break
+                                        val cell = g.cellAt(c.position)
+                                        if (cell != null && design.at(cell.first, cell.second) == null) {
+                                            edit(design.with(Placed(cell.first, cell.second, b)))
+                                        }
+                                        c.consume()
+                                    }
+                                }
                             }
                         }
-                    }
-                    if (price == null) {
-                        Text("Max", color = Muted)
-                    } else {
-                        Button(
-                            onClick = { garage.buyUpgrade(upgrade); refresh() },
-                            enabled = garage.coins >= price,
-                        ) { Text("● $price") }
+                ) {
+                    val g = GridGeometry(IntSize(size.width.toInt(), size.height.toInt()), garage.columns, garage.rows)
+                    drawGrid(g)
+                    val moving = drag?.from
+                    val shown = if (moving != null) design.without(moving.col, moving.row) else design
+                    drawDesign(shown, g.origin, g.cell, loose)
+                    drag?.let { d ->
+                        g.cellAt(d.at - gridRoot + Offset(0f, -g.cell * GHOST_LIFT))?.let { (c, r) ->
+                            drawRect(
+                                Color(0x55FFFFFF),
+                                Offset(g.left + c * g.cell, g.bottom - (r + 1) * g.cell),
+                                Size(g.cell, g.cell),
+                            )
+                        }
                     }
                 }
             }
 
-            Section("Bodies")
-            PartRow(
-                items = Body.entries,
-                title = { it.title },
-                blurb = { it.blurb },
-                price = { it.price },
-                owned = { garage.owns(it) },
-                selected = { it == garage.body },
-                coins = garage.coins,
-                preview = { CarSpec.build(it, garage.tire, emptyMap()) },
-                onPick = { garage.choose(it); refresh() },
-            )
-
-            Section("Tyres")
-            PartRow(
-                items = Tire.entries,
-                title = { it.title },
-                blurb = { it.blurb },
-                price = { it.price },
-                owned = { garage.owns(it) },
-                selected = { it == garage.tire },
-                coins = garage.coins,
-                preview = { CarSpec.build(garage.body, it, emptyMap()) },
-                onPick = { garage.choose(it); refresh() },
-            )
-            Spacer(Modifier.height(24.dp))
-        }
-    }
-}
-
-@Composable
-private fun Section(title: String) {
-    Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
-}
-
-@Composable
-private fun Stat(label: String, fraction: Float) {
-    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = Muted, fontSize = 13.sp, modifier = Modifier.width(100.dp))
-        Canvas(Modifier.weight(1f).height(8.dp)) {
-            drawRoundRect(Color(0xFF37474F), cornerRadius = CornerRadius(size.height / 2))
-            drawRoundRect(
-                Color(0xFF66BB6A),
-                size = Size(size.width * fraction.coerceIn(0.05f, 1f), size.height),
-                cornerRadius = CornerRadius(size.height / 2),
-            )
-        }
-    }
-}
-
-@Composable
-private fun <T> PartRow(
-    items: List<T>,
-    title: (T) -> String,
-    blurb: (T) -> String,
-    price: (T) -> Int,
-    owned: (T) -> Boolean,
-    selected: (T) -> Boolean,
-    coins: Int,
-    preview: (T) -> CarSpec,
-    onPick: (T) -> Unit,
-) {
-    Row(
-        Modifier.horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items.forEach { item ->
-            val isOwned = owned(item)
-            val affordable = isOwned || coins >= price(item)
-            val shape = RoundedCornerShape(12.dp)
-            Column(
-                Modifier
-                    .width(150.dp)
-                    .background(Panel, shape)
-                    .border(2.dp, if (selected(item)) Gold else Color.Transparent, shape)
-                    .clickable(enabled = affordable && !selected(item)) { onPick(item) }
-                    .padding(10.dp),
-            ) {
-                val spec = preview(item)
-                Canvas(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(70.dp)
+            val palette = @Composable {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    val ppm = size.height / 3.6f
-                    drawCarPreview(spec, Offset(size.width / 2f, size.height / 2f), ppm)
+                    Part.entries.forEach { part ->
+                        val owned = garage.owns(part)
+                        PartTile(
+                            part = part,
+                            owned = owned,
+                            selected = !erasing && brush == part,
+                            onTap = {
+                                if (owned) {
+                                    brush = part; erasing = false
+                                } else {
+                                    buying = part
+                                }
+                            },
+                            onDragStart = { at ->
+                                if (owned) drag = Drag(part, 0, null).also { it.at = at }
+                            },
+                            onDrag = { delta -> drag?.let { it.at += delta } },
+                            onDragEnd = {
+                                drag?.let { drop(it) }
+                                drag = null
+                            },
+                        )
+                    }
+                    EraserTile(selected = erasing) { erasing = !erasing }
                 }
-                Text(title(item), color = Color.White, fontWeight = FontWeight.Bold)
-                Text(blurb(item), color = Muted, fontSize = 12.sp)
-                Text(
-                    when {
-                        selected(item) -> "Selected"
-                        isOwned -> "Tap to use"
-                        else -> "● ${price(item)}"
+            }
+
+            val info = @Composable {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (problems.isEmpty()) {
+                        Text(
+                            "Weight ${car.totalMass.toInt()} kg  ·  Pull ${"%.1f".format(car.engineForce / car.totalMass)} m/s²  ·  " +
+                                "Top ${(car.topSpeed * 3.6f).toInt()} km/h  ·  Fuel ${(car.fuelCapacity / car.burnRate).toInt()} s  ·  " +
+                                "Air tilt ${"%.1f".format(car.airTorque / car.inertia)}",
+                            color = Muted, fontSize = 13.sp,
+                        )
+                    } else {
+                        problems.forEach { Text(it, color = Bad, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                    }
+                    if (runInProgress) Text("Changes apply from your next run.", color = Muted, fontSize = 12.sp)
+                    Text(
+                        "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it. " +
+                            "Drag a part off the grid to remove it.",
+                        color = Muted, fontSize = 12.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        garage.nextAreaPrice?.let { price ->
+                            val (c, r) = Garage.AREAS[garage.areaLevel + 1]
+                            OutlinedButton(
+                                onClick = { if (garage.buyArea()) version++ },
+                                enabled = garage.coins >= price,
+                            ) { Text("Bigger grid $c×$r  ● $price", fontSize = 13.sp) }
+                        }
+                        TextButton(onClick = { edit(Design.STARTER) }) { Text("Reset car") }
+                    }
+                }
+            }
+
+            if (wide) {
+                Column(Modifier.fillMaxSize()) {
+                    header()
+                    Row(Modifier.fillMaxSize()) {
+                        grid(Modifier.weight(1f).fillMaxHeight())
+                        Column(
+                            Modifier
+                                .width(330.dp)
+                                .fillMaxHeight()
+                                .padding(8.dp)
+                                .background(Panel, RoundedCornerShape(12.dp))
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            palette()
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { info() }
+                        }
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    header()
+                    grid(Modifier.fillMaxWidth().weight(1f))
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(8.dp)
+                            .background(Panel, RoundedCornerShape(12.dp))
+                            .padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        palette()
+                        info()
+                    }
+                }
+            }
+        }
+
+        // The part under the finger while dragging, lifted a little so it stays visible.
+        Canvas(Modifier.fillMaxSize().onGloballyPositioned { overlayRoot = it.positionInRoot() }) {
+            val d = drag ?: return@Canvas
+            val cell = geometry().cell.takeIf { it > 0f } ?: 40.dp.toPx()
+            drawPartIcon(d.part, d.turn, d.at - overlayRoot + Offset(0f, -cell * GHOST_LIFT), cell, fit = false)
+        }
+    }
+
+    buying?.let { part ->
+        AlertDialog(
+            onDismissRequest = { buying = null },
+            title = { Text("Unlock ${part.title}?") },
+            text = { Text(part.blurb + "\n\nYou have ● ${garage.coins}.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (garage.unlock(part)) {
+                            brush = part; erasing = false; version++
+                        }
+                        buying = null
                     },
-                    color = if (affordable) Gold else Color(0xFF78909C),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(top = 4.dp),
+                    enabled = garage.coins >= part.price,
+                ) { Text("Unlock  ● ${part.price}") }
+            },
+            dismissButton = { TextButton(onClick = { buying = null }) { Text("Not now") } },
+        )
+    }
+}
+
+/** How many squares above the finger a dragged part floats. */
+private const val GHOST_LIFT = 0.9f
+
+private fun DrawScope.drawGrid(g: GridGeometry) {
+    drawRoundRect(
+        Color(0xFF263238),
+        Offset(g.left - g.cell * 0.2f, g.bottom - g.rows * g.cell - g.cell * 0.2f),
+        Size(g.cols * g.cell + g.cell * 0.4f, g.rows * g.cell + g.cell * 0.4f),
+        CornerRadius(g.cell * 0.2f),
+    )
+    for (c in 0..g.cols) {
+        val x = g.left + c * g.cell
+        drawLine(Color(0xFF37474F), Offset(x, g.bottom), Offset(x, g.bottom - g.rows * g.cell), 1.5f)
+    }
+    for (r in 0..g.rows) {
+        val y = g.bottom - r * g.cell
+        drawLine(Color(0xFF37474F), Offset(g.left, y), Offset(g.left + g.cols * g.cell, y), 1.5f)
+    }
+    // The ground, for scale.
+    drawLine(Color(0xFF6D4C41), Offset(0f, g.bottom + g.cell * 1.3f), Offset(size.width, g.bottom + g.cell * 1.3f), g.cell * 0.12f)
+}
+
+/** One part on its own, centred on [c], [s] pixels per grid square. */
+private fun DrawScope.drawPartIcon(part: Part, turn: Int, c: Offset, s: Float, fit: Boolean) {
+    when {
+        part.isWheel -> {
+            val r = part.radius / Part.CELL * s
+            drawWheel(part, c, if (fit) min(r, s * 0.48f) else r, 0f)
+        }
+        part == Part.TREAD -> drawTread(listOf(c - Offset(s * 0.3f, 0f), c + Offset(s * 0.3f, 0f)), s * 0.3f, 0f)
+        else -> drawPart(Placed(0, 0, part, turn), c, s * if (fit) 0.8f else 1f)
+    }
+}
+
+@Composable
+private fun PartTile(
+    part: Part,
+    owned: Boolean,
+    selected: Boolean,
+    onTap: () -> Unit,
+    onDragStart: (Offset) -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+) {
+    var root by remember { mutableStateOf(Offset.Zero) }
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier
+            .width(56.dp)
+            .background(Color(0xFF263238), shape)
+            .border(2.dp, if (selected) Gold else Color.Transparent, shape)
+            .onGloballyPositioned { root = it.positionInRoot() }
+            .pointerInput(owned) { detectTapGestures { onTap() } }
+            .pointerInput(owned) {
+                detectDragGestures(
+                    onDragStart = { onDragStart(root + it) },
+                    onDrag = { change, delta -> change.consume(); onDrag(delta) },
+                    onDragEnd = onDragEnd,
+                    onDragCancel = onDragEnd,
                 )
             }
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.size(40.dp)) {
+            drawPartIcon(part, 0, center, size.width * 0.6f, fit = true)
+            if (!owned) drawRect(Color(0x99101418))
         }
+        Text(
+            if (owned) part.title else "● ${part.price}",
+            color = if (owned) Color.White else Gold,
+            fontSize = 10.sp,
+            lineHeight = 11.sp,
+            maxLines = 2,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun EraserTile(selected: Boolean, onTap: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier
+            .width(56.dp)
+            .background(Color(0xFF263238), shape)
+            .border(2.dp, if (selected) Bad else Color.Transparent, shape)
+            .pointerInput(Unit) { detectTapGestures { onTap() } }
+            .padding(4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Canvas(Modifier.size(40.dp)) {
+            val s = size.width * 0.55f
+            drawLine(Bad, center - Offset(s / 2, s / 2), center + Offset(s / 2, s / 2), s * 0.18f)
+            drawLine(Bad, center - Offset(-s / 2, s / 2), center + Offset(-s / 2, s / 2), s * 0.18f)
+            drawCircle(Bad, s * 0.75f, center, style = Stroke(s * 0.08f))
+        }
+        Text("Remove", color = Color.White, fontSize = 10.sp)
     }
 }

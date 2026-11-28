@@ -31,7 +31,7 @@ import com.thomasgleiforst.androidgame.common.rememberHighScores
 enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
     HILL_RIDER(
         "Hill Rider",
-        "Physics driving over endless hills. Collect coins, then upgrade and customise your car in the garage.",
+        "Physics driving over endless hills. Collect coins, unlock parts and build your own car on a grid.",
         "m", Color(0xFF66BB6A),
     ),
     DROP_MERGE(

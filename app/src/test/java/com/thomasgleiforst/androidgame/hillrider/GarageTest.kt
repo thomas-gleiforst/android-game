@@ -16,48 +16,88 @@ class GarageTest {
     }
 
     @Test
-    fun startsWithBuggyStandardAndNoCoins() {
+    fun startsWithTheStarterCarAndNoCoins() {
         val g = Garage(MapStore())
         assertEquals(0, g.coins)
-        assertEquals(Body.BUGGY, g.body)
-        assertEquals(Tire.STANDARD, g.tire)
-        assertEquals(CarSpec(), g.spec())
+        assertEquals(Design.STARTER, g.design)
+        assertTrue(Design.STARTER.problems().isEmpty())
+        assertEquals(6, g.columns)
+        assertEquals(4, g.rows)
     }
 
     @Test
-    fun upgradesCostCoinsAndImproveTheCar() {
+    fun partsCostCoinsOnce() {
         val g = Garage(MapStore())
-        assertFalse(g.buyUpgrade(Upgrade.ENGINE))
-        g.addCoins(1000)
-        assertTrue(g.buyUpgrade(Upgrade.ENGINE))
-        assertEquals(1000 - Upgrade.ENGINE.price(0), g.coins)
-        assertEquals(1, g.level(Upgrade.ENGINE))
-        assertTrue(g.spec().driveAccel > CarSpec().driveAccel)
-        assertTrue(g.spec().maxSpeed > CarSpec().maxSpeed)
+        assertTrue(g.owns(Part.BLOCK))
+        assertFalse(g.owns(Part.SPRING))
+        assertFalse(g.unlock(Part.SPRING))
+        g.addCoins(Part.SPRING.price)
+        assertTrue(g.unlock(Part.SPRING))
+        assertEquals(0, g.coins)
+        assertTrue(g.owns(Part.SPRING))
+        assertTrue(g.unlock(Part.SPRING)) // already owned: free
     }
 
     @Test
-    fun upgradesStopAtMaxLevel() {
+    fun buildAreaGrowsUntilTheBiggest() {
         val g = Garage(MapStore())
         g.addCoins(1_000_000)
-        repeat(Upgrade.MAX_LEVEL) { assertTrue(g.buyUpgrade(Upgrade.AIR)) }
-        assertNull(g.upgradePrice(Upgrade.AIR))
-        assertFalse(g.buyUpgrade(Upgrade.AIR))
+        while (g.nextAreaPrice != null) assertTrue(g.buyArea())
+        assertNull(g.nextAreaPrice)
+        assertFalse(g.buyArea())
+        assertEquals(12, g.columns)
     }
 
     @Test
-    fun partsAreBoughtOnceThenSelectable() {
+    fun designIsKept() {
         val store = MapStore()
         val g = Garage(store)
-        assertFalse(g.choose(Body.MONSTER))
-        g.addCoins(Body.PICKUP.price + Tire.OFFROAD.price)
-        assertTrue(g.choose(Body.PICKUP))
-        assertTrue(g.choose(Tire.OFFROAD))
-        assertEquals(0, g.coins)
-        assertTrue(g.choose(Body.BUGGY))
-        assertTrue(g.choose(Body.PICKUP)) // already owned: free
-        assertEquals(Body.PICKUP, Garage(store).body)
-        assertEquals(Tire.OFFROAD, Garage(store).tire)
-        assertTrue(g.spec().wheelRadius > Body.PICKUP.wheelRadius)
+        g.addCoins(1000)
+        g.unlock(Part.WEDGE)
+        val d = Design.STARTER.with(Placed(5, 2, Part.WEDGE, turn = 3)).without(4, 1)
+        g.saveDesign(d)
+        assertEquals(d, Garage(store).design)
+    }
+
+    @Test
+    fun oldPurchasesAreRefundedOnce() {
+        val store = MapStore()
+        store.map["coins"] = 10
+        store.map["body_PICKUP"] = 1
+        store.map["upgrade_ENGINE"] = 2 // 60 + 240
+        assertEquals(10 + 300 + 300, Garage(store).coins)
+        assertEquals(610, Garage(store).coins)
+    }
+
+    @Test
+    fun loosePartsAndMissingPiecesAreReported() {
+        assertEquals(listOf("Place the driver"), Design.STARTER.without(2, 2).problems().take(1))
+        val floating = Design.STARTER.with(Placed(5, 3, Part.BLOCK))
+        assertEquals(setOf(Placed(5, 3, Part.BLOCK)), floating.loose())
+        assertTrue(floating.problems().any { "attached" in it })
+        // Two wheels side by side don't hold each other on.
+        val wheelOnWheel = Design.STARTER.with(Placed(6, 0, Part.SMALL_WHEEL))
+        assertEquals(1, wheelOnWheel.loose().size)
+        assertTrue(Design.STARTER.without(3, 1).problems().contains("Add an engine"))
+    }
+
+    @Test
+    fun onlyOneDriver() {
+        val d = Design.STARTER.with(Placed(4, 2, Part.SEAT))
+        assertEquals(1, d.parts.count { it.part == Part.SEAT })
+        assertEquals(Part.SEAT, d.at(4, 2)?.part)
+    }
+
+    @Test
+    fun wheelsUnderSpringsAreSprung() {
+        val b = Blueprint(Designs.sprung)
+        assertEquals(2, b.hubs.count { it.sprung })
+        assertEquals(P(0f, 1f), b.hubs.first().axis)
+        assertEquals(0, Blueprint(Design.STARTER).hubs.count { it.sprung })
+    }
+
+    @Test
+    fun encodeRoundTrip() {
+        for (d in Designs.all.values) assertEquals(d, Design.decode(d.encode()))
     }
 }
