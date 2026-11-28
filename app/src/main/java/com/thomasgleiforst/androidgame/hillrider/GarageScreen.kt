@@ -129,7 +129,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
     ) {
         version
         val loose = design.loose()
-        val problems = design.problems()
+        val problems = garage.problems(design)
         val car = Blueprint(design)
 
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -137,10 +137,17 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
 
             val header = @Composable {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Garage", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                    Text("Garage", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.width(12.dp))
                     Text("● ${garage.coins}", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
+                    Text(
+                        "Build ${design.cost}/${garage.buildLimit}",
+                        color = if (design.cost > garage.buildLimit) Bad else Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Spacer(Modifier.width(12.dp))
                     Button(onClick = onDone, enabled = problems.isEmpty()) { Text(if (runInProgress) "Done" else "Drive") }
                 }
             }
@@ -273,16 +280,16 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                     if (runInProgress) Text("Changes apply from your next run.", color = Muted, fontSize = 12.sp)
                     Text(
                         "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it. " +
-                            "Drag a part off the grid to remove it.",
+                            "Drag a part off the grid to remove it. Each part uses build points (the number on " +
+                            "its tile); spend coins on a higher build limit or on new parts.",
                         color = Muted, fontSize = 12.sp,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        garage.nextAreaPrice?.let { price ->
-                            val (c, r) = Garage.AREAS[garage.areaLevel + 1]
+                        garage.nextLimitPrice?.let { price ->
                             OutlinedButton(
-                                onClick = { if (garage.buyArea()) version++ },
+                                onClick = { if (garage.raiseLimit()) version++ },
                                 enabled = garage.coins >= price,
-                            ) { Text("Bigger grid $c×$r  ● $price", fontSize = 13.sp) }
+                            ) { Text("Build limit +${Garage.LIMIT_STEP}  ● $price", fontSize = 13.sp) }
                         }
                         TextButton(onClick = { edit(Design.STARTER) }) { Text("Reset car") }
                     }
@@ -339,7 +346,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
         AlertDialog(
             onDismissRequest = { buying = null },
             title = { Text("Unlock ${part.title}?") },
-            text = { Text(part.blurb + "\n\nYou have ● ${garage.coins}.") },
+            text = { Text(part.blurb + "\nUses ${part.cost} build points.\n\nYou have ● ${garage.coins}.") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -425,7 +432,7 @@ private fun PartTile(
             if (!owned) drawRect(Color(0x99101418))
         }
         Text(
-            if (owned) part.title else "● ${part.price}",
+            if (owned) "${part.title} · ${part.cost}" else "● ${part.price}",
             color = if (owned) Color.White else Gold,
             fontSize = 10.sp,
             lineHeight = 11.sp,

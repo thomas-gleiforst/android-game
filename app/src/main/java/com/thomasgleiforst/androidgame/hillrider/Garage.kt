@@ -2,11 +2,12 @@ package com.thomasgleiforst.androidgame.hillrider
 
 import com.thomasgleiforst.androidgame.common.KeyValueStore
 
-/** Hill Rider's wallet, unlocked parts, build area and the car you built, kept in [store]. */
+/** Hill Rider's wallet, unlocked parts, build limit and the car you built, kept in [store]. */
 class Garage(private val store: KeyValueStore) {
 
     init {
         refundOldUpgrades()
+        refundBuildAreas()
     }
 
     val coins get() = store.getInt(COINS, 0)
@@ -25,20 +26,34 @@ class Garage(private val store: KeyValueStore) {
         return true
     }
 
-    /** Build area size in grid squares. */
-    val areaLevel get() = store.getInt(AREA, 0).coerceIn(0, AREAS.size - 1)
-    val columns get() = AREAS[areaLevel].first
-    val rows get() = AREAS[areaLevel].second
+    /** The build grid is always full size; the build limit is what holds you back. */
+    val columns get() = COLUMNS
+    val rows get() = ROWS
 
-    /** Price of the next bigger build area, or null at the biggest. */
-    val nextAreaPrice: Int? get() = AREA_PRICES.getOrNull(areaLevel + 1)
+    /** How many times the build limit has been raised. */
+    val limitLevel get() = store.getInt(LIMIT, 0)
 
-    fun buyArea(): Boolean {
-        val price = nextAreaPrice ?: return false
+    /** Build points a car may use. */
+    val buildLimit get() = START_LIMIT + LIMIT_STEP * limitLevel
+
+    /** Price of the next build limit raise, or null at the top. */
+    val nextLimitPrice: Int?
+        get() = limitLevel.takeIf { it < MAX_LIMIT_LEVEL }?.let { 50 + 30 * it + 10 * it * it }
+
+    fun raiseLimit(): Boolean {
+        val price = nextLimitPrice ?: return false
         if (!spend(price)) return false
-        store.putInt(AREA, areaLevel + 1)
+        store.putInt(LIMIT, limitLevel + 1)
         return true
     }
+
+    /** Why [design] can't be driven, including going over the build limit. */
+    fun problems(design: Design): List<String> = design.problems() + listOfNotNull(
+        (design.cost - buildLimit).takeIf { it > 0 }?.let { "$it points over the build limit" }
+    )
+
+    /** The saved car, if it's ready to drive. */
+    fun drivable(): Design? = design.takeIf { problems(it).isEmpty() }
 
     /** The car you built, or the starter car. */
     val design: Design
@@ -83,14 +98,27 @@ class Garage(private val store: KeyValueStore) {
         store.putInt(REFUNDED, 1)
     }
 
+    /** Bigger build areas used to be bought; the grid is now always full size. */
+    private fun refundBuildAreas() {
+        val level = store.getInt(OLD_AREA, 0)
+        if (level <= 0) return
+        addCoins(OLD_AREA_PRICES.take(level + 1).sum())
+        store.putInt(OLD_AREA, 0)
+    }
+
     companion object {
         private const val COINS = "coins"
-        private const val AREA = "build_area"
+        private const val OLD_AREA = "build_area"
+        private const val LIMIT = "build_limit"
         private const val DESIGN_SIZE = "design_size"
         private const val REFUNDED = "refunded_v1_garage"
 
-        val AREAS = listOf(6 to 4, 8 to 5, 10 to 6, 12 to 7)
-        val AREA_PRICES = listOf(0, 120, 400, 900)
+        const val COLUMNS = 12
+        const val ROWS = 7
+        const val START_LIMIT = 34
+        const val LIMIT_STEP = 8
+        const val MAX_LIMIT_LEVEL = 20
+        private val OLD_AREA_PRICES = listOf(0, 120, 400, 900)
 
         private val OLD_PARTS = mapOf(
             "body_BUBBLE" to 150, "body_PICKUP" to 300, "body_COUPE" to 600, "body_MONSTER" to 1500,

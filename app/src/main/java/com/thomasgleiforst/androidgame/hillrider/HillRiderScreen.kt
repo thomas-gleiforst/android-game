@@ -173,7 +173,9 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 
         Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 32.dp)) {
             frame
-            if (!state.isGameOver && state.distance < 5) {
+            if (!state.isGameOver && state.stalling) {
+                Text("Stuck? Hold left to back up and try again", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            } else if (!state.isGameOver && state.distance < 5) {
                 Text("Hold right: gas    Hold left: brake", color = Color.White, fontSize = 14.sp)
             }
         }
@@ -210,7 +212,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     Spacer(Modifier.width(12.dp))
                     Button(
                         onClick = {
-                            garage.design.takeIf { it.problems().isEmpty() }?.let { state.nextDesign = it }
+                            garage.drivable()?.let { state.nextDesign = it }
                             state.reset()
                             camera[0] = state.carX
                             camera[1] = state.carY

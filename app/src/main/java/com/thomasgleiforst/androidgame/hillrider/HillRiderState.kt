@@ -75,6 +75,8 @@ class HillRiderState : SavableGame {
     var groundedWheels = 0
         private set
     private var touching = false
+    /** Set once the driver's head has touched the ground. */
+    private var headHit = false
 
     val fuelCans = mutableListOf<Float>()
     private var nextCanX = FIRST_CAN
@@ -89,7 +91,11 @@ class HillRiderState : SavableGame {
     private var accumulator = 0f
     private var stoppedTime = 0f
     private var stuckTime = 0f
+    private var stalledTime = 0f
     private var furthestX = 0f
+
+    /** True while gas is held but the car isn't getting anywhere, before the run ends. */
+    val stalling get() = stalledTime > 1.5f
 
     val carX get() = x
     val carY get() = y
@@ -110,6 +116,7 @@ class HillRiderState : SavableGame {
         accumulator = 0f
         stoppedTime = 0f
         stuckTime = 0f
+        stalledTime = 0f
         furthestX = x
         gas = false
         brake = false
@@ -144,6 +151,7 @@ class HillRiderState : SavableGame {
         }
         groundedWheels = 0
         touching = false
+        headHit = false
     }
 
     /** Where hub [i] is now. */
@@ -176,7 +184,7 @@ class HillRiderState : SavableGame {
 
         val upsideDown = cos(angle) < -0.3f
         val beached = touching && groundedWheels == 0
-        if (car.body.any { it.placed.part == Part.SEAT && headDown(it) }) {
+        if (headHit) {
             end = End.CRASHED
         } else if ((upsideDown || beached) && abs(vx) < 1f) {
             stuckTime += dt
@@ -195,8 +203,13 @@ class HillRiderState : SavableGame {
                 stoppedTime += dt
                 if (stoppedTime > 3f) end = End.OUT_OF_FUEL
             }
-        } else {
-            furthestX = max(furthestX, x)
+        } else if (x > furthestX + 0.5f) {
+            furthestX = x
+            stalledTime = 0f
+        } else if (gas && hypot(vx, vy) < 1f) {
+            // Flooring it and going nowhere (too steep, too heavy, or wedged).
+            stalledTime += dt
+            if (stalledTime > STALL_LIMIT) end = End.STUCK
         }
 
         // Spin the wheels for drawing.
@@ -208,11 +221,6 @@ class HillRiderState : SavableGame {
         }
     }
 
-    private fun headDown(seat: Blueprint.Contact): Boolean {
-        val px = worldX(seat.at)
-        val py = worldY(seat.at)
-        return penetration(px, py, seat.radius) > 0f
-    }
 
     private fun hubVelocity(i: Int): Pair<Float, Float> {
         val h = car.hubs[i]
@@ -250,7 +258,7 @@ class HillRiderState : SavableGame {
         design.save(out)
         out.float(x).float(y).float(angle).float(vx).float(vy).float(spin).float(startX)
         for (i in car.hubs.indices) out.float(hx[i]).float(hy[i]).float(hvx[i]).float(hvy[i])
-        out.float(fuel).float(nextCanX).float(stoppedTime).float(stuckTime).float(furthestX)
+        out.float(fuel).float(nextCanX).float(stoppedTime).float(stuckTime).float(stalledTime).float(furthestX)
         out.int(fuelCans.size)
         fuelCans.forEach { out.float(it) }
         out.int(coinsThisRun).float(nextCoinX).int(coins.size)
@@ -269,7 +277,7 @@ class HillRiderState : SavableGame {
             hx[i] = input.float(); hy[i] = input.float(); hvx[i] = input.float(); hvy[i] = input.float()
         }
         fuel = input.float(); nextCanX = input.float(); stoppedTime = input.float()
-        stuckTime = input.float(); furthestX = input.float()
+        stuckTime = input.float(); stalledTime = input.float(); furthestX = input.float()
         fuelCans.clear()
         repeat(input.int()) { fuelCans += input.float() }
         coinsThisRun = input.int()
@@ -387,6 +395,7 @@ class HillRiderState : SavableGame {
                 val lambda = pen / invMassAt(wx - x, wy - y, nX, nY)
                 shiftBody(wx - x, wy - y, nX, nY, lambda)
                 touches += Touch(-1, b, nX, nY, lambda)
+                if (contact.placed.part == Part.SEAT) headHit = true
             }
         }
         for (i in hubs.indices) {
@@ -465,12 +474,16 @@ class HillRiderState : SavableGame {
             // No sinking in.
             var (ux, uy) = velocity()
             val vn = ux * nx + uy * ny
-            if (vn < 0f) push(nx, ny, -vn / invMass(nx, ny))
+            // Cancel all normal velocity, including what pushing out of the ground added, so
+            // resting wheels stay in contact instead of hopping every other substep.
+            val stop = -vn / invMass(nx, ny)
+            push(nx, ny, stop)
             velocity().let { ux = it.first; uy = it.second }
             val vt = ux * tx + uy * ty
             val wt = invMass(tx, ty)
-            // Friction can only push as hard as the ground pushes back.
-            val normal = t.lambda / h
+            // Friction can only push as hard as the ground pushes back: what pushed the
+            // point out of the ground plus what stopped it sinking in.
+            val normal = max(0f, t.lambda / h + stop)
 
             if (t.hub < 0) {
                 val cap = SCRAPE * normal
@@ -537,7 +550,8 @@ class HillRiderState : SavableGame {
     }
 
     companion object {
-        private const val SAVE_VERSION = 3
+        private const val SAVE_VERSION = 4
+        private const val STALL_LIMIT = 6f
         const val START_X = 0f
         private const val WALL_X = -6f
         private const val STEP = 1f / 480f
