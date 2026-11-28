@@ -103,14 +103,21 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
                     val h = (state.next.maxOf { it.dy } + 1) * cell
                     val origin = Offset((size.width - w) / 2f, (size.height - h) / 2f)
                     for (b in state.next) drawBlock(b.color, origin + Offset(b.dx * cell, b.dy * cell), cell, 1f)
+                    val cells = state.next.map { it.dx to it.dy }.toSet()
+                    for ((dx, dy) in cells) {
+                        val o = origin + Offset(dx * cell, dy * cell)
+                        if ((dx + 1 to dy) in cells) drawLink(o, cell, horizontal = true)
+                        if ((dx to dy + 1) in cells) drawLink(o, cell, horizontal = false)
+                    }
                 }
             }
             Text(
                 if (state.lastChain > 1 && flash > 0f) "Chain ×${state.lastChain}!" else
-                    "Tap: rotate  ·  Drag: move  ·  Swipe down: drop",
+                    "Tap: rotate  ·  Drag: move  ·  Swipe down: drop\nPieces stay stuck together; only unsupported ones fall",
                 color = if (state.lastChain > 1 && flash > 0f) Color(0xFFFFD54F) else Color(0xFF78909C),
                 fontSize = if (state.lastChain > 1 && flash > 0f) 18.sp else 12.sp,
                 fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(vertical = 6.dp),
             )
             Spacer(Modifier.height(4.dp))
@@ -156,6 +163,11 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
                     val v = state[c, r]
                     if (v != 0) drawBlock(v, at(c, r), cell, 1f)
                 }
+                // Bridges between blocks that are stuck together, so you can see what falls as one.
+                for (r in 0 until state.rows) for (c in 0 until state.columns) {
+                    if (state.linked(c, r, 1, 0)) drawLink(at(c, r), cell, horizontal = true)
+                    if (state.linked(c, r, 0, 1)) drawLink(at(c, r), cell, horizontal = false)
+                }
                 if (flash > 0f) {
                     for ((c, r) in state.lastCleared) {
                         drawRoundRect(
@@ -179,6 +191,14 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
                         val r = state.pieceY + b.dy
                         if (r >= 0) drawBlock(b.color, at(state.pieceX + b.dx, r), cell, 1f)
                     }
+                    val cells = state.piece.map { it.dx to it.dy }.toSet()
+                    for ((dx, dy) in cells) {
+                        val r = state.pieceY + dy
+                        if (r < 0) continue
+                        val o = at(state.pieceX + dx, r)
+                        if ((dx + 1 to dy) in cells) drawLink(o, cell, horizontal = true)
+                        if ((dx to dy + 1) in cells) drawLink(o, cell, horizontal = false)
+                    }
                 }
             }
         }
@@ -196,6 +216,21 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
 
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }
     }
+}
+
+/**
+ * A light bar across the gap between a block at [topLeft] and its neighbour to the right
+ * ([horizontal]) or below, showing they are stuck together.
+ */
+private fun DrawScope.drawLink(topLeft: Offset, cell: Float, horizontal: Boolean) {
+    val long = cell * 0.3f
+    val short = cell * 0.18f
+    val (pos, size) = if (horizontal) {
+        Offset(topLeft.x + cell - long / 2f, topLeft.y + (cell - short) / 2f) to Size(long, short)
+    } else {
+        Offset(topLeft.x + (cell - short) / 2f, topLeft.y + cell - long / 2f) to Size(short, long)
+    }
+    drawRoundRect(Color(0xCCECEFF1), pos, size, CornerRadius(short / 2f))
 }
 
 /** A rounded block with a small mark per colour, so colours can be told apart without hue. */

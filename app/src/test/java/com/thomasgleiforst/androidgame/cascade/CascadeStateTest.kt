@@ -16,11 +16,11 @@ class CascadeStateTest {
     }
 
     @Test
-    fun piecesAreConnectedShapesOfThreeOrFour() {
+    fun piecesAreConnectedShapesOfFourOrFive() {
         val g = game()
         repeat(200) {
             val p = g.next
-            assertTrue(p.size in 3..4)
+            assertTrue(p.size in 4..5)
             val cells = p.map { it.dx to it.dy }.toSet()
             assertEquals(p.size, cells.size)
             // Connected: every block touches another.
@@ -75,6 +75,66 @@ class CascadeStateTest {
         }
         g.resolve()
         assertTrue("expected a chain, got ${g.lastChain}", g.lastChain >= 2)
+    }
+
+    @Test
+    fun overhangKeepsItsHoleAfterARowClears() {
+        val g = game()
+        val bottom = g.rows - 1
+        fillRow(g, bottom, except = setOf(0)) // a hole at the bottom left
+        fillRow(g, bottom - 1)                // a full row that will clear
+        // A flat piece lying on top, reaching over the hole's column.
+        g.setCell(0, bottom - 2, 2, id = 500)
+        g.setCell(1, bottom - 2, 2, id = 500)
+        g.setCell(2, bottom - 2, 4, id = 500)
+        g.resolve()
+        assertEquals(g.columns, g.blocksCleared)
+        // The piece came down one row as a whole and now bridges the hole, which stays open.
+        assertEquals(2, g[0, bottom - 1])
+        assertEquals(4, g[2, bottom - 1])
+        assertEquals(0, g[0, bottom])
+        assertTrue(g.linked(0, bottom - 1, 1, 0))
+    }
+
+    @Test
+    fun pieceStillRestingOnTheStackDoesNotFall() {
+        val g = game()
+        val bottom = g.rows - 1
+        fillRow(g, bottom)
+        // A tall pillar at column 7 (alternating colours, all loose).
+        for (r in bottom - 4 until bottom) g.setCell(7, r, 1 + r % 2 * 2)
+        // A piece hooked onto the top of the pillar, hanging out to the left in mid-air.
+        g.setCell(7, bottom - 5, 2, id = 700)
+        g.setCell(6, bottom - 5, 2, id = 700)
+        g.setCell(5, bottom - 5, 4, id = 700)
+        g.resolve() // the bottom row clears; the pillar and the hooked piece drop together by one
+        assertEquals(2, g[6, bottom - 4])
+        assertEquals(0, g[6, bottom])
+        assertEquals(0, g[5, bottom])
+    }
+
+    @Test
+    fun splitPieceHalvesFallSeparately() {
+        val g = game()
+        val bottom = g.rows - 1
+        // A vertical piece crossing a full row: the part above the row falls once the row clears.
+        fillRow(g, bottom - 1, except = setOf(3))
+        g.setCell(3, bottom - 2, 2, id = 900)
+        g.setCell(3, bottom - 1, 4, id = 900)
+        g.resolve()
+        assertEquals(2, g[3, bottom])
+    }
+
+    @Test
+    fun oldSavesStillLoad() {
+        val g = game()
+        val v2 = g.saveToString().split(' ')
+        // Version 1 had no ids after the grid.
+        val gridEnd = v2.size - 1 - g.rows * g.columns
+        val v1 = (listOf("1") + v2.subList(1, gridEnd)).joinToString(" ")
+        val copy = CascadeState(Random(1))
+        assertTrue(copy.loadFromString(v1))
+        assertEquals(g.piece, copy.piece)
     }
 
     @Test
