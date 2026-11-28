@@ -3,35 +3,192 @@ package com.thomasgleiforst.androidgame.towers
 import com.thomasgleiforst.androidgame.common.SavableGame
 import com.thomasgleiforst.androidgame.common.SaveReader
 import com.thomasgleiforst.androidgame.common.SaveWriter
+import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.random.Random
+
+/** The five kinds of tower. Each has three levels, then a choice of two specialisations. */
+enum class TowerType(
+    val title: String,
+    val blurb: String,
+    val cost: Int,
+    val range: Float,
+    val damage: Float,
+    val interval: Float,
+    val specA: String,
+    val specABlurb: String,
+    val specB: String,
+    val specBBlurb: String,
+) {
+    DART(
+        "Dart", "Cheap and quick. Weak against armour.", 30, 2.3f, 1f, 0.5f,
+        "Triple Shot", "Fires at three enemies at once",
+        "Sharpshooter", "Huge range, big hits, pierces armour",
+    ),
+    CANNON(
+        "Cannon", "Slow shells that splash a crowd.", 65, 2.1f, 2.5f, 1.5f,
+        "Shockwave", "Bigger blasts that stun",
+        "Siege Gun", "Triple damage, cracks armour",
+    ),
+    FROST(
+        "Frost", "Pulses cold that slows everything nearby.", 45, 1.7f, 0.4f, 1.3f,
+        "Deep Freeze", "Freezes enemies solid",
+        "Brittle Ice", "Chilled enemies take +60% damage",
+    ),
+    ZAP(
+        "Zap", "Lightning that chains between enemies and ignores armour.", 75, 2.0f, 2f, 1.1f,
+        "Storm", "Chains through 8 enemies",
+        "Overload", "One massive bolt",
+    ),
+    MINT(
+        "Mint", "Makes coins during waves. Tap them to collect!", 50, 0f, 0f, 9f,
+        "Bank", "10% interest on your gold each wave",
+        "Magnet", "Coins collect themselves, +50% value",
+    ),
+}
+
+/** Enemy kinds, introduced over the first waves. */
+enum class EnemyKind(
+    val title: String,
+    val hint: String,
+    val hp: Float,
+    val speed: Float,
+    val reward: Int,
+    val armor: Float,
+    val livesCost: Int,
+    /** Wave-budget cost, used to build later waves. */
+    val budget: Float,
+    val size: Float,
+) {
+    GRUNT("Grunts", "Plain walkers", 4f, 1.1f, 3, 0f, 1, 1f, 0.22f),
+    RUNNER("Runners", "Fast but fragile", 2.5f, 2.1f, 3, 0f, 1, 1.1f, 0.18f),
+    SWARM("Swarms", "Tiny crowds. Splash them!", 1.2f, 1.5f, 1, 0f, 1, 0.35f, 0.13f),
+    TANK("Tanks", "Armour blocks weak hits. Use cannons or zaps", 11f, 0.7f, 8, 1.5f, 3, 3.5f, 0.3f),
+    SPLITTER("Splitters", "Burst into two runners when popped", 7f, 1.0f, 5, 0f, 1, 3f, 0.26f),
+    HEALER("Healers", "Heal enemies around them. Pop them first", 6f, 1.0f, 6, 0f, 1, 3f, 0.24f),
+    BOSS("Boss", "Huge, armoured, and costs 10 lives", 140f, 0.45f, 60, 2.5f, 10, 40f, 0.42f),
+}
+
+enum class Targeting(val label: String) { FIRST("First"), LAST("Last"), STRONG("Strong"), CLOSE("Close") }
 
 /**
- * Mini tower defense. Positions are in grid cells (a cell centre is col + 0.5, row + 0.5).
- * Enemies walk a fixed path; towers shoot homing bullets at the enemy furthest along.
+ * Tower defense. Positions are in grid cells (a cell centre is col + 0.5, row + 0.5).
+ * Enemies walk a fixed path. The player builds and upgrades towers, collects coins from
+ * mints, and can send the next wave early for bonus gold.
  */
-class TowersState : SavableGame {
+class TowersState(private val random: Random = Random.Default) : SavableGame {
 
     data class Cell(val col: Int, val row: Int)
 
-    class Enemy(val maxHp: Float, val speed: Float, val reward: Int, val big: Boolean) {
+    class Enemy(val kind: EnemyKind, val maxHp: Float, val reward: Int) {
         var hp = maxHp
         var distance = 0f
         var x = 0f
         var y = 0f
+        /** Direction of travel, for drawing. */
+        var dirX = 0f
+        var dirY = 1f
+        var slowTime = 0f
+        var slowFactor = 1f
+        var freezeTime = 0f
+        var brittleTime = 0f
+        var hitFlash = 0f
+        var healTimer = 1f
+        val speed: Float
+            get() = kind.speed * when {
+                freezeTime > 0f -> 0f
+                slowTime > 0f -> slowFactor
+                else -> 1f
+            }
     }
 
-    class Tower(val cell: Cell) {
+    class Tower(val cell: Cell, val type: TowerType) {
+        /** 1..3, then 4 once specialised. */
         var level = 1
+        /** 0 = none, 1 = A, 2 = B. */
+        var spec = 0
+        var targeting = Targeting.FIRST
         var cooldown = 0f
-        val range get() = 1.8f + 0.35f * level
-        val damage get() = level.toFloat()
-        val fireInterval get() = 0.7f * 0.85f.pow(level - 1)
+        var spent = type.cost
+        /** Visual: angle of the barrel, and a short recoil flash after firing. */
+        var aim = (Math.PI / 2).toFloat()
+        var flash = 0f
+        var kills = 0
+
+        private val tier get() = min(level, 3) - 1
+        val range: Float
+            get() = when {
+                type == TowerType.DART && spec == 2 -> 5f
+                type == TowerType.ZAP && spec == 1 -> type.range + 1.0f
+                else -> type.range + 0.3f * tier + (if (spec > 0) 0.2f else 0f)
+            }
+        val damage: Float
+            get() {
+                val base = type.damage * listOf(1f, 1.6f, 2.4f)[tier]
+                return when {
+                    spec == 0 -> base
+                    type == TowerType.DART && spec == 2 -> base * 4f
+                    type == TowerType.CANNON && spec == 2 -> base * 3f
+                    type == TowerType.ZAP && spec == 2 -> base * 5f
+                    else -> base * 1.3f
+                }
+            }
+        val interval: Float
+            get() {
+                val base = type.interval * listOf(1f, 0.85f, 0.72f)[tier]
+                return when {
+                    type == TowerType.DART && spec == 2 -> 1.0f
+                    type == TowerType.MINT -> base
+                    spec > 0 -> base * 0.9f
+                    else -> base
+                }
+            }
+        val splash: Float get() = if (type != TowerType.CANNON) 0f else if (spec == 1) 1.5f else if (spec == 2) 0.75f else 0.9f + 0.1f * tier
+        val chain: Int get() = if (type != TowerType.ZAP) 0 else if (spec == 1) 8 else if (spec == 2) 1 else 3 + tier
+        val ignoresArmor: Boolean get() = type == TowerType.ZAP || (type == TowerType.DART && spec == 2) || (type == TowerType.CANNON && spec == 2)
+        val coinValue: Int get() = listOf(6, 10, 15)[tier].let { if (spec == 2) (it * 1.5f).roundToInt() else it }
+        val usesTargeting get() = type == TowerType.DART || type == TowerType.CANNON || type == TowerType.ZAP
+        val name get() = when (spec) { 1 -> type.specA; 2 -> type.specB; else -> type.title }
     }
 
-    class Bullet(var x: Float, var y: Float, val target: Enemy, val damage: Float)
+    /** A dart (homing) or a cannon shell (flies to a fixed spot). */
+    class Shot(
+        var x: Float, var y: Float,
+        val target: Enemy?, var tx: Float, var ty: Float,
+        val tower: Tower, val damage: Float,
+    ) {
+        val startX = x
+        val startY = y
+        var progress = 0f
+    }
+
+    class Coin(val x: Float, val y: Float, val value: Int) {
+        var age = 0f
+        var collected = false
+    }
+
+    enum class FxType { BLAST, PULSE, BOLT, TRACER, POP, TEXT, LEAK }
+
+    /** A short-lived visual effect; not part of the save. */
+    class Fx(val type: FxType, val x: Float, val y: Float, val life: Float) {
+        var age = 0f
+        var x2 = 0f
+        var y2 = 0f
+        var radius = 0f
+        var text = ""
+        var tint = 0
+        var points: List<Pair<Float, Float>> = emptyList()
+        val t get() = (age / life).coerceIn(0f, 1f)
+    }
+
+    private class Pending(val kind: EnemyKind, val delay: Float)
 
     val columns = 7
     val rows = 11
@@ -47,7 +204,9 @@ class TowersState : SavableGame {
 
     val enemies = mutableListOf<Enemy>()
     val towers = mutableMapOf<Cell, Tower>()
-    val bullets = mutableListOf<Bullet>()
+    val shots = mutableListOf<Shot>()
+    val coins = mutableListOf<Coin>()
+    val effects = mutableListOf<Fx>()
 
     var gold = 0
         private set
@@ -60,15 +219,41 @@ class TowersState : SavableGame {
         private set
     override var paused = false
     override val hasProgress get() = wave > 0 || towers.isNotEmpty()
-    /** Seconds until the next wave starts, or 0 while one is running. */
+    /** Seconds until the next wave starts on its own, or 0 while one is still coming in. */
     var countdown = 0f
         private set
     var message = ""
         private set
     private var messageTime = 0f
+    /** Big announcement across the board, e.g. a new enemy type. */
+    var banner = ""
+        private set
+    var bannerTime = 0f
+        private set
+    var bannerSubtitle = ""
+        private set
+    /** Screen shake amount, set when enemies get through. */
+    var shake = 0f
+        private set
+    var totalKills = 0
+        private set
 
-    private var toSpawn = 0
+    /** UI selection: the tower type chosen in the build bar, or a tower tapped on the board. */
+    var buildType: TowerType? = TowerType.DART
+        private set
+    var selected: Cell? = null
+        private set
+
+    private val queue = ArrayDeque<Pending>()
     private var spawnTimer = 0f
+    private var waveHpScale = 1f
+    private var waveRewardScale = 1f
+    private var seen = mutableSetOf<EnemyKind>()
+
+    val selectedTower: Tower? get() = selected?.let { towers[it] }
+    /** True while the current wave is still spawning. */
+    val waveIncoming get() = queue.isNotEmpty()
+    val canSendWave get() = !isGameOver && queue.isEmpty()
 
     init {
         reset()
@@ -76,39 +261,131 @@ class TowersState : SavableGame {
 
     override fun reset() {
         paused = false
-        enemies.clear(); towers.clear(); bullets.clear()
+        enemies.clear(); towers.clear(); shots.clear(); coins.clear(); effects.clear(); queue.clear()
         gold = START_GOLD
         lives = START_LIVES
         wave = 0
         isGameOver = false
-        countdown = 5f
-        toSpawn = 0
-        message = "Tap grass to build ($BUILD_COST gold)"
-        messageTime = 4f
+        countdown = FIRST_WAVE_DELAY
+        spawnTimer = 0f
+        shake = 0f
+        totalKills = 0
+        seen.clear()
+        buildType = TowerType.DART
+        selected = null
+        banner = ""
+        bannerTime = 0f
+        say("Pick a tower below, then tap grass to build", 5f)
     }
 
-    fun buildCost() = BUILD_COST
-    fun upgradeCost(tower: Tower) = UPGRADE_BASE * tower.level
+    // ---- Player actions ----
 
-    /** Builds on empty grass or upgrades an existing tower. */
+    fun upgradeCost(tower: Tower): Int? = when {
+        tower.level == 1 -> roundTo5(tower.type.cost * 0.7f)
+        tower.level == 2 -> roundTo5(tower.type.cost * 1.1f)
+        else -> null
+    }
+
+    fun specCost(tower: Tower): Int? = if (tower.level == 3) roundTo5(tower.type.cost * 2.2f) else null
+    fun sellValue(tower: Tower) = (tower.spent * SELL_RATE).toInt()
+
+    fun chooseBuild(type: TowerType) {
+        selected = null
+        buildType = if (buildType == type) null else type
+    }
+
+    fun clearSelection() {
+        selected = null
+    }
+
+    /** A tap on the board, in cell coordinates. Collects coins, selects towers, or builds. */
+    fun tap(x: Float, y: Float) {
+        if (isGameOver) return
+        val coin = coins.filter { !it.collected && hypot(it.x - x, it.y - y) < 0.75f }.minByOrNull { hypot(it.x - x, it.y - y) }
+        if (coin != null) {
+            collect(coin)
+            return
+        }
+        if (x < 0f || y < 0f) return
+        tap(Cell(x.toInt(), y.toInt()))
+    }
+
     fun tap(cell: Cell) {
         if (isGameOver) return
-        if (cell.col !in 0 until columns || cell.row !in 0 until rows || cell in pathCells) return
-        val tower = towers[cell]
-        when {
-            tower == null && gold >= BUILD_COST -> {
-                gold -= BUILD_COST
-                towers[cell] = Tower(cell)
-            }
-            tower == null -> say("Need $BUILD_COST gold")
-            tower.level >= MAX_LEVEL -> say("Tower is maxed out")
-            gold >= upgradeCost(tower) -> {
-                gold -= upgradeCost(tower)
-                tower.level++
-            }
-            else -> say("Upgrade costs ${upgradeCost(tower)} gold")
+        if (cell.col !in 0 until columns || cell.row !in 0 until rows) return
+        if (cell in towers) {
+            selected = if (selected == cell) null else cell
+            return
         }
+        selected = null
+        if (cell in pathCells) return
+        val type = buildType ?: run { say("Pick a tower below first"); return }
+        if (gold < type.cost) {
+            say("${type.title} costs ${type.cost} gold")
+            return
+        }
+        gold -= type.cost
+        towers[cell] = Tower(cell, type)
+        if (type == TowerType.MINT) say("Mints make coins during waves. Tap the coins!", 3f)
     }
+
+    fun upgrade(cell: Cell) {
+        val t = towers[cell] ?: return
+        val cost = upgradeCost(t) ?: return
+        if (gold < cost) { say("Upgrade costs $cost gold"); return }
+        gold -= cost
+        t.spent += cost
+        t.level++
+        fxText(t.cell.col + 0.5f, t.cell.row + 0.2f, "Level ${t.level}!", TINT_WHITE)
+    }
+
+    fun specialize(cell: Cell, spec: Int) {
+        val t = towers[cell] ?: return
+        val cost = specCost(t) ?: return
+        if (spec !in 1..2) return
+        if (gold < cost) { say("Costs $cost gold"); return }
+        gold -= cost
+        t.spent += cost
+        t.level = 4
+        t.spec = spec
+        fxText(t.cell.col + 0.5f, t.cell.row + 0.2f, t.name + "!", TINT_GOLD)
+        effects += Fx(FxType.PULSE, t.cell.col + 0.5f, t.cell.row + 0.5f, 0.5f).also { it.radius = 1.2f; it.tint = TINT_GOLD }
+    }
+
+    fun sell(cell: Cell) {
+        val t = towers.remove(cell) ?: return
+        val value = sellValue(t)
+        gold += value
+        if (selected == cell) selected = null
+        fxText(cell.col + 0.5f, cell.row + 0.5f, "+$value", TINT_GOLD)
+    }
+
+    fun cycleTargeting(cell: Cell) {
+        val t = towers[cell] ?: return
+        t.targeting = Targeting.entries[(t.targeting.ordinal + 1) % Targeting.entries.size]
+    }
+
+    /** Bonus for sending the next wave now instead of waiting. */
+    fun earlyBonus(): Int = if (!canSendWave || wave == 0) 0 else 2 * ceil(if (enemies.isEmpty()) countdown else WAVE_GAP).toInt() + wave
+
+    fun sendWave() {
+        if (!canSendWave) return
+        val bonus = earlyBonus()
+        if (bonus > 0 && wave > 0) {
+            gold += bonus
+            say("Early call: +$bonus gold")
+        }
+        startWave()
+    }
+
+    /** For tests: jump straight to wave [n] with an empty field. */
+    internal fun startWaveForTest(n: Int) {
+        wave = n - 1
+        queue.clear(); enemies.clear()
+        startWave()
+    }
+
+    // ---- Simulation ----
 
     fun update(dt: Float) {
         if (isGameOver || paused) return
@@ -116,126 +393,321 @@ class TowersState : SavableGame {
             messageTime -= dt
             if (messageTime <= 0f) message = ""
         }
+        if (bannerTime > 0f) bannerTime -= dt
+        shake = max(0f, shake - dt * 3f)
 
-        if (toSpawn == 0 && enemies.isEmpty()) {
-            countdown -= dt
-            if (countdown <= 0f) startWave()
-        } else {
+        updateWaves(dt)
+        updateEnemies(dt)
+        updateTowers(dt)
+        updateShots(dt)
+        updateCoins(dt)
+
+        val fx = effects.iterator()
+        while (fx.hasNext()) {
+            val f = fx.next()
+            f.age += dt
+            if (f.age >= f.life) fx.remove()
+        }
+    }
+
+    private fun updateWaves(dt: Float) {
+        if (queue.isNotEmpty()) {
             countdown = 0f
-        }
-
-        if (toSpawn > 0) {
             spawnTimer -= dt
-            if (spawnTimer <= 0f) {
-                spawnTimer = SPAWN_INTERVAL
-                val big = wave % 5 == 0 && toSpawn <= 3
-                enemies += Enemy(
-                    maxHp = 3f * 1.18f.pow(wave) * (if (big) 3f else 1f),
-                    speed = (1.2f + wave * 0.04f) * (if (big) 0.6f else 1f),
-                    reward = (5 + wave / 2) * (if (big) 5 else 1),
-                    big = big,
-                ).also { place(it) }
-                toSpawn--
+            while (queue.isNotEmpty() && spawnTimer <= 0f) {
+                val p = queue.removeFirst()
+                spawn(p.kind, 0f)
+                spawnTimer += queue.firstOrNull()?.delay ?: 0f
             }
+            return
         }
-
-        val walking = enemies.iterator()
-        while (walking.hasNext()) {
-            val e = walking.next()
-            e.distance += e.speed * dt
-            if (e.distance >= pathLength) {
-                walking.remove()
-                lives = max(0, lives - if (e.big) 5 else 1)
-                if (lives == 0) isGameOver = true
-            } else {
-                place(e)
-            }
+        if (enemies.isNotEmpty()) return
+        if (countdown <= 0f) {
+            // Wave just cleared.
+            countdown = WAVE_GAP
+            if (wave > 0) waveCleared()
         }
-
-        for (t in towers.values) {
-            t.cooldown -= dt
-            if (t.cooldown > 0f) continue
-            val cx = t.cell.col + 0.5f
-            val cy = t.cell.row + 0.5f
-            val target = enemies
-                .filter { hypot(it.x - cx, it.y - cy) <= t.range }
-                .maxByOrNull { it.distance } ?: continue
-            bullets += Bullet(cx, cy, target, t.damage)
-            t.cooldown = t.fireInterval
-        }
-
-        val flying = bullets.iterator()
-        while (flying.hasNext()) {
-            val b = flying.next()
-            if (b.target !in enemies) {
-                flying.remove(); continue
-            }
-            val dx = b.target.x - b.x
-            val dy = b.target.y - b.y
-            val d = hypot(dx, dy)
-            val stepLen = BULLET_SPEED * dt
-            if (d <= stepLen) {
-                flying.remove()
-                b.target.hp -= b.damage
-                if (b.target.hp <= 0f) {
-                    enemies.remove(b.target)
-                    gold += b.target.reward
-                }
-            } else {
-                b.x += dx / d * stepLen
-                b.y += dy / d * stepLen
-            }
-        }
+        countdown -= dt
+        if (countdown <= 0f) startWave()
     }
 
-    override fun save(out: SaveWriter) {
-        out.int(SAVE_VERSION).int(gold).int(lives).int(wave).float(countdown).int(toSpawn).float(spawnTimer)
-        out.int(towers.size)
-        towers.values.forEach { out.int(it.cell.col).int(it.cell.row).int(it.level).float(it.cooldown) }
-        out.int(enemies.size)
-        enemies.forEach { out.float(it.maxHp).float(it.speed).int(it.reward).bool(it.big).float(it.hp).float(it.distance) }
-        // Bullets in flight are dropped; it's a fraction of a second of shooting.
-    }
-
-    override fun load(input: SaveReader) {
-        check(input.int() == SAVE_VERSION)
-        gold = input.int(); lives = input.int(); wave = input.int()
-        countdown = input.float(); toSpawn = input.int(); spawnTimer = input.float()
-        towers.clear()
-        repeat(input.int()) {
-            val t = Tower(Cell(input.int(), input.int()))
-            t.level = input.int()
-            t.cooldown = input.float()
-            towers[t.cell] = t
-        }
-        enemies.clear()
-        repeat(input.int()) {
-            val e = Enemy(input.float(), input.float(), input.int(), input.bool())
-            e.hp = input.float()
-            e.distance = input.float()
-            place(e)
-            enemies += e
-        }
-        bullets.clear()
-        isGameOver = lives <= 0
-        message = ""
-        messageTime = 0f
+    private fun waveCleared() {
+        var bonus = 20 + wave * 3
+        var interest = 0
+        val banks = towers.values.count { it.type == TowerType.MINT && it.spec == 1 }
+        if (banks > 0) interest = min(40 * banks, (gold * 0.1f * banks).toInt())
+        bonus += interest
+        gold += bonus
+        say(if (interest > 0) "Wave $wave cleared! +$bonus gold (incl. $interest interest)" else "Wave $wave cleared! +$bonus gold", 3f)
     }
 
     private fun startWave() {
         wave++
-        toSpawn = 5 + wave * 2
-        spawnTimer = 0f
         countdown = 0f
-        if (wave > 1) gold += 15 + wave * 3
+        waveHpScale = hpScale(wave)
+        waveRewardScale = 1f + (wave - 1) * 0.06f
+        val plan = planWave(wave)
+        plan.forEach { queue.addLast(it) }
+        spawnTimer = 0f
+        val fresh = plan.map { it.kind }.distinct().filter { it !in seen }
+        seen.addAll(fresh)
+        if (fresh.isNotEmpty()) {
+            val k = fresh.last()
+            announce("Wave $wave: ${k.title}!", k.hint)
+        } else if (wave % 10 == 0) {
+            announce("Wave $wave", "Boss wave")
+        } else {
+            announce("Wave $wave", "")
+        }
     }
 
-    private fun say(text: String) {
+    private fun announce(title: String, sub: String) {
+        banner = title
+        bannerSubtitle = sub
+        bannerTime = if (sub.isEmpty()) 1.6f else 3.5f
+    }
+
+    private fun spawn(kind: EnemyKind, distance: Float, hpScale: Float = waveHpScale): Enemy {
+        val e = Enemy(kind, kind.hp * hpScale, max(1, (kind.reward * waveRewardScale).roundToInt()))
+        e.distance = distance
+        place(e)
+        enemies += e
+        return e
+    }
+
+    private fun updateEnemies(dt: Float) {
+        val walking = enemies.iterator()
+        while (walking.hasNext()) {
+            val e = walking.next()
+            e.slowTime -= dt; e.freezeTime -= dt; e.brittleTime -= dt; e.hitFlash -= dt
+            e.distance += e.speed * dt
+            if (e.distance >= pathLength) {
+                walking.remove()
+                lives = max(0, lives - e.kind.livesCost)
+                shake = min(1f, shake + 0.35f + 0.05f * e.kind.livesCost)
+                effects += Fx(FxType.LEAK, e.x, rows - 0.3f, 0.9f).also { it.text = "-${e.kind.livesCost}" }
+                if (lives == 0) {
+                    isGameOver = true
+                    selected = null
+                }
+            } else {
+                place(e)
+            }
+        }
+        for (h in enemies) {
+            if (h.kind != EnemyKind.HEALER) continue
+            h.healTimer -= dt
+            if (h.healTimer > 0f) continue
+            h.healTimer = 1.5f
+            var healed = false
+            for (o in enemies) {
+                if (o === h || o.hp >= o.maxHp || hypot(o.x - h.x, o.y - h.y) > 1.4f) continue
+                o.hp = min(o.maxHp, o.hp + o.maxHp * 0.15f)
+                healed = true
+            }
+            if (healed) effects += Fx(FxType.PULSE, h.x, h.y, 0.5f).also { it.radius = 1.4f; it.tint = TINT_HEAL }
+        }
+    }
+
+    private fun updateTowers(dt: Float) {
+        val waveActive = queue.isNotEmpty() || enemies.isNotEmpty()
+        for (t in towers.values) {
+            t.flash = max(0f, t.flash - dt)
+            t.cooldown -= dt
+            if (t.cooldown > 0f) continue
+            val cx = t.cell.col + 0.5f
+            val cy = t.cell.row + 0.5f
+            if (t.type == TowerType.MINT) {
+                if (!waveActive) { t.cooldown = 0f; continue }
+                makeCoin(t)
+                t.cooldown = t.interval
+                continue
+            }
+            val inRange = enemies.filter { hypot(it.x - cx, it.y - cy) <= t.range }
+            if (inRange.isEmpty()) continue
+            t.cooldown = t.interval
+            t.flash = 0.15f
+            when (t.type) {
+                TowerType.FROST -> {
+                    for (e in inRange) {
+                        hit(e, t.damage, t)
+                        if (t.spec == 1 && e.kind != EnemyKind.BOSS) {
+                            e.freezeTime = max(e.freezeTime, 0.7f)
+                        }
+                        e.slowTime = 1.6f
+                        e.slowFactor = if (e.kind == EnemyKind.BOSS) 0.75f else if (t.spec > 0) 0.4f else 0.55f - 0.05f * min(t.level - 1, 2)
+                        if (t.spec == 2) e.brittleTime = 1.8f
+                    }
+                    effects += Fx(FxType.PULSE, cx, cy, 0.45f).also { it.radius = t.range; it.tint = TINT_FROST }
+                }
+                TowerType.ZAP -> {
+                    val first = pick(inRange, t, cx, cy)
+                    val chain = mutableListOf(first)
+                    while (chain.size < t.chain) {
+                        val last = chain.last()
+                        val next = enemies.filter { it !in chain && hypot(it.x - last.x, it.y - last.y) <= 1.5f }
+                            .minByOrNull { hypot(it.x - last.x, it.y - last.y) } ?: break
+                        chain += next
+                    }
+                    t.aim = atan2(first.y - cy, first.x - cx)
+                    effects += Fx(FxType.BOLT, cx, cy, 0.22f).also { fx ->
+                        fx.points = listOf(cx to cy) + chain.map { it.x to it.y }
+                        fx.tint = if (t.spec == 2) TINT_GOLD else 0
+                    }
+                    for (e in chain) hit(e, t.damage, t)
+                }
+                TowerType.DART -> {
+                    if (t.spec == 2) {
+                        val target = pick(inRange, t, cx, cy)
+                        t.aim = atan2(target.y - cy, target.x - cx)
+                        effects += Fx(FxType.TRACER, cx, cy, 0.18f).also { it.x2 = target.x; it.y2 = target.y }
+                        hit(target, t.damage, t)
+                    } else {
+                        val volley = if (t.spec == 1) 3 else 1
+                        val ordered = sortFor(inRange, t, cx, cy)
+                        for (i in 0 until volley) {
+                            val target = ordered[i % ordered.size]
+                            if (i == 0) t.aim = atan2(target.y - cy, target.x - cx)
+                            shots += Shot(cx, cy, target, target.x, target.y, t, t.damage)
+                        }
+                    }
+                }
+                TowerType.CANNON -> {
+                    val target = pick(inRange, t, cx, cy)
+                    // Lead the target a little so slow shells land where it will be.
+                    val lead = predict(target, SHELL_TIME)
+                    t.aim = atan2(lead.second - cy, lead.first - cx)
+                    shots += Shot(cx, cy, null, lead.first, lead.second, t, t.damage)
+                }
+                TowerType.MINT -> Unit
+            }
+        }
+    }
+
+    private fun updateShots(dt: Float) {
+        val flying = shots.iterator()
+        while (flying.hasNext()) {
+            val s = flying.next()
+            if (s.target == null) {
+                // Cannon shell: fixed flight time to its landing spot.
+                s.progress += dt / SHELL_TIME
+                s.x = s.startX + (s.tx - s.startX) * min(1f, s.progress)
+                s.y = s.startY + (s.ty - s.startY) * min(1f, s.progress)
+                if (s.progress >= 1f) {
+                    flying.remove()
+                    explode(s)
+                }
+                continue
+            }
+            if (s.target in enemies) {
+                s.tx = s.target.x; s.ty = s.target.y
+            }
+            val dx = s.tx - s.x
+            val dy = s.ty - s.y
+            val d = hypot(dx, dy)
+            val step = DART_SPEED * dt
+            if (d <= step) {
+                flying.remove()
+                if (s.target in enemies) hit(s.target, s.damage, s.tower)
+            } else {
+                s.x += dx / d * step
+                s.y += dy / d * step
+            }
+        }
+    }
+
+    private fun explode(s: Shot) {
+        val t = s.tower
+        effects += Fx(FxType.BLAST, s.tx, s.ty, 0.35f).also { it.radius = t.splash; it.tint = if (t.spec == 2) TINT_GOLD else 0 }
+        shake = min(1f, shake + if (t.spec == 2) 0.12f else 0.04f)
+        for (e in enemies.toList()) {
+            if (hypot(e.x - s.tx, e.y - s.ty) > t.splash + e.kind.size) continue
+            if (t.spec == 1 && e.kind != EnemyKind.BOSS) e.freezeTime = max(e.freezeTime, 0.35f)
+            hit(e, s.damage, t)
+        }
+    }
+
+    private fun updateCoins(dt: Float) {
+        val it = coins.iterator()
+        while (it.hasNext()) {
+            val c = it.next()
+            c.age += dt
+            if (c.collected || c.age > COIN_LIFE) it.remove()
+        }
+        // Magnet mints pull in coins after a moment.
+        if (towers.values.any { it.type == TowerType.MINT && it.spec == 2 }) {
+            coins.filter { !it.collected && it.age > 0.8f }.forEach { collect(it) }
+        }
+    }
+
+    private fun makeCoin(t: Tower) {
+        val angle = random.nextFloat() * 6.283f
+        val r = 0.45f + random.nextFloat() * 0.3f
+        val x = (t.cell.col + 0.5f + cos(angle) * r).coerceIn(0.3f, columns - 0.3f)
+        val y = (t.cell.row + 0.5f + sin(angle) * r).coerceIn(0.3f, rows - 0.3f)
+        coins += Coin(x, y, t.coinValue)
+        t.flash = 0.3f
+    }
+
+    private fun collect(c: Coin) {
+        if (c.collected) return
+        c.collected = true
+        gold += c.value
+        fxText(c.x, c.y, "+${c.value}", TINT_GOLD)
+    }
+
+    /** Applies damage after armour and brittleness; handles kills and splitting. */
+    private fun hit(e: Enemy, amount: Float, tower: Tower) {
+        if (e !in enemies) return
+        var dmg = amount
+        if (e.brittleTime > 0f) dmg *= 1.6f
+        if (!tower.ignoresArmor && e.kind.armor > 0f) dmg = max(dmg * 0.2f, dmg - e.kind.armor)
+        e.hp -= dmg
+        e.hitFlash = 0.1f
+        if (e.hp > 0f) return
+        enemies.remove(e)
+        gold += e.reward
+        totalKills++
+        tower.kills++
+        effects += Fx(FxType.POP, e.x, e.y, 0.45f).also { it.radius = e.kind.size; it.tint = e.kind.ordinal }
+        fxText(e.x, e.y - 0.2f, "+${e.reward}", TINT_GOLD)
+        if (e.kind == EnemyKind.SPLITTER) {
+            val scale = e.maxHp / EnemyKind.SPLITTER.hp
+            for (offset in listOf(-0.25f, 0.25f)) {
+                spawn(EnemyKind.RUNNER, max(0f, e.distance + offset), scale * 0.7f).also { it.slowTime = 0.4f; it.slowFactor = 0.3f }
+            }
+            fxText(e.x, e.y + 0.3f, "Split!", TINT_WHITE)
+        }
+        if (e.kind == EnemyKind.BOSS) {
+            shake = 1f
+            announce("Boss down!", "+${e.reward} gold")
+        }
+    }
+
+    private fun sortFor(list: List<Enemy>, t: Tower, cx: Float, cy: Float): List<Enemy> = when (t.targeting) {
+        Targeting.FIRST -> list.sortedByDescending { it.distance }
+        Targeting.LAST -> list.sortedBy { it.distance }
+        Targeting.STRONG -> list.sortedByDescending { it.hp }
+        Targeting.CLOSE -> list.sortedBy { hypot(it.x - cx, it.y - cy) }
+    }
+
+    private fun pick(list: List<Enemy>, t: Tower, cx: Float, cy: Float) = sortFor(list, t, cx, cy).first()
+
+    private fun predict(e: Enemy, seconds: Float): Pair<Float, Float> {
+        val (x, y) = positionAt(min(pathLength, e.distance + e.speed * seconds))
+        return x to y
+    }
+
+    private fun say(text: String, seconds: Float = 2f) {
         message = text
-        messageTime = 2f
+        messageTime = seconds
     }
 
-    /** Sets the enemy's x/y from its distance along the path. */
+    private fun fxText(x: Float, y: Float, text: String, tint: Int) {
+        effects += Fx(FxType.TEXT, x, y, 0.8f).also { it.text = text; it.tint = tint }
+    }
+
+    /** Sets the enemy's x/y and heading from its distance along the path. */
     private fun place(e: Enemy) {
         var remaining = e.distance
         for (i in segmentLengths.indices) {
@@ -246,10 +718,27 @@ class TowersState : SavableGame {
                 val (bx, by) = waypoints[i + 1]
                 e.x = ax + (bx - ax) * t
                 e.y = ay + (by - ay) * t
+                e.dirX = (bx - ax) / len
+                e.dirY = (by - ay) / len
                 return
             }
             remaining -= len
         }
+    }
+
+    private fun positionAt(distance: Float): Pair<Float, Float> {
+        var remaining = distance
+        for (i in segmentLengths.indices) {
+            val len = segmentLengths[i]
+            if (remaining <= len || i == segmentLengths.lastIndex) {
+                val t = min(1f, remaining / len)
+                val (ax, ay) = waypoints[i]
+                val (bx, by) = waypoints[i + 1]
+                return (ax + (bx - ax) * t) to (ay + (by - ay) * t)
+            }
+            remaining -= len
+        }
+        return waypoints.last()
     }
 
     private fun buildPathCells(): Set<Cell> {
@@ -266,14 +755,122 @@ class TowersState : SavableGame {
         return result
     }
 
+    /** What the next wave holds, for the preview. */
+    fun nextWavePreview(): List<Pair<EnemyKind, Int>> =
+        planWave(wave + 1).groupingBy { it.kind }.eachCount().toList().sortedBy { it.first.ordinal }
+
+    // ---- Save ----
+
+    override fun save(out: SaveWriter) {
+        out.int(SAVE_VERSION).int(gold).int(lives).int(wave).float(countdown).float(spawnTimer)
+            .float(waveHpScale).float(waveRewardScale).int(totalKills)
+        out.int(seen.size); seen.forEach { out.int(it.ordinal) }
+        out.int(queue.size); queue.forEach { out.int(it.kind.ordinal).float(it.delay) }
+        out.int(towers.size)
+        towers.values.forEach {
+            out.int(it.cell.col).int(it.cell.row).int(it.type.ordinal).int(it.level).int(it.spec)
+                .int(it.targeting.ordinal).float(it.cooldown).int(it.spent).int(it.kills)
+        }
+        out.int(enemies.size)
+        enemies.forEach {
+            out.int(it.kind.ordinal).float(it.maxHp).int(it.reward).float(it.hp).float(it.distance)
+                .float(it.slowTime).float(it.slowFactor).float(it.freezeTime).float(it.brittleTime)
+        }
+        out.int(coins.size); coins.forEach { out.float(it.x).float(it.y).int(it.value).float(it.age) }
+        // Shots in flight are dropped; it's a fraction of a second of shooting.
+    }
+
+    override fun load(input: SaveReader) {
+        check(input.int() == SAVE_VERSION)
+        gold = input.int(); lives = input.int(); wave = input.int()
+        countdown = input.float(); spawnTimer = input.float()
+        waveHpScale = input.float(); waveRewardScale = input.float(); totalKills = input.int()
+        seen.clear(); repeat(input.int()) { seen += EnemyKind.entries[input.int()] }
+        queue.clear(); repeat(input.int()) { queue.addLast(Pending(EnemyKind.entries[input.int()], input.float())) }
+        towers.clear()
+        repeat(input.int()) {
+            val t = Tower(Cell(input.int(), input.int()), TowerType.entries[input.int()])
+            t.level = input.int(); t.spec = input.int(); t.targeting = Targeting.entries[input.int()]
+            t.cooldown = input.float(); t.spent = input.int(); t.kills = input.int()
+            towers[t.cell] = t
+        }
+        enemies.clear()
+        repeat(input.int()) {
+            val e = Enemy(EnemyKind.entries[input.int()], input.float(), input.int())
+            e.hp = input.float(); e.distance = input.float()
+            e.slowTime = input.float(); e.slowFactor = input.float(); e.freezeTime = input.float(); e.brittleTime = input.float()
+            place(e)
+            enemies += e
+        }
+        coins.clear()
+        repeat(input.int()) { coins += Coin(input.float(), input.float(), input.int()).also { c -> c.age = input.float() } }
+        shots.clear(); effects.clear()
+        isGameOver = lives <= 0
+        message = ""; messageTime = 0f; banner = ""; bannerTime = 0f; shake = 0f
+        selected = null
+    }
+
     companion object {
-        private const val SAVE_VERSION = 1
-        const val START_GOLD = 100
+        private const val SAVE_VERSION = 2
+        const val START_GOLD = 120
         const val START_LIVES = 20
-        const val BUILD_COST = 40
-        const val UPGRADE_BASE = 40
-        const val MAX_LEVEL = 4
-        private const val SPAWN_INTERVAL = 0.8f
-        private const val BULLET_SPEED = 9f
+        const val FIRST_WAVE_DELAY = 25f
+        const val WAVE_GAP = 10f
+        const val SELL_RATE = 0.7f
+        const val COIN_LIFE = 7f
+        private const val DART_SPEED = 10f
+        private const val SHELL_TIME = 0.45f
+
+        const val TINT_WHITE = 0
+        const val TINT_GOLD = 1
+        const val TINT_FROST = 2
+        const val TINT_HEAL = 3
+
+        private fun roundTo5(v: Float) = ((v / 5f).roundToInt() * 5).coerceAtLeast(5)
+
+        fun hpScale(wave: Int): Float = 1.13f.pow(wave - 1) * (1f + (wave - 1) * 0.04f)
+
+        /** A deterministic wave plan: hand-made for the first ten, then budget-built mixes. */
+        private fun planWave(n: Int): List<Pending> {
+            val out = mutableListOf<Pending>()
+            fun group(kind: EnemyKind, count: Int, gap: Float, lead: Float = 1.2f) {
+                repeat(count) { i -> out += Pending(kind, if (i == 0 && out.isNotEmpty()) lead else gap) }
+            }
+            when (n) {
+                1 -> group(EnemyKind.GRUNT, 8, 1.0f)
+                2 -> group(EnemyKind.GRUNT, 12, 0.8f)
+                3 -> { group(EnemyKind.GRUNT, 6, 0.8f); group(EnemyKind.RUNNER, 6, 0.6f) }
+                4 -> { group(EnemyKind.GRUNT, 8, 0.7f); group(EnemyKind.SWARM, 18, 0.18f) }
+                5 -> { group(EnemyKind.GRUNT, 8, 0.7f); group(EnemyKind.TANK, 3, 1.6f) }
+                6 -> { group(EnemyKind.RUNNER, 10, 0.5f); group(EnemyKind.SWARM, 16, 0.18f); group(EnemyKind.TANK, 2, 1.5f) }
+                7 -> { group(EnemyKind.GRUNT, 8, 0.6f); group(EnemyKind.SPLITTER, 5, 1.2f) }
+                8 -> { group(EnemyKind.TANK, 3, 1.4f); group(EnemyKind.HEALER, 2, 1.0f); group(EnemyKind.GRUNT, 10, 0.5f) }
+                9 -> { group(EnemyKind.SWARM, 24, 0.15f); group(EnemyKind.SPLITTER, 4, 1.0f); group(EnemyKind.RUNNER, 10, 0.4f) }
+                10 -> { group(EnemyKind.GRUNT, 10, 0.5f); group(EnemyKind.BOSS, 1, 1f, 2f); group(EnemyKind.HEALER, 2, 0.8f) }
+                else -> {
+                    val rnd = Random(n * 7919L)
+                    var budget = 14f + n * 2.4f
+                    val kinds = listOf(EnemyKind.GRUNT, EnemyKind.RUNNER, EnemyKind.SWARM, EnemyKind.TANK, EnemyKind.SPLITTER, EnemyKind.HEALER)
+                    if (n % 10 == 0) {
+                        group(EnemyKind.BOSS, n / 10, 3f, 2f)
+                        budget *= 0.6f
+                    }
+                    val groups = 3 + rnd.nextInt(2)
+                    repeat(groups) {
+                        val kind = kinds[rnd.nextInt(kinds.size)]
+                        val share = budget / groups
+                        val count = max(1, (share / kind.budget).toInt())
+                        val gap = when (kind) {
+                            EnemyKind.SWARM -> 0.15f
+                            EnemyKind.RUNNER -> 0.4f
+                            EnemyKind.TANK -> 1.3f
+                            else -> 0.7f
+                        } * (if (n > 25) 0.8f else 1f)
+                        group(kind, count, gap)
+                    }
+                }
+            }
+            return out
+        }
     }
 }
