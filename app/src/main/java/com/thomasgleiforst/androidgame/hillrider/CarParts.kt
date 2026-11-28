@@ -18,6 +18,8 @@ enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD }
 enum class Part(
     val title: String,
     val price: Int,
+    /** Build points it uses up; the car's total must fit the garage's build limit. */
+    val cost: Int,
     /** kg */
     val mass: Float,
     val role: Role,
@@ -38,20 +40,20 @@ enum class Part(
     /** Can be turned in 90° steps. */
     val turns: Boolean = false,
 ) {
-    BLOCK("Block", 0, 40f, Role.FRAME, 0xFFE53935, "Sturdy body panel"),
-    SEAT("Driver", 0, 70f, Role.SEAT, 0xFF5C6BC0, "Exactly one. Crash if their head hits the ground"),
-    ENGINE("Engine", 0, 80f, Role.ENGINE, 0xFF607D8B, "Drives every wheel", force = 3000f, topSpeed = 17f, burn = 1f),
-    TANK("Fuel tank", 0, 30f, Role.TANK, 0xFFFFA000, "More driving between cans"),
-    SMALL_WHEEL("Small wheel", 0, 15f, Role.WHEEL, 0xFF263238, "Light and cheap", radius = 0.35f, gearing = 0.9f),
-    WEDGE("Wedge", 30, 25f, Role.FRAME, 0xFFE53935, "Slope for noses and tails. Tap to turn", turns = true),
-    STRUT("Strut", 60, 8f, Role.FRAME, 0xFFB0BEC5, "Very light link for reaching out"),
-    SPRING("Spring", 100, 10f, Role.SPRING, 0xFF9CCC65, "Put between the body and a wheel for suspension"),
-    BIG_WHEEL("Big wheel", 150, 25f, Role.WHEEL, 0xFF263238, "Rolls over bumps", radius = 0.55f),
-    GYRO("Gyro", 200, 20f, Role.GYRO, 0xFF26C6DA, "Tilt faster in the air"),
-    OFFROAD_WHEEL("Off-road wheel", 300, 32f, Role.WHEEL, 0xFF4E342E, "Grips steep hills", radius = 0.6f, grip = 1.45f, gearing = 0.95f),
-    TURBO("Turbo engine", 500, 110f, Role.ENGINE, 0xFF8E24AA, "Fast and thirsty", force = 4300f, topSpeed = 26f, burn = 1.7f),
-    TREAD("Tank tread", 650, 22f, Role.TREAD, 0xFF37474F, "Lay in a row. Huge grip, slow", radius = 0.27f, grip = 1.7f, gearing = 0.7f),
-    MONSTER_WHEEL("Monster wheel", 1000, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f);
+    BLOCK("Block", 0, 3, 40f, Role.FRAME, 0xFFE53935, "Sturdy body panel"),
+    SEAT("Driver", 0, 0, 70f, Role.SEAT, 0xFF5C6BC0, "Exactly one. Crash if their head hits the ground"),
+    ENGINE("Engine", 0, 8, 80f, Role.ENGINE, 0xFF607D8B, "Drives every wheel", force = 3000f, topSpeed = 17f, burn = 1f),
+    TANK("Fuel tank", 0, 4, 30f, Role.TANK, 0xFFFFA000, "More driving between cans"),
+    SMALL_WHEEL("Small wheel", 0, 3, 15f, Role.WHEEL, 0xFF263238, "Light and cheap", radius = 0.35f, gearing = 0.9f),
+    WEDGE("Wedge", 30, 2, 25f, Role.FRAME, 0xFFE53935, "Slope for noses and tails. Tap to turn", turns = true),
+    STRUT("Strut", 60, 1, 8f, Role.FRAME, 0xFFB0BEC5, "Very light link for reaching out"),
+    SPRING("Spring", 100, 3, 10f, Role.SPRING, 0xFF9CCC65, "Put between the body and a wheel for suspension"),
+    BIG_WHEEL("Big wheel", 150, 5, 25f, Role.WHEEL, 0xFF263238, "Rolls over bumps", radius = 0.55f),
+    GYRO("Gyro", 200, 6, 20f, Role.GYRO, 0xFF26C6DA, "Tilt faster in the air"),
+    OFFROAD_WHEEL("Off-road wheel", 300, 7, 32f, Role.WHEEL, 0xFF4E342E, "Grips steep hills", radius = 0.6f, grip = 1.45f, gearing = 0.95f),
+    TURBO("Turbo engine", 500, 14, 110f, Role.ENGINE, 0xFF8E24AA, "Fast and thirsty", force = 4300f, topSpeed = 26f, burn = 1.7f),
+    TREAD("Tank tread", 650, 3, 22f, Role.TREAD, 0xFF37474F, "Lay in a row. Huge grip, slow", radius = 0.27f, grip = 1.7f, gearing = 0.7f),
+    MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f);
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -89,6 +91,9 @@ data class Design(val parts: List<Placed>) {
         }
         return Design(sorted(rest + placed))
     }
+
+    /** Build points used. */
+    val cost get() = parts.sumOf { it.part.cost }
 
     fun without(col: Int, row: Int) = Design(parts.filter { it.col != col || it.row != row })
 

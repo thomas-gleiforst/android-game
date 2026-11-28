@@ -123,6 +123,46 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun gasKeepsWorkingOnTheHills() {
+        // A driver who floors it except to stop flipping in the air must never sit still.
+        val s = HillRiderState()
+        var still = 0f
+        repeat(60 * 60) {
+            if (s.isGameOver) return@repeat
+            val flipping = s.groundedWheels == 0 && s.angle > 0.4f
+            s.gas = !flipping
+            s.brake = flipping
+            val x = s.carX
+            s.update(1f / 60f)
+            still = if (s.fuel > 0f && (s.carX - x) * 60f < 0.5f) still + 1f / 60f else 0f
+            assertTrue("stalled at ${s.distance} m", still < 2f)
+        }
+    }
+
+    @Test
+    fun climbsASteepSlopeWhenGripAllows() {
+        // Plenty of engine for its weight: grip decides, and a 1.0 grip tyre beats a 33° slope.
+        val s = driving(Design.STARTER.with(Placed(4, 1, Part.ENGINE)))
+        s.gas = true
+        run(s, 60f)
+        assertTrue("only got ${s.distance} m", s.distance > 400 || s.end == HillRiderState.End.CRASHED)
+    }
+
+    @Test
+    fun flooringItWithoutGettingAnywhereEndsTheRun() {
+        // Far too heavy for one engine: it can't climb the first big hill.
+        val heavy = Design.of(
+            (0..11).flatMap { c -> (1..5).map { r -> Placed(c, r, if (c == 5 && r == 1) Part.ENGINE else if (r == 2) Part.TANK else Part.BLOCK) } } +
+                listOf(Placed(0, 0, Part.SMALL_WHEEL), Placed(11, 0, Part.SMALL_WHEEL), Placed(5, 6, Part.SEAT))
+        )
+        val s = driving(heavy)
+        s.gas = true
+        run(s, 120f)
+        assertEquals(HillRiderState.End.STUCK, s.end)
+        assertTrue(s.fuel > 0f)
+    }
+
+    @Test
     fun drivingCollectsCoins() {
         val s = HillRiderState()
         s.gas = true

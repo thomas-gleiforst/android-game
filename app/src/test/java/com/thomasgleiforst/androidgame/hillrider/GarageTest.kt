@@ -21,8 +21,7 @@ class GarageTest {
         assertEquals(0, g.coins)
         assertEquals(Design.STARTER, g.design)
         assertTrue(Design.STARTER.problems().isEmpty())
-        assertEquals(6, g.columns)
-        assertEquals(4, g.rows)
+        assertEquals(Design.STARTER, g.drivable())
     }
 
     @Test
@@ -39,13 +38,32 @@ class GarageTest {
     }
 
     @Test
-    fun buildAreaGrowsUntilTheBiggest() {
+    fun buildLimitRisesWithCoins() {
         val g = Garage(MapStore())
+        assertEquals(Garage.START_LIMIT, g.buildLimit)
+        assertTrue(Design.STARTER.cost <= g.buildLimit)
+        assertFalse(g.raiseLimit())
         g.addCoins(1_000_000)
-        while (g.nextAreaPrice != null) assertTrue(g.buyArea())
-        assertNull(g.nextAreaPrice)
-        assertFalse(g.buyArea())
-        assertEquals(12, g.columns)
+        val first = g.nextLimitPrice!!
+        assertTrue(g.raiseLimit())
+        assertEquals(Garage.START_LIMIT + Garage.LIMIT_STEP, g.buildLimit)
+        assertTrue(g.nextLimitPrice!! > first)
+        while (g.nextLimitPrice != null) assertTrue(g.raiseLimit())
+        assertFalse(g.raiseLimit())
+    }
+
+    @Test
+    fun carsOverTheLimitCantBeDriven() {
+        val g = Garage(MapStore())
+        val heavy = Design.STARTER.with(Placed(4, 1, Part.ENGINE)).with(Placed(4, 2, Part.ENGINE))
+        assertTrue(heavy.problems().isEmpty())
+        assertTrue(heavy.cost > g.buildLimit)
+        assertTrue(g.problems(heavy).any { "build limit" in it })
+        g.saveDesign(heavy)
+        assertNull(g.drivable())
+        g.addCoins(1000)
+        while (g.problems(heavy).isNotEmpty()) assertTrue(g.raiseLimit())
+        assertEquals(heavy, g.drivable())
     }
 
     @Test
@@ -67,6 +85,9 @@ class GarageTest {
         store.map["upgrade_ENGINE"] = 2 // 60 + 240
         assertEquals(10 + 300 + 300, Garage(store).coins)
         assertEquals(610, Garage(store).coins)
+        store.map["build_area"] = 2 // 120 + 400
+        assertEquals(1130, Garage(store).coins)
+        assertEquals(1130, Garage(store).coins)
     }
 
     @Test
