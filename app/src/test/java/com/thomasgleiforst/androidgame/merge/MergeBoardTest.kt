@@ -44,6 +44,33 @@ class MergeBoardTest {
     }
 
     @Test
+    fun moveRecordsEachStepOfAChain() {
+        val b = board()
+        b[0, 0] = 4
+        b[1, 0] = 2
+        b.next = 2
+        b.drop(1)
+        val move = b.lastMove!!
+        assertEquals(MergeBoard.Cell(1, 1), move.landing)
+        assertEquals(2, move.value)
+        assertEquals(0, move.before[1, 1])
+        assertEquals(2, move.steps.size)
+
+        val first = move.steps[0]
+        assertEquals(MergeBoard.Cell(1, 1), first.target)
+        assertEquals(listOf(MergeBoard.Cell(1, 0)), first.absorbed)
+        assertEquals(2, first.before[1, 1])
+        assertEquals(4, first.result)
+        assertEquals(mapOf(MergeBoard.Cell(1, 1) to MergeBoard.Cell(1, 0)), first.falls)
+
+        val second = move.steps[1]
+        assertEquals(4, second.value)
+        assertEquals(8, second.result)
+        assertEquals(4, second.before[1, 0])
+        assertEquals(12, move.points)
+    }
+
+    @Test
     fun absorbingSeveralNeighboursMultiplies() {
         val b = board()
         b[0, 0] = 2
