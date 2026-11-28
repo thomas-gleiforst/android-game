@@ -95,7 +95,8 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         ) {
             frame
             drawRect(Sky)
-            val ppm = min(size.width, size.height) / 10f
+            // Zoom out for long cars.
+            val ppm = min(size.width, size.height) / maxOf(10f, state.car.span * 2.2f)
             fun sx(x: Float) = (x - camera[0]) * ppm + size.width * 0.45f
             fun sy(y: Float) = size.height * 0.55f - (y - camera[1]) * ppm
 
@@ -133,15 +134,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 drawCircle(Color(0xFFFFE082), radius = ppm * 0.18f, center = center)
             }
 
-            drawCar(
-                state.spec,
-                Offset(sx(state.rearWheel.x), sy(state.rearWheel.y)),
-                Offset(sx(state.frontWheel.x), sy(state.frontWheel.y)),
-                Offset(sx(state.rearRoof.x), sy(state.rearRoof.y)),
-                Offset(sx(state.frontRoof.x), sy(state.frontRoof.y)),
-                state.wheelAngle,
-                ppm,
-            )
+            drawCar(state, ::sx, ::sy, ppm)
 
             // Pedal hints.
             val pedal = Size(size.width * 0.18f, size.height * 0.14f)
@@ -194,7 +187,11 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(
-                    if (state.end == HillRiderState.End.CRASHED) "Crashed!" else "Out of fuel",
+                    when (state.end) {
+                        HillRiderState.End.CRASHED -> "Crashed!"
+                        HillRiderState.End.STUCK -> "Stuck!"
+                        else -> "Out of fuel"
+                    },
                     color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold,
                 )
                 Text(
@@ -209,11 +206,11 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 Text("Wallet: $wallet", color = Color.White, fontSize = 15.sp)
                 Spacer(Modifier.height(16.dp))
                 Row {
-                    Button(onClick = onGarage) { Text("Garage") }
+                    Button(onClick = onGarage) { Text("Build") }
                     Spacer(Modifier.width(12.dp))
                     Button(
                         onClick = {
-                            state.nextSpec = garage.spec()
+                            garage.design.takeIf { it.problems().isEmpty() }?.let { state.nextDesign = it }
                             state.reset()
                             camera[0] = state.carX
                             camera[1] = state.carY
@@ -230,7 +227,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
                     .padding(top = 8.dp),
-            ) { Text("Garage  ● ${wallet}") }
+            ) { Text("Build your car  ● ${wallet}") }
         }
 
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }

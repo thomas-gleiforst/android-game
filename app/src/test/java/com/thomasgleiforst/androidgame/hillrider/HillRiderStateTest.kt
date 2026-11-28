@@ -11,6 +11,11 @@ class HillRiderStateTest {
         repeat((seconds * 60).toInt()) { state.update(1f / 60f) }
     }
 
+    private fun driving(design: Design) = HillRiderState().apply {
+        nextDesign = design
+        reset()
+    }
+
     @Test
     fun carSettlesOnTheGroundWithoutCrashing() {
         val s = HillRiderState()
@@ -18,6 +23,7 @@ class HillRiderStateTest {
         assertFalse(s.isGameOver)
         assertEquals(2, s.groundedWheels)
         assertEquals(0, s.distance)
+        assertEquals(0f, s.angle, 0.05f)
     }
 
     @Test
@@ -25,7 +31,7 @@ class HillRiderStateTest {
         val s = HillRiderState()
         s.gas = true
         run(s, 3f)
-        assertTrue(s.distance > 10)
+        assertTrue("went ${s.distance}", s.distance > 10)
         assertTrue(s.fuel < 1f)
     }
 
@@ -66,17 +72,54 @@ class HillRiderStateTest {
     }
 
     @Test
-    fun everyCarSettlesAndDrives() {
-        for (body in Body.entries) for (tire in Tire.entries) {
-            val s = HillRiderState()
-            s.nextSpec = CarSpec.build(body, tire, emptyMap())
-            s.reset()
+    fun builtCarsSettleAndDrive() {
+        for ((name, design) in Designs.all) {
+            val s = driving(design)
             run(s, 3f)
-            assertFalse("$body/$tire crashed at rest", s.isGameOver)
+            assertFalse("$name crashed at rest", s.isGameOver)
+            assertTrue("$name isn't on its wheels", s.groundedWheels > 0)
             s.gas = true
             run(s, 3f)
-            assertTrue("$body/$tire didn't drive", s.distance > 8)
+            assertTrue("$name only went ${s.distance} m", s.distance > 8)
         }
+    }
+
+    @Test
+    fun springsLetTheWheelsMove() {
+        val s = driving(Designs.sprung)
+        run(s, 3f)
+        val sprung = s.car.hubs.indices.filter { s.car.hubs[it].sprung }
+        assertEquals(2, sprung.size)
+        // The body's weight compresses the springs a little.
+        for (i in sprung) {
+            val restY = s.worldY(s.car.hubs[i].rest)
+            assertTrue(s.hubY(i) > restY + 0.01f)
+            assertTrue(s.hubY(i) < restY + Blueprint.TRAVEL)
+        }
+    }
+
+    @Test
+    fun moreEnginesAccelerateHarder() {
+        val one = driving(Design.STARTER)
+        val two = driving(Design.STARTER.with(Placed(4, 1, Part.ENGINE)))
+        for (s in listOf(one, two)) { s.gas = true; run(s, 1.5f) }
+        assertTrue(two.distance > one.distance)
+    }
+
+    @Test
+    fun noseDiveCrashes() {
+        // Driver hanging off the front, nothing to stop them hitting the ground.
+        val s = driving(
+            Design.of(
+                listOf(
+                    Placed(0, 1, Part.BLOCK), Placed(1, 1, Part.ENGINE), Placed(2, 1, Part.BLOCK),
+                    Placed(0, 0, Part.SMALL_WHEEL), Placed(2, 0, Part.SMALL_WHEEL),
+                    Placed(3, 1, Part.BLOCK), Placed(4, 1, Part.BLOCK), Placed(5, 1, Part.SEAT),
+                )
+            )
+        )
+        run(s, 4f)
+        assertEquals(HillRiderState.End.CRASHED, s.end)
     }
 
     @Test
@@ -90,17 +133,56 @@ class HillRiderStateTest {
 
     @Test
     fun saveKeepsTheCarAndCoins() {
-        val s = HillRiderState()
-        s.nextSpec = CarSpec.build(Body.MONSTER, Tire.OFFROAD, mapOf(Upgrade.ENGINE to 2))
-        s.reset()
+        val s = driving(Designs.sprung)
         s.gas = true
         run(s, 4f)
-        s.nextSpec = CarSpec() // garage changed mid-run
+        s.nextDesign = Design.STARTER // garage changed mid-run
         val copy = HillRiderState()
         assertTrue(copy.loadFromString(s.saveToString()))
-        assertEquals(s.spec, copy.spec)
-        assertEquals(CarSpec(), copy.nextSpec)
+        assertEquals(s.design, copy.design)
+        assertEquals(Design.STARTER, copy.nextDesign)
         assertEquals(s.coinsThisRun, copy.coinsThisRun)
         assertEquals(s.coins.size, copy.coins.size)
+        assertEquals(s.hubY(0), copy.hubY(0), 0f)
     }
+
+    @Test
+    fun oldSavesStartFresh() {
+        val s = HillRiderState()
+        assertFalse(s.loadFromString("2 0 0 0.45 10.0"))
+        assertFalse(s.isGameOver)
+    }
+}
+
+/** Sample cars for tests. */
+object Designs {
+    private fun row(r: Int, vararg parts: Pair<Int, Part>) = parts.map { Placed(it.first, r, it.second) }
+
+    val sprung = Design.of(
+        row(0, 0 to Part.BIG_WHEEL, 5 to Part.BIG_WHEEL) +
+            row(1, 0 to Part.SPRING, 5 to Part.SPRING) +
+            row(2, 0 to Part.BLOCK, 1 to Part.TANK, 2 to Part.ENGINE, 3 to Part.BLOCK, 4 to Part.BLOCK, 5 to Part.BLOCK) +
+            row(3, 2 to Part.SEAT)
+    )
+
+    val tank = Design.of(
+        row(0, 0 to Part.TREAD, 1 to Part.TREAD, 2 to Part.TREAD, 3 to Part.TREAD, 4 to Part.TREAD, 5 to Part.TREAD) +
+            row(1, 0 to Part.BLOCK, 1 to Part.TANK, 2 to Part.ENGINE, 3 to Part.ENGINE, 4 to Part.BLOCK, 5 to Part.WEDGE) +
+            row(2, 2 to Part.SEAT)
+    )
+
+    val monster = Design.of(
+        row(0, 0 to Part.MONSTER_WHEEL, 5 to Part.MONSTER_WHEEL) +
+            row(1, 0 to Part.SPRING, 5 to Part.SPRING) +
+            row(2, 0 to Part.STRUT, 1 to Part.TANK, 2 to Part.TURBO, 3 to Part.STRUT, 4 to Part.GYRO, 5 to Part.STRUT) +
+            row(3, 2 to Part.SEAT)
+    )
+
+    val long = Design.of(
+        row(0, 0 to Part.OFFROAD_WHEEL, 4 to Part.SMALL_WHEEL, 9 to Part.OFFROAD_WHEEL) +
+            row(1, *(0..9).map { it to if (it == 3) Part.ENGINE else if (it == 6) Part.TANK else Part.BLOCK }.toTypedArray()) +
+            row(2, 4 to Part.SEAT, 0 to Part.WEDGE)
+    )
+
+    val all = mapOf("starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
 }

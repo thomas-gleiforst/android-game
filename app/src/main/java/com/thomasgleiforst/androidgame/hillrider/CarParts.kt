@@ -6,131 +6,297 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 /** A point in metres. */
 data class P(val x: Float, val y: Float)
 
+/** What a part does once the car is built. */
+enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD }
+
 /**
- * Car bodies. Geometry is in metres with the rear wheel centre at (0, 0) and the car at rest.
- * [shape] is drawn in the roof's frame: origin at the rear roof point, x towards the front
- * roof point, y up, so the body leans and squashes with the physics.
+ * Everything you can put on the build grid. Each part fills one [CELL]-sized square; wheels
+ * are centred on their square and may be bigger than it.
+ *
+ * Only ever append to this list: saved cars refer to parts by position.
  */
-enum class Body(
+enum class Part(
     val title: String,
     val price: Int,
+    /** kg */
+    val mass: Float,
+    val role: Role,
     val color: Long,
-    val wheelbase: Float,
-    val wheelRadius: Float,
-    val rearRoof: P,
-    val frontRoof: P,
-    val shape: List<P>,
-    val speed: Float = 1f,
-    val fuel: Float = 1f,
-    val airSpin: Float = 1f,
     val blurb: String,
-) {
-    BUGGY(
-        "Buggy", 0, 0xFFE53935, 2.6f, 0.45f, P(0.3f, 1.0f), P(2.2f, 1.0f),
-        listOf(P(-0.6f, -1.0f), P(2.5f, -1.0f), P(2.5f, -0.45f), P(1.9f, 0f), P(0f, 0f), P(-0.6f, -0.4f)),
-        blurb = "All-rounder",
-    ),
-    BUBBLE(
-        "Bubble", 150, 0xFFF06292, 2.0f, 0.4f, P(0.3f, 1.0f), P(1.7f, 1.0f),
-        listOf(P(-0.5f, -0.95f), P(1.9f, -0.95f), P(1.9f, -0.35f), P(1.4f, 0.15f), P(0f, 0.15f), P(-0.5f, -0.35f)),
-        speed = 0.85f, fuel = 1.5f, airSpin = 1.4f,
-        blurb = "Thrifty, flips easily",
-    ),
-    PICKUP(
-        "Pickup", 300, 0xFF1E88E5, 3.2f, 0.5f, P(0.8f, 1.1f), P(2.3f, 1.1f),
-        listOf(
-            P(-1.1f, -1.05f), P(2.9f, -1.05f), P(2.9f, -0.5f), P(1.9f, -0.4f), P(1.6f, 0.1f),
-            P(0f, 0.1f), P(-0.1f, -0.5f), P(-1.1f, -0.5f),
-        ),
-        speed = 0.95f, fuel = 1.3f, airSpin = 0.85f,
-        blurb = "Long and steady",
-    ),
-    COUPE(
-        "Coupe", 600, 0xFFFDD835, 2.8f, 0.4f, P(0.5f, 0.8f), P(2.0f, 0.8f),
-        listOf(P(-0.8f, -0.75f), P(2.6f, -0.75f), P(2.6f, -0.4f), P(1.6f, 0f), P(0.2f, 0f), P(-0.8f, -0.25f)),
-        speed = 1.2f, fuel = 0.9f,
-        blurb = "Fast, low to the ground",
-    ),
-    MONSTER(
-        "Monster", 1500, 0xFF43A047, 3.0f, 0.8f, P(0.4f, 1.5f), P(2.6f, 1.5f),
-        listOf(P(-0.7f, -1.1f), P(2.9f, -1.1f), P(2.9f, -0.5f), P(2.3f, 0.1f), P(0f, 0.1f), P(-0.7f, -0.5f)),
-        speed = 1.05f, airSpin = 0.8f,
-        blurb = "Huge wheels eat bumps",
-    ),
-}
-
-enum class Tire(
-    val title: String,
-    val price: Int,
-    val color: Long,
-    val radius: Float = 1f,
+    /** Wheels and treads: radius in metres. */
+    val radius: Float = 0f,
+    /** Wheels and treads: how hard the tyre can push before it slips. */
     val grip: Float = 1f,
-    val speed: Float = 1f,
-    val bounce: Float = 0f,
-    val suspension: Float = 1f,
-    val blurb: String,
+    /** Wheels and treads: multiplies the engines' top speed. */
+    val gearing: Float = 1f,
+    /** Engines: driving force in newtons. */
+    val force: Float = 0f,
+    /** Engines: top speed in m/s. */
+    val topSpeed: Float = 0f,
+    /** Engines: fuel used per second of throttle, in tank units. */
+    val burn: Float = 0f,
+    /** Can be turned in 90° steps. */
+    val turns: Boolean = false,
 ) {
-    STANDARD("Standard", 0, 0xFF263238, blurb = "Does the job"),
-    BOUNCY("Bouncy", 200, 0xFFFF7043, bounce = 0.35f, suspension = 0.65f, blurb = "Boing"),
-    OFFROAD("Off-road", 250, 0xFF4E342E, radius = 1.12f, grip = 1.35f, speed = 0.92f, blurb = "Climbs anything"),
-    SLICKS("Slicks", 400, 0xFF111111, radius = 0.95f, grip = 0.8f, speed = 1.15f, blurb = "Fast, slippery"),
-}
+    BLOCK("Block", 0, 40f, Role.FRAME, 0xFFE53935, "Sturdy body panel"),
+    SEAT("Driver", 0, 70f, Role.SEAT, 0xFF5C6BC0, "Exactly one. Crash if their head hits the ground"),
+    ENGINE("Engine", 0, 80f, Role.ENGINE, 0xFF607D8B, "Drives every wheel", force = 3000f, topSpeed = 17f, burn = 1f),
+    TANK("Fuel tank", 0, 30f, Role.TANK, 0xFFFFA000, "More driving between cans"),
+    SMALL_WHEEL("Small wheel", 0, 15f, Role.WHEEL, 0xFF263238, "Light and cheap", radius = 0.35f, gearing = 0.9f),
+    WEDGE("Wedge", 30, 25f, Role.FRAME, 0xFFE53935, "Slope for noses and tails. Tap to turn", turns = true),
+    STRUT("Strut", 60, 8f, Role.FRAME, 0xFFB0BEC5, "Very light link for reaching out"),
+    SPRING("Spring", 100, 10f, Role.SPRING, 0xFF9CCC65, "Put between the body and a wheel for suspension"),
+    BIG_WHEEL("Big wheel", 150, 25f, Role.WHEEL, 0xFF263238, "Rolls over bumps", radius = 0.55f),
+    GYRO("Gyro", 200, 20f, Role.GYRO, 0xFF26C6DA, "Tilt faster in the air"),
+    OFFROAD_WHEEL("Off-road wheel", 300, 32f, Role.WHEEL, 0xFF4E342E, "Grips steep hills", radius = 0.6f, grip = 1.45f, gearing = 0.95f),
+    TURBO("Turbo engine", 500, 110f, Role.ENGINE, 0xFF8E24AA, "Fast and thirsty", force = 4300f, topSpeed = 26f, burn = 1.7f),
+    TREAD("Tank tread", 650, 22f, Role.TREAD, 0xFF37474F, "Lay in a row. Huge grip, slow", radius = 0.27f, grip = 1.7f, gearing = 0.7f),
+    MONSTER_WHEEL("Monster wheel", 1000, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f);
 
-enum class Upgrade(val title: String, val basePrice: Int, val blurb: String) {
-    ENGINE("Engine", 60, "Acceleration and top speed"),
-    FUEL("Fuel tank", 50, "Drive further between cans"),
-    GRIP("Grip", 50, "Climb steeper hills"),
-    AIR("Air control", 40, "Tilt faster in the air");
-
-    fun price(level: Int) = basePrice * (level + 1) * (level + 1)
+    val isWheel get() = role == Role.WHEEL
+    val rolls get() = role == Role.WHEEL || role == Role.TREAD
 
     companion object {
-        const val MAX_LEVEL = 5
+        /** Grid square size in metres. */
+        const val CELL = 0.5f
     }
 }
 
-/** Everything the physics needs to know about the current car. */
-data class CarSpec(
-    val body: Body = Body.BUGGY,
-    val tire: Tire = Tire.STANDARD,
-    val wheelRadius: Float = body.wheelRadius * tire.radius,
-    val driveAccel: Float = 10f,
-    val maxSpeed: Float = 20f,
-    val fuelSeconds: Float = 25f,
-    val grip: Float = 1f,
-    val bounce: Float = 0f,
-    val suspension: Float = 0.35f,
-    val airSpin: Float = 6f,
-) {
-    val wheelbaseHalf get() = body.wheelbase / 2f
+/** A part on the build grid. Column 0 is the back of the car, row 0 the bottom. */
+data class Placed(val col: Int, val row: Int, val part: Part, val turn: Int = 0) {
+    /** Centre in metres from the grid's bottom-left corner. */
+    val center get() = P((col + 0.5f) * Part.CELL, (row + 0.5f) * Part.CELL)
+
+    /** Wedge corners in metres relative to [center]; the wedge leaves out corner [turn]. */
+    fun wedgeCorners(): List<P> {
+        val h = Part.CELL / 2f
+        val corners = listOf(P(-h, -h), P(h, -h), P(h, h), P(-h, h))
+        return corners.filterIndexed { i, _ -> i != turn % 4 }
+    }
+}
+
+/** A car as built in the garage: which part sits in which grid square. */
+data class Design(val parts: List<Placed>) {
+
+    private val byCell = parts.associateBy { it.col to it.row }
+
+    fun at(col: Int, row: Int): Placed? = byCell[col to row]
+
+    /** Returns a copy with [placed] put down, replacing what was there. Only one driver. */
+    fun with(placed: Placed): Design {
+        val rest = parts.filter {
+            !(it.col == placed.col && it.row == placed.row) && !(placed.part == Part.SEAT && it.part == Part.SEAT)
+        }
+        return Design(sorted(rest + placed))
+    }
+
+    fun without(col: Int, row: Int) = Design(parts.filter { it.col != col || it.row != row })
+
+    fun turned(col: Int, row: Int): Design {
+        val p = at(col, row) ?: return this
+        if (!p.part.turns) return this
+        return with(p.copy(turn = (p.turn + 1) % 4))
+    }
+
+    /** Parts that aren't joined to the driver, directly or through other parts. */
+    fun loose(): Set<Placed> {
+        val seat = parts.firstOrNull { it.part == Part.SEAT } ?: return parts.toSet()
+        val seen = mutableSetOf(seat)
+        val queue = ArrayDeque(listOf(seat))
+        while (queue.isNotEmpty()) {
+            val p = queue.removeFirst()
+            for ((dc, dr) in NEIGHBOURS) {
+                val n = at(p.col + dc, p.row + dr) ?: continue
+                if (n in seen || !joins(p, n)) continue
+                seen += n
+                queue += n
+            }
+        }
+        return parts.toSet() - seen
+    }
+
+    /** Why this car can't be driven yet, in words for the player. Empty when it's ready. */
+    fun problems(): List<String> = buildList {
+        if (parts.none { it.part == Part.SEAT }) add("Place the driver")
+        if (parts.none { it.part.role == Role.ENGINE }) add("Add an engine")
+        if (parts.none { it.part.rolls }) add("Add wheels or treads")
+        val loose = loose()
+        if (parts.any { it.part == Part.SEAT } && loose.isNotEmpty()) {
+            add(if (loose.size == 1) "1 part isn't attached" else "${loose.size} parts aren't attached")
+        }
+    }
 
     fun save(out: SaveWriter) {
-        out.int(body.ordinal).int(tire.ordinal).float(wheelRadius).float(driveAccel).float(maxSpeed)
-            .float(fuelSeconds).float(grip).float(bounce).float(suspension).float(airSpin)
+        out.int(parts.size)
+        parts.forEach { out.int(it.col).int(it.row).int(it.part.ordinal).int(it.turn) }
+    }
+
+    /** Packs each part into one int, for storage that only holds ints. */
+    fun encode(): List<Int> = parts.map { it.col or (it.row shl 5) or (it.part.ordinal shl 10) or (it.turn shl 16) }
+
+    companion object {
+        val NEIGHBOURS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
+
+        /** Wheels hang off what they touch; two wheels side by side aren't joined. */
+        fun joins(a: Placed, b: Placed) = !(a.part.isWheel && b.part.isWheel)
+
+        private fun sorted(list: List<Placed>) = list.sortedWith(compareBy({ it.row }, { it.col }))
+
+        fun of(parts: List<Placed>) = Design(sorted(parts))
+
+        fun load(input: SaveReader) = of(List(input.int()) {
+            Placed(input.int(), input.int(), Part.entries[input.int()], input.int())
+        })
+
+        fun decode(codes: List<Int>) = of(codes.mapNotNull { c ->
+            val part = Part.entries.getOrNull((c shr 10) and 63) ?: return@mapNotNull null
+            Placed(c and 31, (c shr 5) and 31, part, (c shr 16) and 3)
+        })
+
+        /** The car everyone starts with. */
+        val STARTER = of(
+            listOf(
+                Placed(0, 0, Part.SMALL_WHEEL),
+                Placed(5, 0, Part.SMALL_WHEEL),
+                Placed(0, 1, Part.BLOCK),
+                Placed(1, 1, Part.TANK),
+                Placed(2, 1, Part.BLOCK),
+                Placed(3, 1, Part.ENGINE),
+                Placed(4, 1, Part.BLOCK),
+                Placed(5, 1, Part.BLOCK),
+                Placed(2, 2, Part.SEAT),
+            )
+        )
+    }
+}
+
+/**
+ * A [Design] turned into what the physics needs: one rigid body (frame, driver, engines,
+ * tanks, treads and wheels bolted straight on) plus wheels hung from springs.
+ * Positions are in metres relative to the rigid body's centre of mass, at rest.
+ */
+class Blueprint(val design: Design) {
+
+    /** A point of the rigid body that can touch the ground. */
+    class Contact(val at: P, val radius: Float, val placed: Placed)
+
+    /**
+     * A wheel or tread square. [axis] (unit, pointing from the wheel to its spring) is set for
+     * sprung wheels, which move on their own; others are part of the rigid body.
+     */
+    class Hub(val placed: Placed, val rest: P, val axis: P?) {
+        val part get() = placed.part
+        val radius get() = part.radius
+        val sprung get() = axis != null
+    }
+
+    val body: List<Contact>
+    val hubs: List<Hub>
+    /** Rigid body mass and moment of inertia (sprung wheels not included). */
+    val mass: Float
+    val inertia: Float
+    val totalMass: Float
+    /** Where the grid's bottom-left corner sits relative to the centre of mass. */
+    val gridOrigin: P
+    val engineForce: Float
+    val topSpeed: Float
+    /** Seconds of driving with one standard engine. */
+    val fuelCapacity: Float
+    /** Tank units per second at full throttle. */
+    val burnRate: Float
+    /** N·m available to tilt the car in the air. */
+    val airTorque: Float
+    /** Spring stiffness (N/m) and damping (N·s/m) for sprung wheels. */
+    val springK: Float
+    val springDamping: Float
+    /** Width of the whole car in metres, wheels included. */
+    val span: Float
+    val seat: Placed?
+
+    init {
+        val attached = design.parts - design.loose()
+        seat = attached.firstOrNull { it.part == Part.SEAT }
+
+        // Which wheels hang on springs: those touching nothing but springs.
+        val axes = mutableMapOf<Placed, P>()
+        for (w in attached.filter { it.part.isWheel }) {
+            val around = Design.NEIGHBOURS.mapNotNull { (dc, dr) -> design.at(w.col + dc, w.row + dr)?.let { (dc to dr) to it } }
+                .filter { it.second in attached && !it.second.part.isWheel }
+            if (around.isNotEmpty() && around.all { it.second.part == Part.SPRING }) {
+                // Prefer a spring above the wheel.
+                val (d, _) = around.maxBy { it.first.second }
+                axes[w] = P(d.first.toFloat(), d.second.toFloat())
+            }
+        }
+
+        val rigid = attached.filter { it !in axes }
+        var m = 0f
+        var mx = 0f
+        var my = 0f
+        for (p in rigid) {
+            val c = massCentre(p)
+            m += p.part.mass; mx += p.part.mass * c.x; my += p.part.mass * c.y
+        }
+        if (m <= 0f) m = 1f
+        val com = P(mx / m, my / m)
+        var i = 0f
+        for (p in rigid) {
+            val c = massCentre(p)
+            val dx = c.x - com.x
+            val dy = c.y - com.y
+            val own = if (p.part.rolls) p.part.radius * p.part.radius / 2f else Part.CELL * Part.CELL / 6f
+            i += p.part.mass * (dx * dx + dy * dy + own)
+        }
+        mass = m
+        inertia = maxOf(i, 1f)
+        totalMass = m + axes.keys.sumOf { it.part.mass.toDouble() }.toFloat()
+        gridOrigin = P(-com.x, -com.y)
+
+        body = rigid.filter { !it.part.rolls }.map { p ->
+            val c = massCentre(p)
+            Contact(P(c.x - com.x, c.y - com.y), contactRadius(p.part), p)
+        }
+        hubs = attached.filter { it.part.rolls }.map { p ->
+            Hub(p, P(p.center.x - com.x, p.center.y - com.y), axes[p])
+        }
+
+        val engines = attached.filter { it.part.role == Role.ENGINE }
+        engineForce = engines.sumOf { it.part.force.toDouble() }.toFloat()
+        topSpeed = (engines.maxOfOrNull { it.part.topSpeed } ?: 0f) + 1.5f * (engines.size - 1).coerceIn(0, 4)
+        burnRate = engines.sumOf { it.part.burn.toDouble() }.toFloat()
+        fuelCapacity = 8f + 20f * attached.count { it.part == Part.TANK }
+        airTorque = 800f + 1400f * attached.count { it.part == Part.GYRO }
+
+        val wheelCount = maxOf(1, hubs.size)
+        val supported = totalMass / wheelCount
+        springK = supported * 160f // about 2 Hz
+        springDamping = 2f * 0.45f * kotlin.math.sqrt(springK * supported)
+
+        var minX = Float.MAX_VALUE
+        var maxX = -Float.MAX_VALUE
+        for (p in attached) {
+            val r = if (p.part.rolls) p.part.radius else Part.CELL / 2f
+            minX = minOf(minX, p.center.x - r); maxX = maxOf(maxX, p.center.x + r)
+        }
+        span = if (attached.isEmpty()) 1f else maxX - minX
     }
 
     companion object {
-        fun build(body: Body, tire: Tire, levels: Map<Upgrade, Int>): CarSpec {
-            val engine = levels[Upgrade.ENGINE] ?: 0
-            return CarSpec(
-                body = body,
-                tire = tire,
-                driveAccel = 10f * (1f + 0.12f * engine),
-                maxSpeed = 20f * body.speed * tire.speed * (1f + 0.06f * engine),
-                fuelSeconds = 25f * body.fuel * (1f + 0.2f * (levels[Upgrade.FUEL] ?: 0)),
-                grip = tire.grip * (1f + 0.08f * (levels[Upgrade.GRIP] ?: 0)),
-                bounce = tire.bounce,
-                suspension = 0.35f * tire.suspension,
-                airSpin = 6f * body.airSpin * (1f + 0.15f * (levels[Upgrade.AIR] ?: 0)),
-            )
+        /** How far a sprung wheel can push up into its spring, and drop below rest. */
+        const val TRAVEL = 0.3f
+        const val DROOP = 0.12f
+
+        fun massCentre(p: Placed): P {
+            if (p.part != Part.WEDGE) return p.center
+            val cs = p.wedgeCorners()
+            return P(p.center.x + cs.sumOf { it.x.toDouble() }.toFloat() / 3f, p.center.y + cs.sumOf { it.y.toDouble() }.toFloat() / 3f)
         }
 
-        fun load(input: SaveReader) = CarSpec(
-            body = Body.entries[input.int()],
-            tire = Tire.entries[input.int()],
-            wheelRadius = input.float(), driveAccel = input.float(), maxSpeed = input.float(),
-            fuelSeconds = input.float(), grip = input.float(), bounce = input.float(),
-            suspension = input.float(), airSpin = input.float(),
-        )
+        fun contactRadius(part: Part) = when (part) {
+            Part.WEDGE -> 0.17f
+            Part.STRUT -> 0.2f
+            Part.SPRING -> 0.18f
+            else -> 0.27f
+        }
     }
 }
