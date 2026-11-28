@@ -27,6 +27,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -41,7 +42,9 @@ import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import kotlin.math.log2
+import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.sin
 
 /** A distinct colour per power of two. */
 private fun tileColor(value: Int): Color {
@@ -55,16 +58,88 @@ private fun tileColor(value: Int): Color {
 
 private fun label(value: Int) = if (value >= 10_000) "${value / 1000}K" else value.toString()
 
+// Replay timings, in seconds.
+private const val DROP_TIME = 0.16f
+private const val SLIDE_TIME = 0.26f
+private const val POP_TIME = 0.34f
+private const val FALL_TIME = 0.2f
+
+private fun fallTime(step: MergeBoard.MergeStep) = if (step.falls.isEmpty()) 0f else FALL_TIME
+private fun stepTime(step: MergeBoard.MergeStep) = SLIDE_TIME + POP_TIME + fallTime(step)
+private fun replayLength(move: MergeBoard.Move) = DROP_TIME + move.steps.sumOf { stepTime(it).toDouble() }.toFloat()
+
+/** Where a replay is: during the drop ([step] = -1), or inside merge [step] at [phase] 0..2. */
+private data class ReplayPoint(val step: Int, val phase: Int, val u: Float)
+
+private fun replayPoint(move: MergeBoard.Move, time: Float): ReplayPoint {
+    if (time < DROP_TIME) return ReplayPoint(-1, 0, time / DROP_TIME)
+    var t = time - DROP_TIME
+    move.steps.forEachIndexed { i, step ->
+        if (t < SLIDE_TIME) return ReplayPoint(i, 0, t / SLIDE_TIME)
+        t -= SLIDE_TIME
+        if (t < POP_TIME) return ReplayPoint(i, 1, t / POP_TIME)
+        t -= POP_TIME
+        val fall = fallTime(step)
+        if (t < fall) return ReplayPoint(i, 2, t / fall)
+        t -= fall
+    }
+    return ReplayPoint(move.steps.size, 0, 1f)
+}
+
+private fun ease(u: Float) = 1f - (1f - u) * (1f - u)
+
+/** "a 4", "two 4s", ... */
+private fun others(n: Int, v: Int): String = when (n) {
+    1 -> "a ${label(v)}"
+    2 -> "two ${label(v)}s"
+    3 -> "three ${label(v)}s"
+    else -> "four ${label(v)}s"
+}
+
+private fun equation(step: MergeBoard.MergeStep) =
+    List(step.count) { label(step.value) }.joinToString(" + ") + " = " + label(step.result)
+
+/** Why merge [i] of [move] happened, in words. */
+private fun reason(move: MergeBoard.Move, i: Int): String {
+    val step = move.steps[i]
+    val n = step.absorbed.size
+    if (i == 0) return "Your ${label(step.value)} touched ${others(n, step.value)}"
+    val prev = move.steps[i - 1]
+    val prevLanded = prev.falls[prev.target] ?: prev.target
+    return if (prevLanded == step.target && prev.result == step.value) {
+        if (prev.falls.containsKey(prev.target)) "Chain ${i + 1}! The new ${label(step.value)} fell onto ${others(n, step.value)}"
+        else "Chain ${i + 1}! The new ${label(step.value)} touched ${others(n, step.value)}"
+    } else {
+        "Chain ${i + 1}! Tiles fell, so a ${label(step.value)} touched ${others(n, step.value)}"
+    }
+}
+
+/** Tile value after merge [step]'s tiles joined, before gravity. */
+private fun afterMerge(step: MergeBoard.MergeStep, col: Int, row: Int): Int {
+    val c = MergeBoard.Cell(col, row)
+    return when {
+        c == step.target -> step.result
+        c in step.absorbed -> 0
+        else -> step.before[col, row]
+    }
+}
+
 @Composable
 fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
     val board = state
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.DROP_MERGE.name)) }
     var newBest by remember { mutableStateOf(false) }
-    var flash by remember { mutableFloatStateOf(0f) }
+    // The move being replayed on screen, and how far into it we are.
+    var replay by remember { mutableStateOf<MergeBoard.Move?>(null) }
+    var replayTime by remember { mutableFloatStateOf(0f) }
     // Bumped on every move so the UI recomposes; the board itself isn't observable.
     var moves by remember { mutableIntStateOf(0) }
-    val frame by rememberGameLoop { dt -> if (flash > 0f) flash = (flash - dt * 3f).coerceAtLeast(0f) }
+    val frame by rememberGameLoop { dt ->
+        val r = replay ?: return@rememberGameLoop
+        replayTime += dt
+        if (replayTime >= replayLength(r)) replay = null
+    }
     val measurer = rememberTextMeasurer()
 
     GameFrame(onExit) {
@@ -76,9 +151,16 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             moves
+            val playing = replay
+            val point = playing?.let { replayPoint(it, replayTime) }
+            // While replaying, the score counts up as each merge pops.
+            val pending = if (playing != null && point != null) {
+                playing.steps.withIndex().filter { (i, _) -> i > point.step || (i == point.step && point.phase == 0) }
+                    .sumOf { it.value.result }
+            } else 0
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column {
-                    Text("${board.score}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                    Text("${board.score - pending}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
                     Text("Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(24.dp))
@@ -89,12 +171,26 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
                     drawTile(measurer, board.next, Offset.Zero, size.width, 1f)
                 }
             }
-            if (board.lastChain > 1) {
-                Text("Chain x${board.lastChain}!", color = Color(0xFFFFD54F), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            } else {
-                Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(6.dp))
+            // What just happened, in words: the current merge while replaying, else a recap.
+            Column(Modifier.fillMaxWidth().height(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val last = board.lastMove
+                val (headline, detail) = when {
+                    playing != null && point != null && point.step in playing.steps.indices ->
+                        reason(playing, point.step) to equation(playing.steps[point.step]) +
+                            (if (playing.steps[point.step].count > 2) "  (each extra tile doubles it again)" else "")
+                    playing == null && last != null && last.steps.size > 1 ->
+                        "Chain x${last.steps.size}  +${last.points}" to last.steps.joinToString("  then  ") { equation(it) }
+                    playing == null && last != null && last.steps.size == 1 ->
+                        "Merge  +${last.points}" to equation(last.steps[0])
+                    playing == null && last == null ->
+                        "Tap a column to drop" to "Matching neighbours merge and double"
+                    else -> "" to ""
+                }
+                Text(headline, color = Color(0xFFFFD54F), fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                Text(detail, color = Color(0xFFCFD8DC), fontSize = 13.sp, maxLines = 2, textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(4.dp))
 
             Canvas(
                 Modifier
@@ -102,6 +198,8 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
                     .weight(1f)
                     .pointerInput(Unit) {
                         detectTapGestures { pos ->
+                            // A tap during a replay skips it; the board already holds the result.
+                            replay = null
                             if (board.isGameOver) {
                                 board.reset()
                                 moves++
@@ -112,7 +210,8 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
                             val col = ((pos.x - left) / cell).toInt()
                             if (pos.x >= left && board.drop(col)) {
                                 moves++
-                                flash = 1f
+                                replay = board.lastMove
+                                replayTime = 0f
                                 if (board.isGameOver) { val previous = best; best = scores.submit(Game.DROP_MERGE.name, board.score); newBest = best > previous }
                             }
                         }
@@ -123,6 +222,11 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
                 val cell = min(size.width / board.columns, size.height / board.rows)
                 val left = (size.width - cell * board.columns) / 2f
                 val top = size.height - cell * board.rows
+                fun at(col: Float, row: Float) = Offset(left + col * cell, top + (board.rows - 1 - row) * cell)
+                fun at(c: MergeBoard.Cell) = at(c.col.toFloat(), c.row.toFloat())
+                fun lerp(a: MergeBoard.Cell, b: MergeBoard.Cell, u: Float) =
+                    at(a.col + (b.col - a.col) * u, a.row + (b.row - a.row) * u)
+
                 for (col in 0 until board.columns) {
                     drawRoundRect(
                         if (board.canDrop(col)) Color(0xFF1C2329) else Color(0xFF3A1F24),
@@ -131,20 +235,83 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
                         cornerRadius = CornerRadius(cell * 0.12f),
                     )
                 }
-                for (row in 0 until board.rows) for (col in 0 until board.columns) {
-                    val v = board[col, row]
-                    if (v == 0) continue
-                    val pop = if (MergeBoard.Cell(col, row) in board.lastChanged) 1f + 0.12f * flash else 1f
-                    drawTile(
-                        measurer, v,
-                        Offset(left + col * cell, top + (board.rows - 1 - row) * cell),
-                        cell, pop,
-                    )
+
+                if (playing == null || point == null || point.step >= playing.steps.size) {
+                    // Settled board.
+                    for (row in 0 until board.rows) for (col in 0 until board.columns) {
+                        val v = board[col, row]
+                        if (v != 0) drawTile(measurer, v, at(col.toFloat(), row.toFloat()), cell, 1f)
+                    }
+                    return@Canvas
+                }
+
+                if (point.step < 0) {
+                    // The dropped tile falls from above the board into its cell.
+                    for (row in 0 until board.rows) for (col in 0 until board.columns) {
+                        val v = playing.before[col, row]
+                        if (v != 0) drawTile(measurer, v, at(col.toFloat(), row.toFloat()), cell, 1f)
+                    }
+                    val from = board.rows.toFloat()
+                    val y = from + (playing.landing.row - from) * (point.u * point.u)
+                    drawTile(measurer, playing.value, at(playing.landing.col.toFloat(), y), cell, 1f)
+                    return@Canvas
+                }
+
+                val step = playing.steps[point.step]
+                val group = step.absorbed + step.target
+                when (point.phase) {
+                    0 -> {
+                        // Matching tiles light up, then slide into the target.
+                        for (row in 0 until board.rows) for (col in 0 until board.columns) {
+                            val c = MergeBoard.Cell(col, row)
+                            val v = step.before[col, row]
+                            if (v == 0 || c in step.absorbed) continue
+                            drawTile(measurer, v, at(c), cell, 1f)
+                        }
+                        val slide = ease(((point.u - 0.35f) / 0.65f).coerceIn(0f, 1f))
+                        for (c in group) drawGlow(at(c), cell, 1f - slide * 0.6f)
+                        for (c in step.absorbed) {
+                            drawTile(measurer, step.value, lerp(c, step.target, slide), cell, 1f - 0.25f * slide)
+                        }
+                        // Keep the target on top so the others vanish into it.
+                        drawTile(measurer, step.value, at(step.target), cell, 1f + 0.08f * slide)
+                    }
+                    1 -> {
+                        // The target pops with its new value and shows the points.
+                        for (row in 0 until board.rows) for (col in 0 until board.columns) {
+                            val c = MergeBoard.Cell(col, row)
+                            val v = afterMerge(step, col, row)
+                            if (v == 0) continue
+                            val pop = if (c == step.target) 1f + 0.22f * sin(PI.toFloat() * point.u) else 1f
+                            drawTile(measurer, v, at(c), cell, pop)
+                        }
+                        val o = at(step.target) + Offset(0f, -cell * 0.5f * point.u)
+                        val layout = measurer.measure(
+                            "+${step.result}",
+                            TextStyle(
+                                color = Color(0xFFFFF59D).copy(alpha = 1f - point.u * 0.6f),
+                                fontSize = (cell * 0.3f / density / fontScale).sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                        )
+                        drawText(layout, topLeft = o + Offset((cell - layout.size.width) / 2f, -layout.size.height * 0.3f))
+                    }
+                    else -> {
+                        // Gravity: tiles above the gaps fall, which can set up the next merge.
+                        val u = ease(point.u)
+                        for (row in 0 until board.rows) for (col in 0 until board.columns) {
+                            val c = MergeBoard.Cell(col, row)
+                            val v = afterMerge(step, col, row)
+                            if (v == 0) continue
+                            val to = step.falls[c]
+                            drawTile(measurer, v, if (to != null) lerp(c, to, u * u) else at(c), cell, 1f)
+                        }
+                    }
                 }
             }
         }
 
-        if (board.isGameOver.also { moves }) {
+        if (board.isGameOver.also { moves } && replay == null) {
             Text(
                 "Board full!\n${board.score} points" + (if (newBest) "  New best!" else "") + "\nTap to play again",
                 color = Color.White,
@@ -155,6 +322,18 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
             )
         }
     }
+}
+
+/** A soft outline around a tile taking part in a merge. */
+private fun DrawScope.drawGlow(topLeft: Offset, cell: Float, alpha: Float) {
+    val s = cell * 0.96f
+    drawRoundRect(
+        Color.White.copy(alpha = 0.85f * alpha),
+        topLeft + Offset((cell - s) / 2f, (cell - s) / 2f),
+        Size(s, s),
+        CornerRadius(s * 0.2f),
+        style = Stroke(width = cell * 0.06f),
+    )
 }
 
 private fun DrawScope.drawTile(measurer: TextMeasurer, value: Int, topLeft: Offset, cell: Float, scale: Float) {

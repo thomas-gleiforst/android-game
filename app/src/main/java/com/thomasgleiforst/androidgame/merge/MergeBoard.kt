@@ -19,6 +19,38 @@ class MergeBoard(
 ) : SavableGame {
     data class Cell(val col: Int, val row: Int)
 
+    /** A copy of the board, indexed `[row][col]`, used to replay a move step by step. */
+    class Snapshot(private val cells: List<IntArray>) {
+        operator fun get(col: Int, row: Int): Int = cells[row][col]
+    }
+
+    /**
+     * One merge inside a move: the [absorbed] tiles (all equal to [value]) join [target], which
+     * becomes [result]. Afterwards gravity moves the tiles listed in [falls] (old -> new cell).
+     * [before] is the board just before the tiles join.
+     */
+    data class MergeStep(
+        val before: Snapshot,
+        val target: Cell,
+        val absorbed: List<Cell>,
+        val value: Int,
+        val result: Int,
+        val falls: Map<Cell, Cell>,
+    ) {
+        /** Tiles in the merge, including the target. */
+        val count get() = absorbed.size + 1
+    }
+
+    /** Everything that happened in one drop, so the screen can animate and explain it. */
+    data class Move(
+        val before: Snapshot,
+        val landing: Cell,
+        val value: Int,
+        val steps: List<MergeStep>,
+    ) {
+        val points get() = steps.sumOf { it.result }
+    }
+
     private val cells = Array(rows) { IntArray(columns) }
 
     var next = 2
@@ -39,6 +71,9 @@ class MergeBoard(
     /** Number of merges caused by the last drop. */
     var lastChain = 0
         private set
+    /** Step-by-step record of the last drop, or null before the first drop. */
+    var lastMove: Move? = null
+        private set
 
     init {
         reset()
@@ -58,6 +93,7 @@ class MergeBoard(
         isGameOver = false
         lastChanged = emptySet()
         lastChain = 0
+        lastMove = null
         next = randomTile()
     }
 
@@ -73,7 +109,7 @@ class MergeBoard(
         val loaded = Array(rows) { IntArray(columns) { input.int() } }
         loaded.forEachIndexed { r, row -> row.copyInto(cells[r]) }
         next = n; score = sc; maxTile = mx
-        lastChanged = emptySet(); lastChain = 0
+        lastChanged = emptySet(); lastChain = 0; lastMove = null
         isGameOver = (0 until columns).none { cells[rows - 1][it] == 0 }
     }
 
@@ -83,16 +119,21 @@ class MergeBoard(
     fun drop(col: Int): Boolean {
         if (!canDrop(col)) return false
         val row = (0 until rows).first { cells[it][col] == 0 }
+        val before = snapshot()
         cells[row][col] = next
-        resolve(Cell(col, row))
+        val steps = resolve(Cell(col, row))
+        lastMove = Move(before, Cell(col, row), next, steps)
         next = randomTile()
         isGameOver = (0 until columns).none { cells[rows - 1][it] == 0 }
         return true
     }
 
-    private fun resolve(start: Cell) {
+    private fun snapshot() = Snapshot(cells.map { it.copyOf() })
+
+    private fun resolve(start: Cell): List<MergeStep> {
         var focus = listOf(start)
         val changed = mutableSetOf(start)
+        val steps = mutableListOf<MergeStep>()
         var chain = 0
         while (true) {
             val candidates = focus + allCells()
@@ -102,6 +143,7 @@ class MergeBoard(
             } ?: break
 
             val value = this[target.col, target.row]
+            val before = snapshot()
             val same = neighbours(target).filter { this[it.col, it.row] == value }
             same.forEach { cells[it.row][it.col] = 0 }
             val merged = value shl same.size
@@ -110,12 +152,14 @@ class MergeBoard(
             chain++
 
             val moves = applyGravity()
+            steps += MergeStep(before, target, same, value, merged, moves)
             val newTarget = moves[target] ?: target
             focus = listOf(newTarget) + moves.values.filter { it != newTarget }
             changed += newTarget
         }
         lastChanged = changed
         lastChain = chain
+        return steps
     }
 
     /** Compacts each column downwards. Returns old position -> new position for moved tiles. */
