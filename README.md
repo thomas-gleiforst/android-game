@@ -6,7 +6,7 @@ A handful of small, fully offline Android game prototypes in Kotlin and Jetpack 
 | --- | --- | --- |
 | Hill Rider | A soft-body car on endless hills. Hold right for gas and left for brake, and use them mid-air to tilt. Pick up fuel cans and don't land on your roof. Coins from each run buy upgrades (engine, fuel tank, grip, air control), new bodies (Bubble, Pickup, Coupe, Monster) and tyres (Bouncy, Off-road, Slicks) in the garage. | metres |
 | Drop & Merge | Drop numbered tiles into columns. A tile absorbs matching neighbours, doubling once for each one, and merges can chain after tiles fall. | points |
-| Tiny Towers | Tap grass to build a tower and tap a tower to upgrade it (up to level 4). Waves get tougher and every 5th wave brings big ones. | waves |
+| Tiny Towers | Pick from five towers (Dart, Cannon, Frost, Zap, Mint), upgrade them twice, then choose one of two specialisations. Seven enemy types arrive over the first ten waves (armoured tanks, splitters, healers, bosses), with a preview of each next wave. Mints drop coins to tap; sending a wave early pays bonus gold; 1-3× speed. | waves |
 | Cascade | Falling blocks in four colours. A full row clears, and so does any group of 6+ touching blocks of one colour. After a clear, loose blocks fall one by one and can set off chain reactions. Tap to rotate, drag to move, swipe down to drop. | points |
 | Dodge | Drag to dodge falling blocks, which keep getting faster. | seconds |
 
