@@ -46,7 +46,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
     CASCADE(
         "Cascade",
-        "Falling blocks with colours. Clear full rows or groups of 6 matching blocks, then watch loose blocks tumble into chain reactions.",
+        "Falling blocks with colours. Clear full rows or groups of 6 matching blocks. Pieces stay stuck together, so only what loses its support falls, and it can set off chain reactions.",
         "pts", Color(0xFFAB47BC),
     ),
     DODGE(
