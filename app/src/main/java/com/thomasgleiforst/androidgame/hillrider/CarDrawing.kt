@@ -92,6 +92,12 @@ fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
             drawCoil(Offset(c.x - h * 0.3f, c.y - h * 0.75f), Offset(c.x + h * 0.3f, c.y - h * 0.75f), s * 0.25f)
             drawCircle(Color(0xFF37474F), s * 0.2f, c)
             drawCircle(Metal, s * 0.1f, c)
+            // Dots show the setting: one for floppy up to four for stiff.
+            val dots = Blueprint.flex(placed).strength
+            for (i in 0 until dots) {
+                val x = c.x + (i - (dots - 1) / 2f) * s * 0.2f
+                drawCircle(Color(0xFF37474F), s * 0.06f, Offset(x, c.y + h * 0.75f))
+            }
         }
         Part.SPRING -> {
             drawRect(Color(0xFF455A64), Offset(c.x - h, c.y - h), Size(s, s * 0.18f))

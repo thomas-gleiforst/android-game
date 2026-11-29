@@ -220,6 +220,27 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun stiffFlexJointsBendLessThanFloppyOnes() {
+        fun mostBend(setting: Blueprint.Flex): Float {
+            val d = Designs.articulated.with(Placed(3, 1, Part.FLEX, turn = setting.ordinal))
+            assertEquals(setting, Blueprint.flex(d.at(3, 1)!!))
+            val s = driving(d)
+            run(s, 2f)
+            assertEquals("$setting doesn't sit straight", 0f, s.bend(0), 0.02f)
+            var most = 0f
+            s.gas = true
+            repeat(60 * 20) {
+                if (!s.isGameOver) s.update(1f / 60f)
+                most = maxOf(most, kotlin.math.abs(s.bend(0)))
+            }
+            return most
+        }
+        val stiff = mostBend(Blueprint.Flex.STIFF)
+        val floppy = mostBend(Blueprint.Flex.FLOPPY)
+        assertTrue("stiff $stiff vs floppy $floppy", stiff < floppy * 0.7f)
+    }
+
+    @Test
     fun drivingCollectsCoins() {
         val s = HillRiderState()
         s.gas = true

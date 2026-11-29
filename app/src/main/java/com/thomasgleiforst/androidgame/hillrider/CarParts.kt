@@ -54,7 +54,7 @@ enum class Part(
     TURBO("Turbo engine", 500, 14, 110f, Role.ENGINE, 0xFF8E24AA, "Fast and thirsty", force = 4300f, topSpeed = 26f, burn = 1.7f),
     TREAD("Tank tread", 650, 3, 22f, Role.TREAD, 0xFF37474F, "Lay in a row. Huge grip, slow", radius = 0.27f, grip = 1.7f, gearing = 0.7f),
     MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f),
-    FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right on a spring so the car can bend");
+    FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right so the car can bend. Tap to set how stiff", turns = true);
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -191,6 +191,11 @@ data class Design(val parts: List<Placed>) {
  * Contact and hub positions are in metres relative to their segment's centre of mass, at rest.
  */
 class Blueprint(val design: Design) {
+
+    /** Flex joint settings, picked by tapping the joint (stored in its turn). */
+    enum class Flex(val title: String, val hertz: Float, val strength: Int) {
+        SOFT("Soft", 0.6f, 2), MEDIUM("Medium", 1.2f, 3), STIFF("Stiff", 2.4f, 4), FLOPPY("Floppy", 0.25f, 1),
+    }
 
     /** A point of a rigid segment that can touch the ground. */
     class Contact(val at: P, val radius: Float, val placed: Placed)
@@ -332,7 +337,8 @@ class Blueprint(val design: Design) {
             val ia = a.inertia + a.mass * (pinA.x * pinA.x + pinA.y * pinA.y)
             val ib = b.inertia + b.mass * (pinB.x * pinB.x + pinB.y * pinB.y)
             val reduced = ia * ib / (ia + ib)
-            val k = reduced * BEND_RATE * BEND_RATE
+            val rate = flexRate(f)
+            val k = reduced * rate * rate
             Hinge(f, l, r, pinA, pinB, k, 2f * 0.5f * kotlin.math.sqrt(k * reduced))
         }
 
@@ -363,7 +369,11 @@ class Blueprint(val design: Design) {
         const val DROOP = 0.12f
         /** How far a flex joint bends either way, in radians, and its springiness (rad/s). */
         const val BEND_LIMIT = 0.6f
-        const val BEND_RATE = 2f * kotlin.math.PI.toFloat() * 0.6f
+
+        fun flex(p: Placed) = Flex.entries[p.turn % Flex.entries.size]
+
+        /** How quickly a flex joint springs back, in rad/s. */
+        fun flexRate(p: Placed) = 2f * kotlin.math.PI.toFloat() * flex(p).hertz
 
         fun massCentre(p: Placed): P {
             if (p.part != Part.WEDGE) return p.center

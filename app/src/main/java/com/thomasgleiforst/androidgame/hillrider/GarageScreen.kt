@@ -99,6 +99,8 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
     var brush by remember { mutableStateOf<Part?>(Part.BLOCK) }
     var erasing by remember { mutableStateOf(false) }
     var drag by remember { mutableStateOf<Drag?>(null) }
+    /** A short note about the last part tapped, e.g. a flex joint's new setting. */
+    var tip by remember { mutableStateOf<String?>(null) }
     var buying by remember { mutableStateOf<Part?>(null) }
     var gridRoot by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
@@ -192,7 +194,11 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                                         drag = null
                                     } else {
                                         val b = brush
-                                        edit(
+                                        if (existing.part == Part.FLEX && (b == null || b == existing.part)) {
+                                            val next = existing.copy(turn = (existing.turn + 1) % Blueprint.Flex.entries.size)
+                                            edit(design.with(next))
+                                            tip = "Flex joint: ${Blueprint.flex(next).title}"
+                                        } else edit(
                                             if (existing.part.turns && (b == null || b == existing.part)) design.turned(existing.col, existing.row)
                                             else if (b != null && b != existing.part) design.with(Placed(existing.col, existing.row, b))
                                             else design
@@ -267,6 +273,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
 
             val info = @Composable {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    tip?.let { Text(it, color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     if (problems.isEmpty()) {
                         Text(
                             "Weight ${car.totalMass.toInt()} kg  ·  Pull ${"%.1f".format(car.engineForce / car.totalMass)} m/s²  ·  " +
@@ -279,7 +286,8 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                     }
                     if (runInProgress) Text("Changes apply from your next run.", color = Muted, fontSize = 12.sp)
                     Text(
-                        "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it. " +
+                        "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it, or a flex " +
+                            "joint to choose floppy, soft, medium or stiff. " +
                             "Drag a part off the grid to remove it. Each part uses build points (the number on " +
                             "its tile); spend coins on a higher build limit or on new parts.",
                         color = Muted, fontSize = 12.sp,
