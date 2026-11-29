@@ -162,10 +162,10 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(146.dp)) {
                 val tower = state.selectedTower
-                if (tower != null) TowerPanel(state, tower) else BuildBar(state)
+                if (tower != null) TowerPanel(state, tower, frame) else BuildBar(state, frame)
             }
             Spacer(Modifier.height(6.dp))
-            WaveControls(state, speed) { speed = if (speed == 1) 2 else if (speed == 2) 3 else 1 }
+            WaveControls(state, speed, frame) { speed = if (speed == 1) 2 else if (speed == 2) 3 else 1 }
         }
 
         if (state.isGameOver.also { frame }) {
@@ -507,7 +507,12 @@ private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Floa
 }
 
 @Composable
-private fun BuildBar(state: TowersState) {
+/**
+ * The panels take [frame] so they recompose every frame: the game state isn't observable,
+ * and without a changing parameter Compose skips them and they show stale gold and levels.
+ */
+private fun BuildBar(state: TowersState, frame: Long) {
+    frame
     Column(
         Modifier
             .fillMaxSize()
@@ -547,7 +552,8 @@ private fun BuildBar(state: TowersState) {
 }
 
 @Composable
-private fun TowerPanel(state: TowersState, tower: TowersState.Tower) {
+private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long) {
+    frame
     val cell = tower.cell
     Column(
         Modifier
@@ -623,7 +629,8 @@ private fun RowScope.PanelButton(
 }
 
 @Composable
-private fun WaveControls(state: TowersState, speed: Int, onSpeed: () -> Unit) {
+private fun WaveControls(state: TowersState, speed: Int, frame: Long, onSpeed: () -> Unit) {
+    frame
     val preview = remember(state.wave) { state.nextWavePreview() }
     Row(
         Modifier.widthIn(max = 640.dp).fillMaxWidth().height(52.dp),
