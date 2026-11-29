@@ -85,6 +85,14 @@ fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
             drawCircle(color, s * 0.34f, c, style = Stroke(s * 0.08f))
             drawCircle(color, s * 0.12f, c)
         }
+        Part.FLEX -> {
+            // Two plates joined by a pin, with a spring across the gap.
+            drawRect(color, Offset(c.x - h, c.y - h * 0.6f), Size(s * 0.38f, s * 0.6f))
+            drawRect(color, Offset(c.x + h * 0.24f, c.y - h * 0.6f), Size(s * 0.38f, s * 0.6f))
+            drawCoil(Offset(c.x - h * 0.3f, c.y - h * 0.75f), Offset(c.x + h * 0.3f, c.y - h * 0.75f), s * 0.25f)
+            drawCircle(Color(0xFF37474F), s * 0.2f, c)
+            drawCircle(Metal, s * 0.1f, c)
+        }
         Part.SPRING -> {
             drawRect(Color(0xFF455A64), Offset(c.x - h, c.y - h), Size(s, s * 0.18f))
             drawCoil(Offset(c.x, c.y - h), Offset(c.x, c.y + h), s * 0.5f)
@@ -197,22 +205,30 @@ fun DrawScope.drawCar(state: HillRiderState, sx: (Float) -> Float, sy: (Float) -
         val axis = hub.axis ?: return@forEachIndexed
         val spring = P(hub.rest.x + axis.x * Part.CELL, hub.rest.y + axis.y * Part.CELL)
         springsInUse += (hub.placed.col + axis.x.toInt()) to (hub.placed.row + axis.y.toInt())
-        drawCoil(Offset(sx(state.worldX(spring)), sy(state.worldY(spring))), hubAt(i), s * 0.5f)
+        drawCoil(Offset(sx(state.worldX(hub.seg, spring)), sy(state.worldY(hub.seg, spring))), hubAt(i), s * 0.5f)
     }
 
-    val origin = Offset(sx(state.x), sy(state.y))
-    translate(origin.x, origin.y) {
-        rotateRad(-state.angle, pivot = Offset.Zero) {
-            for (contact in car.body) {
-                val p = contact.placed
-                val c = Offset((p.center.x + car.gridOrigin.x) * ppm, -(p.center.y + car.gridOrigin.y) * ppm)
-                if (p.part == Part.SPRING && (p.col to p.row) in springsInUse) {
-                    drawRect(Color(0xFF455A64), Offset(c.x - s / 2f, c.y - s / 2f), Size(s, s * 0.3f))
-                } else {
-                    drawPart(p, c, s)
+    // Each rigid segment leans on its own.
+    car.segments.forEachIndexed { b, seg ->
+        translate(sx(state.segmentX(b)), sy(state.segmentY(b))) {
+            rotateRad(-state.segmentAngle(b), pivot = Offset.Zero) {
+                for (contact in seg.body) {
+                    val p = contact.placed
+                    val c = Offset((p.center.x - seg.com.x) * ppm, -(p.center.y - seg.com.y) * ppm)
+                    if (p.part == Part.SPRING && (p.col to p.row) in springsInUse) {
+                        drawRect(Color(0xFF455A64), Offset(c.x - s / 2f, c.y - s / 2f), Size(s, s * 0.3f))
+                    } else {
+                        drawPart(p, c, s)
+                    }
                 }
             }
         }
+    }
+    // The flex joints' pins, over both sides.
+    for (hinge in car.hinges) {
+        val c = Offset(sx(state.worldX(hinge.a, hinge.pinA)), sy(state.worldY(hinge.a, hinge.pinA)))
+        drawCircle(Color(0xFF37474F), s * 0.2f, c)
+        drawCircle(Metal, s * 0.1f, c)
     }
 
     for (run in treadRuns(car.hubs.map { it.placed })) {

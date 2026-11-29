@@ -92,7 +92,7 @@ class HillRiderStateTest {
         assertEquals(2, sprung.size)
         // The body's weight compresses the springs a little.
         for (i in sprung) {
-            val restY = s.worldY(s.car.hubs[i].rest)
+            val restY = s.hubRestY(i)
             assertTrue(s.hubY(i) > restY + 0.01f)
             assertTrue(s.hubY(i) < restY + Blueprint.TRAVEL)
         }
@@ -163,6 +163,29 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun flexJointsLetTheCarBend() {
+        val b = Blueprint(Designs.bendy)
+        assertEquals(2, b.segments.size)
+        assertEquals(1, b.hinges.size)
+        val s = driving(Designs.bendy)
+        run(s, 2f)
+        assertEquals(0f, s.bend(0), 0.05f)
+        // Driving over the hills flexes the joint, within its limit, and it stays pinned.
+        var most = 0f
+        s.gas = true
+        repeat(60 * 20) {
+            if (!s.isGameOver) s.update(1f / 60f)
+            most = maxOf(most, kotlin.math.abs(s.bend(0)))
+            val h = b.hinges[0]
+            val gap = kotlin.math.hypot(s.worldX(h.a, h.pinA) - s.worldX(h.b, h.pinB), s.worldY(h.a, h.pinA) - s.worldY(h.b, h.pinB))
+            assertTrue("joint came apart by $gap m", gap < 0.05f)
+        }
+        assertTrue("never bent (most $most)", most > 0.05f)
+        assertTrue(most < Blueprint.BEND_LIMIT + 0.05f)
+        assertTrue(s.distance > 100)
+    }
+
+    @Test
     fun drivingCollectsCoins() {
         val s = HillRiderState()
         s.gas = true
@@ -224,5 +247,12 @@ object Designs {
             row(2, 4 to Part.SEAT, 0 to Part.WEDGE)
     )
 
-    val all = mapOf("starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
+    val bendy = Design.of(
+        row(0, 0 to Part.SMALL_WHEEL, 3 to Part.SMALL_WHEEL, 5 to Part.SMALL_WHEEL, 8 to Part.SMALL_WHEEL) +
+            row(1, 0 to Part.BLOCK, 1 to Part.ENGINE, 2 to Part.BLOCK, 3 to Part.BLOCK, 4 to Part.FLEX,
+                5 to Part.BLOCK, 6 to Part.TANK, 7 to Part.BLOCK, 8 to Part.BLOCK) +
+            row(2, 2 to Part.SEAT)
+    )
+
+    val all = mapOf("bendy" to bendy, "starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
 }
