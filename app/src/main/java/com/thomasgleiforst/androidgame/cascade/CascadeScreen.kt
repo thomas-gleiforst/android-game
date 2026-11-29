@@ -3,6 +3,7 @@ package com.thomasgleiforst.androidgame.cascade
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -89,7 +90,8 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
         ) {
             frame
             Row(Modifier.fillMaxWidth().padding(end = 80.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column {
+                // Takes the spare width, so a longer score doesn't push the Next preview around.
+                Column(Modifier.weight(1f)) {
                     Text("${state.score}", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                     Text("Best $best  ·  Level ${state.level}", color = Color(0xFFB0BEC5), fontSize = 13.sp)
                 }
@@ -111,15 +113,18 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
                     }
                 }
             }
-            Text(
-                if (state.lastChain > 1 && flash > 0f) "Chain ×${state.lastChain}!" else
-                    "Tap: rotate  ·  Drag: move  ·  Swipe down: drop\nPieces stay stuck together; only unsupported ones fall",
-                color = if (state.lastChain > 1 && flash > 0f) Color(0xFFFFD54F) else Color(0xFF78909C),
-                fontSize = if (state.lastChain > 1 && flash > 0f) 18.sp else 12.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(vertical = 6.dp),
-            )
+            // Fixed height, so swapping the hint for a chain message never resizes the board below.
+            Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    if (state.lastChain > 1 && flash > 0f) "Chain ×${state.lastChain}!" else
+                        "Tap: rotate  ·  Drag: move  ·  Swipe down: drop\nPieces stay stuck together; only unsupported ones fall",
+                    color = if (state.lastChain > 1 && flash > 0f) Color(0xFFFFD54F) else Color(0xFF78909C),
+                    fontSize = if (state.lastChain > 1 && flash > 0f) 18.sp else 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                )
+            }
             Spacer(Modifier.height(4.dp))
 
             Canvas(
