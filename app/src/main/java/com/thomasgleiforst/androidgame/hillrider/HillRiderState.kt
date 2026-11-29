@@ -125,6 +125,7 @@ class HillRiderState : SavableGame {
         paused = false
         design = nextDesign
         car = Blueprint(design)
+        levelFlexJoints()
         placeCar()
         fuel = 1f
         end = End.NONE
@@ -142,6 +143,25 @@ class HillRiderState : SavableGame {
         nextCoinX = FIRST_COIN
         coinsThisRun = 0
         spawnPickups()
+    }
+
+    /**
+     * Each flex joint's resting bend, chosen so the car sits straight under its own weight.
+     * Without it the joints would always sag one way and only ever bend further that way.
+     */
+    private var bendRest = FloatArray(0)
+
+    /** Lets the car settle on the flat start and pre-loads each flex joint against its sag. */
+    private fun levelFlexJoints() {
+        bendRest = FloatArray(car.hinges.size)
+        if (car.hinges.isEmpty()) return
+        repeat(2) {
+            placeCar()
+            repeat(SETTLE_STEPS) { step(controls = false) }
+            for (i in car.hinges.indices) {
+                bendRest[i] = (bendRest[i] - bend(i)).coerceIn(-Blueprint.BEND_LIMIT / 2f, Blueprint.BEND_LIMIT / 2f)
+            }
+        }
     }
 
     /** Puts the car at rest on the flat start, its back end at [START_X]. */
@@ -418,7 +438,7 @@ class HillRiderState : SavableGame {
         }
 
         // Flex joints: pinned together, with a springy, limited bend.
-        for (hinge in car.hinges) {
+        car.hinges.forEachIndexed { hi, hinge ->
             val a = hinge.a
             val b = hinge.b
             for (axis in 0..1) {
@@ -436,7 +456,7 @@ class HillRiderState : SavableGame {
             val bent = ba[b] - ba[a]
             if (bent > Blueprint.BEND_LIMIT) turnApart(hinge, -(bent - Blueprint.BEND_LIMIT) / w)
             else if (bent < -Blueprint.BEND_LIMIT) turnApart(hinge, -(bent + Blueprint.BEND_LIMIT) / w)
-            turnApart(hinge, -(ba[b] - ba[a]) / (w + 1f / (hinge.stiffness * h * h)))
+            turnApart(hinge, -(ba[b] - ba[a] - bendRest[hi]) / (w + 1f / (hinge.stiffness * h * h)))
         }
 
         // Suspension joints: each sprung wheel slides along its spring's axis only.
@@ -645,6 +665,7 @@ class HillRiderState : SavableGame {
     companion object {
         private const val SAVE_VERSION = 5
         private const val STALL_LIMIT = 6f
+        private const val SETTLE_STEPS = 720
         const val START_X = 0f
         private const val WALL_X = -6f
         private const val STEP = 1f / 480f
