@@ -60,12 +60,15 @@ private fun label(value: Int) = if (value >= 10_000) "${value / 1000}K" else val
 
 // Replay timings, in seconds.
 private const val DROP_TIME = 0.16f
-private const val SLIDE_TIME = 0.26f
+private const val GLOW_TIME = 0.16f
+private const val JOIN_TIME = 0.3f
 private const val POP_TIME = 0.34f
 private const val FALL_TIME = 0.2f
 
 private fun fallTime(step: MergeBoard.MergeStep) = if (step.falls.isEmpty()) 0f else FALL_TIME
-private fun stepTime(step: MergeBoard.MergeStep) = SLIDE_TIME + POP_TIME + fallTime(step)
+/** Matching tiles light up, then join the target one at a time. */
+private fun slideTime(step: MergeBoard.MergeStep) = GLOW_TIME + JOIN_TIME * step.absorbed.size
+private fun stepTime(step: MergeBoard.MergeStep) = slideTime(step) + POP_TIME + fallTime(step)
 private fun replayLength(move: MergeBoard.Move) = DROP_TIME + move.steps.sumOf { stepTime(it).toDouble() }.toFloat()
 
 /** Where a replay is: during the drop ([step] = -1), or inside merge [step] at [phase] 0..2. */
@@ -75,8 +78,9 @@ private fun replayPoint(move: MergeBoard.Move, time: Float): ReplayPoint {
     if (time < DROP_TIME) return ReplayPoint(-1, 0, time / DROP_TIME)
     var t = time - DROP_TIME
     move.steps.forEachIndexed { i, step ->
-        if (t < SLIDE_TIME) return ReplayPoint(i, 0, t / SLIDE_TIME)
-        t -= SLIDE_TIME
+        val slide = slideTime(step)
+        if (t < slide) return ReplayPoint(i, 0, t / slide)
+        t -= slide
         if (t < POP_TIME) return ReplayPoint(i, 1, t / POP_TIME)
         t -= POP_TIME
         val fall = fallTime(step)
@@ -96,8 +100,13 @@ private fun others(n: Int, v: Int): String = when (n) {
     else -> "four ${label(v)}s"
 }
 
+/**
+ * Two tiles read as a sum ("4 + 4 = 8"). With more, each tile that joins doubles the target,
+ * so show the doubling ("4 → 8 → 16") rather than a sum that doesn't add up.
+ */
 private fun equation(step: MergeBoard.MergeStep) =
-    List(step.count) { label(step.value) }.joinToString(" + ") + " = " + label(step.result)
+    if (step.count == 2) "${label(step.value)} + ${label(step.value)} = ${label(step.result)}"
+    else (0..step.absorbed.size).joinToString(" → ") { label(step.value shl it) }
 
 /** Why merge [i] of [move] happened, in words. */
 private fun reason(move: MergeBoard.Move, i: Int): String {
@@ -178,7 +187,7 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
                 val (headline, detail) = when {
                     playing != null && point != null && point.step in playing.steps.indices ->
                         reason(playing, point.step) to equation(playing.steps[point.step]) +
-                            (if (playing.steps[point.step].count > 2) "  (each extra tile doubles it again)" else "")
+                            (if (playing.steps[point.step].count > 2) "  (each tile that joins doubles it)" else "")
                     playing == null && last != null && last.steps.size > 1 ->
                         "Chain x${last.steps.size}  +${last.points}" to last.steps.joinToString("  then  ") { equation(it) }
                     playing == null && last != null && last.steps.size == 1 ->
@@ -261,20 +270,47 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
                 val group = step.absorbed + step.target
                 when (point.phase) {
                     0 -> {
-                        // Matching tiles light up, then slide into the target.
+                        // Matching tiles light up, then join the target one at a time.
+                        // Each one that joins doubles the target, so 4 -> 8 -> 16 is visible.
                         for (row in 0 until board.rows) for (col in 0 until board.columns) {
                             val c = MergeBoard.Cell(col, row)
                             val v = step.before[col, row]
-                            if (v == 0 || c in step.absorbed) continue
+                            if (v == 0 || c in group) continue
                             drawTile(measurer, v, at(c), cell, 1f)
                         }
-                        val slide = ease(((point.u - 0.35f) / 0.65f).coerceIn(0f, 1f))
-                        for (c in group) drawGlow(at(c), cell, 1f - slide * 0.6f)
-                        for (c in step.absorbed) {
-                            drawTile(measurer, step.value, lerp(c, step.target, slide), cell, 1f - 0.25f * slide)
+                        val t = point.u * slideTime(step) - GLOW_TIME
+                        val joined = if (t < 0f) 0 else minOf((t / JOIN_TIME).toInt(), step.absorbed.size)
+                        val f = if (t < 0f) 0f else ((t - joined * JOIN_TIME) / JOIN_TIME).coerceIn(0f, 1f)
+                        drawGlow(at(step.target), cell, 1f)
+                        step.absorbed.forEachIndexed { k, c ->
+                            when {
+                                k < joined -> Unit
+                                k == joined -> {
+                                    val u = ease(f)
+                                    drawGlow(at(c), cell, 1f - u)
+                                    drawTile(measurer, step.value, lerp(c, step.target, u), cell, 1f - 0.25f * u)
+                                }
+                                else -> {
+                                    drawGlow(at(c), cell, 1f)
+                                    drawTile(measurer, step.value, at(c), cell, 1f)
+                                }
+                            }
                         }
-                        // Keep the target on top so the others vanish into it.
-                        drawTile(measurer, step.value, at(step.target), cell, 1f + 0.08f * slide)
+                        // The target on top, so joining tiles vanish into it, showing its value so far.
+                        val bump = if (joined > 0 && f < 0.5f) 0.15f * (1f - f * 2f) else 0f
+                        drawTile(measurer, step.value shl joined, at(step.target), cell, 1f + bump)
+                        if (joined > 0 && f < 0.6f) {
+                            val layout = measurer.measure(
+                                "×2",
+                                TextStyle(
+                                    color = Color(0xFFFFF59D).copy(alpha = 1f - f / 0.6f),
+                                    fontSize = (cell * 0.26f / density / fontScale).sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                            val o = at(step.target) + Offset((cell - layout.size.width) / 2f, -layout.size.height * 0.6f - cell * 0.3f * f)
+                            drawText(layout, topLeft = o)
+                        }
                     }
                     1 -> {
                         // The target pops with its new value and shows the points.
