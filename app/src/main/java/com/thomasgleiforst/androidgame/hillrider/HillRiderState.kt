@@ -15,9 +15,10 @@ import kotlin.math.sqrt
 /**
  * The car you built, driving over endless hills.
  *
- * World units are metres, y points up. The car is one rigid body (every part bolted
- * together) plus any wheels hung from springs, which move on their own and are held to the
- * body by a suspension joint. Physics is position-based with small substeps: integrate,
+ * World units are metres, y points up. The car is one or more rigid segments (parts bolted
+ * together; flex joints split the car into segments pinned together on a springy bend)
+ * plus any wheels hung from springs, which move on their own and are held to their segment
+ * by a suspension joint. Physics is position-based with small substeps: integrate,
  * push things out of the ground and pull joints together, then work out velocities and
  * apply tyre grip, engine drive, brakes and scraping friction.
  *
@@ -51,17 +52,32 @@ class HillRiderState : SavableGame {
     var car = Blueprint(design)
         private set
 
-    // The rigid body: centre of mass, angle (radians, anticlockwise) and their velocities.
-    var x = 0f
-        private set
-    var y = 0f
-        private set
-    var angle = 0f
-        private set
-    private var vx = 0f
-    private var vy = 0f
-    private var spin = 0f
+    // Each rigid segment: centre of mass, angle (radians, anticlockwise) and velocities.
+    private var bx = FloatArray(1)
+    private var by = FloatArray(1)
+    private var ba = FloatArray(1)
+    private var bvx = FloatArray(1)
+    private var bvy = FloatArray(1)
+    private var bw = FloatArray(1)
     private var startX = 0f
+
+    /** Centre of mass of the rigid segments. */
+    val x: Float get() = average(bx)
+    val y: Float get() = average(by)
+    /** The driver's segment's angle. */
+    val angle: Float get() = ba[car.seatSegment]
+    private val vx: Float get() = average(bvx)
+    private val vy: Float get() = average(bvy)
+
+    private fun average(values: FloatArray): Float {
+        var sum = 0f
+        car.segments.forEachIndexed { i, seg -> sum += values[i] * seg.mass }
+        return sum / car.mass
+    }
+
+    fun segmentX(i: Int) = bx[i]
+    fun segmentY(i: Int) = by[i]
+    fun segmentAngle(i: Int) = ba[i]
 
     // Sprung wheels' own positions and velocities (unused for bolted-on hubs).
     private var hx = FloatArray(0)
@@ -130,24 +146,30 @@ class HillRiderState : SavableGame {
 
     /** Puts the car at rest on the flat start, its back end at [START_X]. */
     private fun placeCar() {
-        var left = 0f
-        var bottom = 0f
-        for (c in car.body) {
-            left = min(left, c.at.x - c.radius); bottom = min(bottom, c.at.y - c.radius)
+        // Work in grid metres, then shift the whole car into place.
+        var left = Float.MAX_VALUE
+        var bottom = Float.MAX_VALUE
+        car.segments.forEach { seg ->
+            for (c in seg.body) {
+                left = min(left, seg.com.x + c.at.x - c.radius); bottom = min(bottom, seg.com.y + c.at.y - c.radius)
+            }
         }
         for (h in car.hubs) {
-            left = min(left, h.rest.x - h.radius); bottom = min(bottom, h.rest.y - h.radius)
+            left = min(left, h.placed.center.x - h.radius); bottom = min(bottom, h.placed.center.y - h.radius)
         }
-        x = START_X - left
-        y = terrainHeight(x) - bottom + 0.02f
-        angle = 0f
-        vx = 0f; vy = 0f; spin = 0f
+        if (left == Float.MAX_VALUE) { left = 0f; bottom = 0f }
+        val gx = START_X - left
+        val gy = terrainHeight(START_X) - bottom + 0.02f
+        val n = car.segments.size
+        bx = FloatArray(n) { gx + car.segments[it].com.x }
+        by = FloatArray(n) { gy + car.segments[it].com.y }
+        ba = FloatArray(n); bvx = FloatArray(n); bvy = FloatArray(n); bw = FloatArray(n)
         startX = x
-        val n = car.hubs.size
-        hx = FloatArray(n); hy = FloatArray(n); hvx = FloatArray(n); hvy = FloatArray(n)
-        hubSpin = FloatArray(n)
+        val m = car.hubs.size
+        hx = FloatArray(m); hy = FloatArray(m); hvx = FloatArray(m); hvy = FloatArray(m)
+        hubSpin = FloatArray(m)
         car.hubs.forEachIndexed { i, h ->
-            hx[i] = worldX(h.rest); hy[i] = worldY(h.rest)
+            hx[i] = gx + h.placed.center.x; hy[i] = gy + h.placed.center.y
         }
         groundedWheels = 0
         touching = false
@@ -155,11 +177,19 @@ class HillRiderState : SavableGame {
     }
 
     /** Where hub [i] is now. */
-    fun hubX(i: Int) = if (car.hubs[i].sprung) hx[i] else worldX(car.hubs[i].rest)
-    fun hubY(i: Int) = if (car.hubs[i].sprung) hy[i] else worldY(car.hubs[i].rest)
+    fun hubX(i: Int) = if (car.hubs[i].sprung) hx[i] else worldX(car.hubs[i].seg, car.hubs[i].rest)
+    fun hubY(i: Int) = if (car.hubs[i].sprung) hy[i] else worldY(car.hubs[i].seg, car.hubs[i].rest)
 
-    fun worldX(p: P) = x + cos(angle) * p.x - sin(angle) * p.y
-    fun worldY(p: P) = y + sin(angle) * p.x + cos(angle) * p.y
+    /** Where hub [i] would sit with its spring at rest. */
+    fun hubRestX(i: Int) = worldX(car.hubs[i].seg, car.hubs[i].rest)
+    fun hubRestY(i: Int) = worldY(car.hubs[i].seg, car.hubs[i].rest)
+
+    /** A point [p] in segment [b]'s frame, in the world. */
+    fun worldX(b: Int, p: P) = bx[b] + cos(ba[b]) * p.x - sin(ba[b]) * p.y
+    fun worldY(b: Int, p: P) = by[b] + sin(ba[b]) * p.x + cos(ba[b]) * p.y
+
+    /** How far flex joint [i] is bent, in radians. */
+    fun bend(i: Int) = car.hinges[i].let { ba[it.b] - ba[it.a] }
 
     fun update(dt: Float) {
         if (paused) {
@@ -213,11 +243,9 @@ class HillRiderState : SavableGame {
         }
 
         // Spin the wheels for drawing.
-        val fx = cos(angle)
-        val fy = sin(angle)
         car.hubs.forEachIndexed { i, h ->
             val (ux, uy) = hubVelocity(i)
-            hubSpin[i] -= (ux * fx + uy * fy) * dt / h.radius
+            hubSpin[i] -= (ux * cos(ba[h.seg]) + uy * sin(ba[h.seg])) * dt / h.radius
         }
     }
 
@@ -225,9 +253,10 @@ class HillRiderState : SavableGame {
     private fun hubVelocity(i: Int): Pair<Float, Float> {
         val h = car.hubs[i]
         if (h.sprung) return hvx[i] to hvy[i]
-        val rx = worldX(h.rest) - x
-        val ry = worldY(h.rest) - y
-        return (vx - spin * ry) to (vy + spin * rx)
+        val b = h.seg
+        val rx = worldX(b, h.rest) - bx[b]
+        val ry = worldY(b, h.rest) - by[b]
+        return (bvx[b] - bw[b] * ry) to (bvy[b] + bw[b] * rx)
     }
 
     private fun pickUp() {
@@ -236,7 +265,9 @@ class HillRiderState : SavableGame {
         while (coinIterator.hasNext()) {
             val c = coinIterator.next()
             if (abs(c.x - x) > reach) continue
-            val hit = car.body.any { hypot(worldX(it.at) - c.x, worldY(it.at) - c.y) < COIN_REACH } ||
+            val hit = car.segments.indices.any { b ->
+                car.segments[b].body.any { hypot(worldX(b, it.at) - c.x, worldY(b, it.at) - c.y) < COIN_REACH }
+            } ||
                 car.hubs.indices.any { hypot(hubX(it) - c.x, hubY(it) - c.y) < COIN_REACH + car.hubs[it].radius * 0.5f }
             if (hit) {
                 coinsThisRun += coinValue(c.x)
@@ -256,7 +287,8 @@ class HillRiderState : SavableGame {
         out.int(SAVE_VERSION)
         nextDesign.save(out)
         design.save(out)
-        out.float(x).float(y).float(angle).float(vx).float(vy).float(spin).float(startX)
+        for (b in car.segments.indices) out.float(bx[b]).float(by[b]).float(ba[b]).float(bvx[b]).float(bvy[b]).float(bw[b])
+        out.float(startX)
         for (i in car.hubs.indices) out.float(hx[i]).float(hy[i]).float(hvx[i]).float(hvy[i])
         out.float(fuel).float(nextCanX).float(stoppedTime).float(stuckTime).float(stalledTime).float(furthestX)
         out.int(fuelCans.size)
@@ -271,8 +303,11 @@ class HillRiderState : SavableGame {
         nextDesign = Design.load(input)
         reset()
         nextDesign = savedNext
-        x = input.float(); y = input.float(); angle = input.float()
-        vx = input.float(); vy = input.float(); spin = input.float(); startX = input.float()
+        for (b in car.segments.indices) {
+            bx[b] = input.float(); by[b] = input.float(); ba[b] = input.float()
+            bvx[b] = input.float(); bvy[b] = input.float(); bw[b] = input.float()
+        }
+        startX = input.float()
         for (i in car.hubs.indices) {
             hx[i] = input.float(); hy[i] = input.float(); hvx[i] = input.float(); hvy[i] = input.float()
         }
@@ -319,25 +354,28 @@ class HillRiderState : SavableGame {
         return pen
     }
 
-    private fun invMassAt(rx: Float, ry: Float, nx: Float, ny: Float): Float {
+    private fun invMassAt(b: Int, rx: Float, ry: Float, nx: Float, ny: Float): Float {
+        val seg = car.segments[b]
         val c = rx * ny - ry * nx
-        return 1f / car.mass + c * c / car.inertia
+        return 1f / seg.mass + c * c / seg.inertia
     }
 
-    /** Moves the body so the point at offset (rx, ry) shifts by [lambda] / mass along n. */
-    private fun shiftBody(rx: Float, ry: Float, nx: Float, ny: Float, lambda: Float) {
-        x += nx * lambda / car.mass
-        y += ny * lambda / car.mass
-        angle += (rx * ny - ry * nx) * lambda / car.inertia
+    /** Moves segment [b] so its point at offset (rx, ry) shifts by [lambda] / mass along n. */
+    private fun shiftBody(b: Int, rx: Float, ry: Float, nx: Float, ny: Float, lambda: Float) {
+        val seg = car.segments[b]
+        bx[b] += nx * lambda / seg.mass
+        by[b] += ny * lambda / seg.mass
+        ba[b] += (rx * ny - ry * nx) * lambda / seg.inertia
     }
 
-    private fun pushBody(rx: Float, ry: Float, nx: Float, ny: Float, impulse: Float) {
-        vx += nx * impulse / car.mass
-        vy += ny * impulse / car.mass
-        spin += (rx * ny - ry * nx) * impulse / car.inertia
+    private fun pushBody(b: Int, rx: Float, ry: Float, nx: Float, ny: Float, impulse: Float) {
+        val seg = car.segments[b]
+        bvx[b] += nx * impulse / seg.mass
+        bvy[b] += ny * impulse / seg.mass
+        bw[b] += (rx * ny - ry * nx) * impulse / seg.inertia
     }
 
-    private class Touch(val hub: Int, val body: Int, val nx: Float, val ny: Float, val lambda: Float)
+    private class Touch(val hub: Int, val seg: Int, val contact: Int, val nx: Float, val ny: Float, val lambda: Float)
 
     private val touches = ArrayList<Touch>()
 
@@ -346,18 +384,30 @@ class HillRiderState : SavableGame {
         val driving = controls && gas && fuel > 0f && car.engineForce > 0f
         val braking = controls && brake
         val hubs = car.hubs
+        val segs = car.segments
+        val n = segs.size
 
         // Integrate.
-        val px = x
-        val py = y
-        val pa = angle
-        vy -= GRAVITY * h
+        val px = bx.copyOf()
+        val py = by.copyOf()
+        val pa = ba.copyOf()
         if (!touching && (driving || braking)) {
-            // Mid-air control: gas tips the nose up, brake tips it down.
-            spin += (if (driving) 1f else -1f) * car.airTorque / car.inertia * h
-            spin = spin.coerceIn(-MAX_SPIN, MAX_SPIN)
+            // Mid-air control: gas tips the nose up, brake tips it down, turning the whole
+            // car about its centre of mass.
+            val cx = x
+            val cy = y
+            val dw = (if (driving) 1f else -1f) * car.airTorque / car.inertia * h
+            for (b in 0 until n) {
+                if (abs(bw[b] + dw) > MAX_SPIN && abs(bw[b] + dw) > abs(bw[b])) continue
+                bw[b] += dw
+                bvx[b] -= dw * (by[b] - cy)
+                bvy[b] += dw * (bx[b] - cx)
+            }
         }
-        x += vx * h; y += vy * h; angle += spin * h
+        for (b in 0 until n) {
+            bvy[b] -= GRAVITY * h
+            bx[b] += bvx[b] * h; by[b] += bvy[b] * h; ba[b] += bw[b] * h
+        }
         val phx = FloatArray(hubs.size)
         val phy = FloatArray(hubs.size)
         for (i in hubs.indices) {
@@ -367,35 +417,59 @@ class HillRiderState : SavableGame {
             hx[i] += hvx[i] * h; hy[i] += hvy[i] * h
         }
 
+        // Flex joints: pinned together, with a springy, limited bend.
+        for (hinge in car.hinges) {
+            val a = hinge.a
+            val b = hinge.b
+            for (axis in 0..1) {
+                val nx = if (axis == 0) 1f else 0f
+                val ny = 1f - nx
+                val ax = worldX(a, hinge.pinA); val ay = worldY(a, hinge.pinA)
+                val qx = worldX(b, hinge.pinB); val qy = worldY(b, hinge.pinB)
+                val error = (qx - ax) * nx + (qy - ay) * ny
+                val w = invMassAt(a, ax - bx[a], ay - by[a], nx, ny) + invMassAt(b, qx - bx[b], qy - by[b], nx, ny)
+                val lambda = -error / w
+                shiftBody(b, qx - bx[b], qy - by[b], nx, ny, lambda)
+                shiftBody(a, ax - bx[a], ay - by[a], nx, ny, -lambda)
+            }
+            val w = 1f / segs[a].inertia + 1f / segs[b].inertia
+            val bent = ba[b] - ba[a]
+            if (bent > Blueprint.BEND_LIMIT) turnApart(hinge, -(bent - Blueprint.BEND_LIMIT) / w)
+            else if (bent < -Blueprint.BEND_LIMIT) turnApart(hinge, -(bent + Blueprint.BEND_LIMIT) / w)
+            turnApart(hinge, -(ba[b] - ba[a]) / (w + 1f / (hinge.stiffness * h * h)))
+        }
+
         // Suspension joints: each sprung wheel slides along its spring's axis only.
         for (i in hubs.indices) {
             val hub = hubs[i]
             val axis = hub.axis ?: continue
             val m = hub.part.mass
-            val c = cos(angle)
-            val s = sin(angle)
+            val c = cos(ba[hub.seg])
+            val s = sin(ba[hub.seg])
             val ux = c * axis.x - s * axis.y
             val uy = s * axis.x + c * axis.y
             // Sideways: rigid.
-            joint(i, hub.rest, -uy, ux, 0f, m, h)
+            joint(i, -uy, ux, 0f, m, h)
             // Along the axis: limits, then the spring.
-            val along = (hx[i] - worldX(hub.rest)) * ux + (hy[i] - worldY(hub.rest)) * uy
-            if (along > Blueprint.TRAVEL) joint(i, hub.rest, ux, uy, along - Blueprint.TRAVEL, m, h, offset = true)
-            else if (along < -Blueprint.DROOP) joint(i, hub.rest, ux, uy, along + Blueprint.DROOP, m, h, offset = true)
-            joint(i, hub.rest, ux, uy, 1f / car.springK, m, h)
+            val along = (hx[i] - hubRestX(i)) * ux + (hy[i] - hubRestY(i)) * uy
+            if (along > Blueprint.TRAVEL) joint(i, ux, uy, along - Blueprint.TRAVEL, m, h, offset = true)
+            else if (along < -Blueprint.DROOP) joint(i, ux, uy, along + Blueprint.DROOP, m, h, offset = true)
+            joint(i, ux, uy, 1f / car.springK, m, h)
         }
 
         // Ground contacts.
         touches.clear()
-        car.body.forEachIndexed { b, contact ->
-            val wx = worldX(contact.at)
-            val wy = worldY(contact.at)
-            val pen = penetration(wx, wy, contact.radius)
-            if (pen > 0f) {
-                val lambda = pen / invMassAt(wx - x, wy - y, nX, nY)
-                shiftBody(wx - x, wy - y, nX, nY, lambda)
-                touches += Touch(-1, b, nX, nY, lambda)
-                if (contact.placed.part == Part.SEAT) headHit = true
+        for (b in 0 until n) {
+            segs[b].body.forEachIndexed { k, contact ->
+                val wx = worldX(b, contact.at)
+                val wy = worldY(b, contact.at)
+                val pen = penetration(wx, wy, contact.radius)
+                if (pen > 0f) {
+                    val lambda = pen / invMassAt(b, wx - bx[b], wy - by[b], nX, nY)
+                    shiftBody(b, wx - bx[b], wy - by[b], nX, nY, lambda)
+                    touches += Touch(-1, b, k, nX, nY, lambda)
+                    if (contact.placed.part == Part.SEAT) headHit = true
+                }
             }
         }
         for (i in hubs.indices) {
@@ -404,42 +478,55 @@ class HillRiderState : SavableGame {
                 val pen = penetration(hx[i], hy[i], hub.radius)
                 if (pen > 0f) {
                     hx[i] += nX * pen; hy[i] += nY * pen
-                    touches += Touch(i, -1, nX, nY, pen * hub.part.mass)
+                    touches += Touch(i, hub.seg, -1, nX, nY, pen * hub.part.mass)
                 }
             } else {
-                val wx = worldX(hub.rest)
-                val wy = worldY(hub.rest)
+                val b = hub.seg
+                val wx = worldX(b, hub.rest)
+                val wy = worldY(b, hub.rest)
                 val pen = penetration(wx, wy, hub.radius)
                 if (pen > 0f) {
-                    val lambda = pen / invMassAt(wx - x, wy - y, nX, nY)
-                    shiftBody(wx - x, wy - y, nX, nY, lambda)
-                    touches += Touch(i, -1, nX, nY, lambda)
+                    val lambda = pen / invMassAt(b, wx - bx[b], wy - by[b], nX, nY)
+                    shiftBody(b, wx - bx[b], wy - by[b], nX, nY, lambda)
+                    touches += Touch(i, b, -1, nX, nY, lambda)
                 }
             }
         }
 
         // Velocities from how far things moved.
-        vx = (x - px) / h; vy = (y - py) / h; spin = (angle - pa) / h
+        for (b in 0 until n) {
+            bvx[b] = (bx[b] - px[b]) / h; bvy[b] = (by[b] - py[b]) / h; bw[b] = (ba[b] - pa[b]) / h
+        }
         for (i in hubs.indices) {
             if (!hubs[i].sprung) continue
             hvx[i] = (hx[i] - phx[i]) / h; hvy[i] = (hy[i] - phy[i]) / h
+        }
+
+        // Flex joint damping.
+        for (hinge in car.hinges) {
+            val w = 1f / segs[hinge.a].inertia + 1f / segs[hinge.b].inertia
+            val rel = bw[hinge.b] - bw[hinge.a]
+            val j = -rel * min(1f / w, hinge.damping * h)
+            bw[hinge.a] -= j / segs[hinge.a].inertia
+            bw[hinge.b] += j / segs[hinge.b].inertia
         }
 
         // Spring damping.
         for (i in hubs.indices) {
             val hub = hubs[i]
             val axis = hub.axis ?: continue
-            val c = cos(angle)
-            val s = sin(angle)
+            val b = hub.seg
+            val c = cos(ba[b])
+            val s = sin(ba[b])
             val ux = c * axis.x - s * axis.y
             val uy = s * axis.x + c * axis.y
-            val rx = worldX(hub.rest) - x
-            val ry = worldY(hub.rest) - y
-            val rel = (hvx[i] - (vx - spin * ry)) * ux + (hvy[i] - (vy + spin * rx)) * uy
-            val w = 1f / hub.part.mass + invMassAt(rx, ry, ux, uy)
+            val rx = hubRestX(i) - bx[b]
+            val ry = hubRestY(i) - by[b]
+            val rel = (hvx[i] - (bvx[b] - bw[b] * ry)) * ux + (hvy[i] - (bvy[b] + bw[b] * rx)) * uy
+            val w = 1f / hub.part.mass + invMassAt(b, rx, ry, ux, uy)
             val j = -rel * min(1f / w, car.springDamping * h)
             hvx[i] += ux * j / hub.part.mass; hvy[i] += uy * j / hub.part.mass
-            pushBody(rx, ry, ux, uy, -j)
+            pushBody(b, rx, ry, ux, uy, -j)
         }
 
         // Grip, drive, brakes and scraping.
@@ -452,24 +539,25 @@ class HillRiderState : SavableGame {
             val ny = t.ny
             val tx = ny
             val ty = -nx
+            val b = t.seg
             val sprung = t.hub >= 0 && hubs[t.hub].sprung
-            val local = if (t.hub >= 0) hubs[t.hub].rest else car.body[t.body].at
-            val rx = worldX(local) - x
-            val ry = worldY(local) - y
+            val local = if (t.hub >= 0) hubs[t.hub].rest else segs[b].body[t.contact].at
+            val rx = worldX(b, local) - bx[b]
+            val ry = worldY(b, local) - by[b]
 
             fun velocity(): Pair<Float, Float> =
-                if (sprung) hvx[t.hub] to hvy[t.hub] else (vx - spin * ry) to (vy + spin * rx)
+                if (sprung) hvx[t.hub] to hvy[t.hub] else (bvx[b] - bw[b] * ry) to (bvy[b] + bw[b] * rx)
 
             fun push(dx: Float, dy: Float, j: Float) {
                 if (sprung) {
                     val m = hubs[t.hub].part.mass
                     hvx[t.hub] += dx * j / m; hvy[t.hub] += dy * j / m
                 } else {
-                    pushBody(rx, ry, dx, dy, j)
+                    pushBody(b, rx, ry, dx, dy, j)
                 }
             }
 
-            fun invMass(dx: Float, dy: Float) = if (sprung) 1f / hubs[t.hub].part.mass else invMassAt(rx, ry, dx, dy)
+            fun invMass(dx: Float, dy: Float) = if (sprung) 1f / hubs[t.hub].part.mass else invMassAt(b, rx, ry, dx, dy)
 
             // No sinking in.
             var (ux, uy) = velocity()
@@ -508,18 +596,23 @@ class HillRiderState : SavableGame {
         }
     }
 
+    /** Turns flex joint [hinge]'s two sides against each other by [lambda] (angular). */
+    private fun turnApart(hinge: Blueprint.Hinge, lambda: Float) {
+        ba[hinge.a] -= lambda / car.segments[hinge.a].inertia
+        ba[hinge.b] += lambda / car.segments[hinge.b].inertia
+    }
+
     /**
      * Pulls sprung hub [i] towards its rest point along (nx, ny). With [offset], [value] is
      * how far past a limit it is (solved rigidly); otherwise [value] is the compliance (0 =
      * rigid, else 1/stiffness) and the target is the rest point.
      */
-    private fun joint(
-        i: Int, rest: P, nx: Float, ny: Float, value: Float, m: Float, h: Float, offset: Boolean = false,
-    ) {
-        val tx = worldX(rest)
-        val ty = worldY(rest)
-        val rx = tx - x
-        val ry = ty - y
+    private fun joint(i: Int, nx: Float, ny: Float, value: Float, m: Float, h: Float, offset: Boolean = false) {
+        val b = car.hubs[i].seg
+        val tx = hubRestX(i)
+        val ty = hubRestY(i)
+        val rx = tx - bx[b]
+        val ry = ty - by[b]
         val error: Float
         val compliance: Float
         if (offset) {
@@ -527,10 +620,10 @@ class HillRiderState : SavableGame {
         } else {
             error = (hx[i] - tx) * nx + (hy[i] - ty) * ny; compliance = value
         }
-        val w = 1f / m + invMassAt(rx, ry, nx, ny)
+        val w = 1f / m + invMassAt(b, rx, ry, nx, ny)
         val lambda = -error / (w + compliance / (h * h))
         hx[i] += nx * lambda / m; hy[i] += ny * lambda / m
-        shiftBody(rx, ry, nx, ny, -lambda)
+        shiftBody(b, rx, ry, nx, ny, -lambda)
     }
 
     private fun spawnPickups() {
@@ -550,7 +643,7 @@ class HillRiderState : SavableGame {
     }
 
     companion object {
-        private const val SAVE_VERSION = 4
+        private const val SAVE_VERSION = 5
         private const val STALL_LIMIT = 6f
         const val START_X = 0f
         private const val WALL_X = -6f

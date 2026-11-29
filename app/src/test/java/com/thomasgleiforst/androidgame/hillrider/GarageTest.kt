@@ -118,6 +118,15 @@ class GarageTest {
     }
 
     @Test
+    fun flexJointsOnlyLinkSideways() {
+        // Something on top of a flex joint isn't held on by it.
+        val d = Designs.bendy.with(Placed(4, 2, Part.BLOCK))
+        assertEquals(setOf(Placed(4, 2, Part.BLOCK)), d.loose())
+        // Without the joint, the car is one rigid piece.
+        assertEquals(1, Blueprint(Designs.bendy.with(Placed(4, 1, Part.BLOCK))).segments.size)
+    }
+
+    @Test
     fun encodeRoundTrip() {
         for (d in Designs.all.values) assertEquals(d, Design.decode(d.encode()))
     }

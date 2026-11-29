@@ -7,7 +7,7 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 data class P(val x: Float, val y: Float)
 
 /** What a part does once the car is built. */
-enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD }
+enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE }
 
 /**
  * Everything you can put on the build grid. Each part fills one [CELL]-sized square; wheels
@@ -53,7 +53,8 @@ enum class Part(
     OFFROAD_WHEEL("Off-road wheel", 300, 7, 32f, Role.WHEEL, 0xFF4E342E, "Grips steep hills", radius = 0.6f, grip = 1.45f, gearing = 0.95f),
     TURBO("Turbo engine", 500, 14, 110f, Role.ENGINE, 0xFF8E24AA, "Fast and thirsty", force = 4300f, topSpeed = 26f, burn = 1.7f),
     TREAD("Tank tread", 650, 3, 22f, Role.TREAD, 0xFF37474F, "Lay in a row. Huge grip, slow", radius = 0.27f, grip = 1.7f, gearing = 0.7f),
-    MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f);
+    MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f),
+    FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right on a spring so the car can bend");
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -142,8 +143,15 @@ data class Design(val parts: List<Placed>) {
     companion object {
         val NEIGHBOURS = listOf(1 to 0, -1 to 0, 0 to 1, 0 to -1)
 
-        /** Wheels hang off what they touch; two wheels side by side aren't joined. */
-        fun joins(a: Placed, b: Placed) = !(a.part.isWheel && b.part.isWheel)
+        /**
+         * Wheels hang off what they touch; two wheels side by side aren't joined. A flex joint
+         * only links what's to its left and right, and doesn't hold wheels.
+         */
+        fun joins(a: Placed, b: Placed): Boolean {
+            if (a.part.isWheel && b.part.isWheel) return false
+            if (a.part == Part.FLEX || b.part == Part.FLEX) return a.row == b.row && !a.part.isWheel && !b.part.isWheel
+            return true
+        }
 
         private fun sorted(list: List<Placed>) = list.sortedWith(compareBy({ it.row }, { it.col }))
 
@@ -176,33 +184,43 @@ data class Design(val parts: List<Placed>) {
 }
 
 /**
- * A [Design] turned into what the physics needs: one rigid body (frame, driver, engines,
- * tanks, treads and wheels bolted straight on) plus wheels hung from springs.
- * Positions are in metres relative to the rigid body's centre of mass, at rest.
+ * A [Design] turned into what the physics needs. Parts bolted together form a rigid
+ * [Segment]; flex joints split the car into several segments, pinned together at each joint
+ * with a springy bend ([Hinge]). Wheels hung from springs move on their own.
+ *
+ * Contact and hub positions are in metres relative to their segment's centre of mass, at rest.
  */
 class Blueprint(val design: Design) {
 
-    /** A point of the rigid body that can touch the ground. */
+    /** A point of a rigid segment that can touch the ground. */
     class Contact(val at: P, val radius: Float, val placed: Placed)
 
+    /** One rigid piece of the car. [com] is its centre of mass in grid metres. */
+    class Segment(val mass: Float, val inertia: Float, val com: P, val body: List<Contact>)
+
     /**
-     * A wheel or tread square. [axis] (unit, pointing from the wheel to its spring) is set for
-     * sprung wheels, which move on their own; others are part of the rigid body.
+     * A wheel or tread square on segment [seg]. [axis] (unit, pointing from the wheel to its
+     * spring) is set for sprung wheels, which move on their own; others are bolted on.
      */
-    class Hub(val placed: Placed, val rest: P, val axis: P?) {
+    class Hub(val placed: Placed, val seg: Int, val rest: P, val axis: P?) {
         val part get() = placed.part
         val radius get() = part.radius
         val sprung get() = axis != null
     }
 
-    val body: List<Contact>
+    /** A flex joint pinning segments [a] and [b] together; pins in each one's own frame. */
+    class Hinge(val placed: Placed, val a: Int, val b: Int, val pinA: P, val pinB: P, val stiffness: Float, val damping: Float)
+
+    val segments: List<Segment>
     val hubs: List<Hub>
-    /** Rigid body mass and moment of inertia (sprung wheels not included). */
+    val hinges: List<Hinge>
+    /** The segment the driver sits in. */
+    val seatSegment: Int
+    /** Mass of the rigid segments (sprung wheels not included) and of everything. */
     val mass: Float
-    val inertia: Float
     val totalMass: Float
-    /** Where the grid's bottom-left corner sits relative to the centre of mass. */
-    val gridOrigin: P
+    /** Moment of inertia of the whole car about its centre of mass, as built. */
+    val inertia: Float
     val engineForce: Float
     val topSpeed: Float
     /** Seconds of driving with one standard engine. */
@@ -219,14 +237,14 @@ class Blueprint(val design: Design) {
     val seat: Placed?
 
     init {
-        val attached = design.parts - design.loose()
+        val attached = (design.parts - design.loose()).toSet()
         seat = attached.firstOrNull { it.part == Part.SEAT }
 
         // Which wheels hang on springs: those touching nothing but springs.
         val axes = mutableMapOf<Placed, P>()
         for (w in attached.filter { it.part.isWheel }) {
             val around = Design.NEIGHBOURS.mapNotNull { (dc, dr) -> design.at(w.col + dc, w.row + dr)?.let { (dc to dr) to it } }
-                .filter { it.second in attached && !it.second.part.isWheel }
+                .filter { it.second in attached && Design.joins(w, it.second) }
             if (around.isNotEmpty() && around.all { it.second.part == Part.SPRING }) {
                 // Prefer a spring above the wheel.
                 val (d, _) = around.maxBy { it.first.second }
@@ -234,35 +252,88 @@ class Blueprint(val design: Design) {
             }
         }
 
+        // Split the bolted-together parts into segments, cutting at flex joints.
         val rigid = attached.filter { it !in axes }
-        var m = 0f
-        var mx = 0f
-        var my = 0f
-        for (p in rigid) {
-            val c = massCentre(p)
-            m += p.part.mass; mx += p.part.mass * c.x; my += p.part.mass * c.y
+        val segOf = mutableMapOf<Placed, Int>()
+        var count = 0
+        for (start in rigid) {
+            if (start in segOf || start.part == Part.FLEX) continue
+            segOf[start] = count
+            val queue = ArrayDeque(listOf(start))
+            while (queue.isNotEmpty()) {
+                val p = queue.removeFirst()
+                for ((dc, dr) in Design.NEIGHBOURS) {
+                    val n = design.at(p.col + dc, p.row + dr) ?: continue
+                    if (n !in attached || n in axes || n in segOf || n.part == Part.FLEX || !Design.joins(p, n)) continue
+                    segOf[n] = count
+                    queue += n
+                }
+            }
+            count++
         }
-        if (m <= 0f) m = 1f
-        val com = P(mx / m, my / m)
-        var i = 0f
-        for (p in rigid) {
-            val c = massCentre(p)
-            val dx = c.x - com.x
-            val dy = c.y - com.y
-            val own = if (p.part.rolls) p.part.radius * p.part.radius / 2f else Part.CELL * Part.CELL / 6f
-            i += p.part.mass * (dx * dx + dy * dy + own)
+        // Each flex joint rides on the segment to its left (or right, if nothing's left).
+        val flexes = rigid.filter { it.part == Part.FLEX }
+        val sides = flexes.associateWith { f ->
+            val l = design.at(f.col - 1, f.row)?.takeIf { it in segOf && Design.joins(f, it) }?.let { segOf[it] }
+            val r = design.at(f.col + 1, f.row)?.takeIf { it in segOf && Design.joins(f, it) }?.let { segOf[it] }
+            l to r
         }
-        mass = m
-        inertia = maxOf(i, 1f)
-        totalMass = m + axes.keys.sumOf { it.part.mass.toDouble() }.toFloat()
-        gridOrigin = P(-com.x, -com.y)
+        for (f in flexes) {
+            val (l, r) = sides.getValue(f)
+            segOf[f] = l ?: r ?: count++
+        }
+        if (count == 0) count = 1
 
-        body = rigid.filter { !it.part.rolls }.map { p ->
-            val c = massCentre(p)
-            Contact(P(c.x - com.x, c.y - com.y), contactRadius(p.part), p)
+        val members = List(count) { i -> rigid.filter { segOf[it] == i } }
+        val coms = members.map { list ->
+            var m = 0f; var mx = 0f; var my = 0f
+            for (p in list) {
+                val c = massCentre(p)
+                m += p.part.mass; mx += p.part.mass * c.x; my += p.part.mass * c.y
+            }
+            if (m <= 0f) P(0f, 0f) to 1f else P(mx / m, my / m) to m
         }
+        segments = members.mapIndexed { i, list ->
+            val (com, m) = coms[i]
+            Segment(m, maxOf(inertiaAbout(list, com), 1f), com, list.filter { !it.part.rolls }.map { p ->
+                val c = massCentre(p)
+                Contact(P(c.x - com.x, c.y - com.y), contactRadius(p.part), p)
+            })
+        }
+        seatSegment = seat?.let { segOf[it] } ?: 0
+
         hubs = attached.filter { it.part.rolls }.map { p ->
-            Hub(p, P(p.center.x - com.x, p.center.y - com.y), axes[p])
+            val axis = axes[p]
+            val seg = if (axis != null) {
+                segOf[design.at(p.col + axis.x.toInt(), p.row + axis.y.toInt())] ?: 0
+            } else {
+                segOf[p] ?: 0
+            }
+            val com = segments[seg].com
+            Hub(p, seg, P(p.center.x - com.x, p.center.y - com.y), axis)
+        }
+
+        mass = segments.sumOf { it.mass.toDouble() }.toFloat()
+        totalMass = mass + axes.keys.sumOf { it.part.mass.toDouble() }.toFloat()
+        val allCom = P(
+            segments.sumOf { (it.com.x * it.mass).toDouble() }.toFloat() / mass,
+            segments.sumOf { (it.com.y * it.mass).toDouble() }.toFloat() / mass,
+        )
+        inertia = maxOf(inertiaAbout(rigid, allCom), 1f)
+
+        hinges = flexes.mapNotNull { f ->
+            val (l, r) = sides.getValue(f)
+            if (l == null || r == null || l == r) return@mapNotNull null
+            val a = segments[l]
+            val b = segments[r]
+            val pinA = P(f.center.x - a.com.x, f.center.y - a.com.y)
+            val pinB = P(f.center.x - b.com.x, f.center.y - b.com.y)
+            // Each side's inertia about the pin, combined, sets how springy the bend is.
+            val ia = a.inertia + a.mass * (pinA.x * pinA.x + pinA.y * pinA.y)
+            val ib = b.inertia + b.mass * (pinB.x * pinB.x + pinB.y * pinB.y)
+            val reduced = ia * ib / (ia + ib)
+            val k = reduced * BEND_RATE * BEND_RATE
+            Hinge(f, l, r, pinA, pinB, k, 2f * 0.5f * kotlin.math.sqrt(k * reduced))
         }
 
         val engines = attached.filter { it.part.role == Role.ENGINE }
@@ -290,6 +361,9 @@ class Blueprint(val design: Design) {
         /** How far a sprung wheel can push up into its spring, and drop below rest. */
         const val TRAVEL = 0.3f
         const val DROOP = 0.12f
+        /** How far a flex joint bends either way, in radians, and its springiness (rad/s). */
+        const val BEND_LIMIT = 0.6f
+        const val BEND_RATE = 2f * kotlin.math.PI.toFloat() * 2.2f
 
         fun massCentre(p: Placed): P {
             if (p.part != Part.WEDGE) return p.center
@@ -297,10 +371,23 @@ class Blueprint(val design: Design) {
             return P(p.center.x + cs.sumOf { it.x.toDouble() }.toFloat() / 3f, p.center.y + cs.sumOf { it.y.toDouble() }.toFloat() / 3f)
         }
 
+        private fun inertiaAbout(parts: List<Placed>, c: P): Float {
+            var i = 0f
+            for (p in parts) {
+                val m = massCentre(p)
+                val dx = m.x - c.x
+                val dy = m.y - c.y
+                val own = if (p.part.rolls) p.part.radius * p.part.radius / 2f else Part.CELL * Part.CELL / 6f
+                i += p.part.mass * (dx * dx + dy * dy + own)
+            }
+            return i
+        }
+
         fun contactRadius(part: Part) = when (part) {
             Part.WEDGE -> 0.17f
             Part.STRUT -> 0.2f
             Part.SPRING -> 0.18f
+            Part.FLEX -> 0.2f
             else -> 0.27f
         }
     }
