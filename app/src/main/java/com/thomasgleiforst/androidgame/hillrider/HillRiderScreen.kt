@@ -53,6 +53,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.HILL_RIDER.name)) }
     var newBest by remember { mutableStateOf(false) }
+    var newCarBest by remember { mutableStateOf(false) }
     var wallet by remember { mutableIntStateOf(garage.coins) }
     // Camera, smoothed so bumps don't shake the view.
     val camera = remember { floatArrayOf(state.carX, state.carY) }
@@ -64,6 +65,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             val previous = best
             best = scores.submit(Game.HILL_RIDER.name, state.distance)
             newBest = best > previous
+            newCarBest = garage.submitBest(state.slot, state.distance)
             garage.addCoins(state.runEarnings)
             wallet = garage.coins
         }
@@ -157,7 +159,8 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         ) {
             frame
             Text("${state.distance} m", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Best $best m", color = Color.White, fontSize = 14.sp)
+            Text("Car ${state.slot + 1} best ${garage.best(state.slot)} m", color = Color.White, fontSize = 14.sp)
+            Text("Overall best $best m", color = Color.White, fontSize = 14.sp)
             Canvas(Modifier.padding(top = 8.dp).size(140.dp, 14.dp)) {
                 frame
                 drawRoundRect(Color(0x55000000), cornerRadius = CornerRadius(size.height / 2))
@@ -197,7 +200,11 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    "${state.distance} m" + if (newBest) "  New best!" else "",
+                    "${state.distance} m" + when {
+                        newBest -> "  New best!"
+                        newCarBest -> "  New best for car ${state.slot + 1}!"
+                        else -> ""
+                    },
                     color = Color.White, fontSize = 20.sp,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -205,6 +212,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     "+${state.runEarnings} coins  (${state.coinsThisRun} picked up, ${state.distance / 10} distance bonus)",
                     color = Color(0xFFFFE082), fontSize = 15.sp, textAlign = TextAlign.Center,
                 )
+                Text("Car ${state.slot + 1} best ${garage.best(state.slot)} m  ·  Overall best $best m", color = Color.White, fontSize = 15.sp)
                 Text("Wallet: $wallet", color = Color.White, fontSize = 15.sp)
                 Spacer(Modifier.height(16.dp))
                 Row {
@@ -212,7 +220,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     Spacer(Modifier.width(12.dp))
                     Button(
                         onClick = {
-                            garage.drivable()?.let { state.nextDesign = it }
+                            garage.sendTo(state)
                             state.reset()
                             camera[0] = state.carX
                             camera[1] = state.carY

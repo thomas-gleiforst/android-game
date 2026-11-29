@@ -49,6 +49,10 @@ class HillRiderState : SavableGame {
         private set
     /** The car to use from the next [reset] on (e.g. after a garage visit). */
     var nextDesign = Design.STARTER
+    /** The garage slot this run's car came from, for that car's best distance. */
+    var slot = 0
+        private set
+    var nextSlot = 0
     var car = Blueprint(design)
         private set
 
@@ -124,6 +128,7 @@ class HillRiderState : SavableGame {
     override fun reset() {
         paused = false
         design = nextDesign
+        slot = nextSlot
         car = Blueprint(design)
         levelFlexJoints()
         placeCar()
@@ -316,6 +321,7 @@ class HillRiderState : SavableGame {
 
     override fun save(out: SaveWriter) {
         out.int(SAVE_VERSION)
+        out.int(nextSlot).int(slot)
         nextDesign.save(out)
         design.save(out)
         for (b in car.segments.indices) out.float(bx[b]).float(by[b]).float(ba[b]).float(bvx[b]).float(bvy[b]).float(bw[b])
@@ -330,10 +336,13 @@ class HillRiderState : SavableGame {
 
     override fun load(input: SaveReader) {
         check(input.int() == SAVE_VERSION)
+        val savedNextSlot = input.int()
+        nextSlot = input.int()
         val savedNext = Design.load(input)
         nextDesign = Design.load(input)
         reset()
         nextDesign = savedNext
+        nextSlot = savedNextSlot
         for (b in car.segments.indices) {
             bx[b] = input.float(); by[b] = input.float(); ba[b] = input.float()
             bvx[b] = input.float(); bvy[b] = input.float(); bw[b] = input.float()
@@ -678,7 +687,7 @@ class HillRiderState : SavableGame {
     }
 
     companion object {
-        private const val SAVE_VERSION = 5
+        private const val SAVE_VERSION = 6
         private const val STALL_LIMIT = 6f
         private const val SETTLE_STEPS = 720
         const val START_X = 0f

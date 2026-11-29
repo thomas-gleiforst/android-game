@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
                 if (game == Game.HILL_RIDER && inGarage) {
                     val rider = sessions.hillRider
                     GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
-                        garage.drivable()?.let { rider.nextDesign = it }
+                        garage.sendTo(rider)
                         // Nothing to lose yet: start straight away with the new car.
                         if (!rider.hasProgress || rider.isGameOver) rider.reset()
                         inGarage = false
@@ -51,8 +51,8 @@ class MainActivity : ComponentActivity() {
                         val rider = sessions.hillRider
                         // Pick up garage changes made before this run started.
                         val built = garage.drivable()
-                        if (!rider.hasProgress && built != null && rider.design != built) {
-                            rider.nextDesign = built
+                        if (!rider.hasProgress && built != null && (rider.design != built || rider.slot != garage.selected)) {
+                            garage.sendTo(rider)
                             rider.reset()
                         }
                         HillRiderScreen(rider, garage, onGarage = { inGarage = true }, onExit = exit)
