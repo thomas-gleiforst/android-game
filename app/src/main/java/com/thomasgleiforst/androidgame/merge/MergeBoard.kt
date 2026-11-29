@@ -136,11 +136,15 @@ class MergeBoard(
         val steps = mutableListOf<MergeStep>()
         var chain = 0
         while (true) {
-            val candidates = focus + allCells()
-            val target = candidates.firstOrNull { c ->
-                val v = this[c.col, c.row]
-                v != 0 && neighbours(c).any { this[it.col, it.row] == v }
-            } ?: break
+            // The tile touching the most matches absorbs them, so a tile that lands between two
+            // equal tiles takes both rather than being swallowed by one. Ties go to tiles that
+            // just landed or merged, then bottom-up.
+            val candidates = (focus + allCells()).distinct()
+            val target = candidates
+                .map { c -> c to matchCount(c) }
+                .filter { it.second > 0 }
+                .maxByOrNull { it.second }
+                ?.first ?: break
 
             val value = this[target.col, target.row]
             val before = snapshot()
@@ -179,6 +183,11 @@ class MergeBoard(
             }
         }
         return moves
+    }
+
+    private fun matchCount(c: Cell): Int {
+        val v = this[c.col, c.row]
+        return if (v == 0) 0 else neighbours(c).count { this[it.col, it.row] == v }
     }
 
     private fun neighbours(c: Cell): List<Cell> = listOf(

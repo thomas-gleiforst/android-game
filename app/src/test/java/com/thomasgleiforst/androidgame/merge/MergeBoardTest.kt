@@ -71,6 +71,23 @@ class MergeBoardTest {
     }
 
     @Test
+    fun fallenTileJoinsEveryMatchingNeighbour() {
+        // The dropped 16 merges right into a 32 at (0, 1). The 32 at (1, 2) then falls to
+        // (1, 1), which touches that 32 on its left and another 32 below. It should take both.
+        val b = board()
+        b[0, 0] = 8
+        b[1, 0] = 32
+        b[1, 1] = 16
+        b[1, 2] = 32
+        b.next = 16
+        b.drop(0)
+        assertEquals(128, b[1, 0])
+        assertEquals(0, b[0, 1])
+        assertEquals(8, b[0, 0])
+        assertEquals(3, b.lastMove!!.steps[1].count)
+    }
+
+    @Test
     fun absorbingSeveralNeighboursMultiplies() {
         val b = board()
         b[0, 0] = 2
