@@ -363,7 +363,7 @@ class Blueprint(val design: Design) {
         const val DROOP = 0.12f
         /** How far a flex joint bends either way, in radians, and its springiness (rad/s). */
         const val BEND_LIMIT = 0.6f
-        const val BEND_RATE = 2f * kotlin.math.PI.toFloat() * 2.2f
+        const val BEND_RATE = 2f * kotlin.math.PI.toFloat() * 1.6f
 
         fun massCentre(p: Placed): P {
             if (p.part != Part.WEDGE) return p.center

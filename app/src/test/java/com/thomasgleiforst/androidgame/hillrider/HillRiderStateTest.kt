@@ -186,6 +186,24 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun flexJointsSitStraightAndBendBothWays() {
+        // The joint is pre-loaded against the car's weight, so it rests straight instead of
+        // sagging, and the hills bend it up and down.
+        val s = driving(Designs.bridge)
+        run(s, 2f)
+        assertEquals(0f, s.bend(0), 0.02f)
+        var lo = 0f
+        var hi = 0f
+        s.gas = true
+        repeat(60 * 30) {
+            if (!s.isGameOver) s.update(1f / 60f)
+            lo = minOf(lo, s.bend(0)); hi = maxOf(hi, s.bend(0))
+        }
+        assertTrue("never bent down (lowest $lo)", lo < -0.1f)
+        assertTrue("never bent up (highest $hi)", hi > 0.1f)
+    }
+
+    @Test
     fun drivingCollectsCoins() {
         val s = HillRiderState()
         s.gas = true
@@ -254,5 +272,11 @@ object Designs {
             row(2, 2 to Part.SEAT)
     )
 
-    val all = mapOf("bendy" to bendy, "starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
+    /** Wheels only at the ends, so the joint carries the middle's weight. */
+    val bridge = Design.of(
+        listOf(Placed(0, 0, Part.SMALL_WHEEL), Placed(8, 0, Part.SMALL_WHEEL), Placed(2, 2, Part.SEAT)) +
+            (0..8).map { Placed(it, 1, when (it) { 1 -> Part.ENGINE; 4 -> Part.FLEX; 6 -> Part.TANK; else -> Part.BLOCK }) }
+    )
+
+    val all = mapOf("bendy" to bendy, "bridge" to bridge, "starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
 }
