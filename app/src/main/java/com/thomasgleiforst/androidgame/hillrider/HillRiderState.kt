@@ -146,21 +146,32 @@ class HillRiderState : SavableGame {
     }
 
     /**
-     * Each flex joint's resting bend, chosen so the car sits straight under its own weight.
-     * Without it the joints would always sag one way and only ever bend further that way.
+     * A steady torque on each flex joint that holds up the car's own weight, so the car sits
+     * straight at rest. Without it the joints would always sag one way and only ever bend
+     * further that way. Anything beyond the car's resting weight (a section hanging over a
+     * crest, a bump) still bends the joint freely.
      */
-    private var bendRest = FloatArray(0)
+    private var bendTorque = FloatArray(0)
+    /** Multiplies flex joint stiffness; only raised while measuring [bendTorque]. */
+    private var stiffen = 1f
 
-    /** Lets the car settle on the flat start and pre-loads each flex joint against its sag. */
+    /** Lets the car settle on the flat start with stiff joints and measures the weight they hold. */
     private fun levelFlexJoints() {
-        bendRest = FloatArray(car.hinges.size)
+        bendTorque = FloatArray(car.hinges.size)
         if (car.hinges.isEmpty()) return
+        stiffen = 200f
+        placeCar()
+        repeat(SETTLE_STEPS) { step(controls = false) }
+        car.hinges.forEachIndexed { i, hinge ->
+            // At rest the stiff spring's torque balances the weight; pre-load that instead.
+            bendTorque[i] = -hinge.stiffness * stiffen * bend(i)
+        }
+        stiffen = 1f
+        // Then trim out what's left with the real stiffness.
         repeat(2) {
             placeCar()
             repeat(SETTLE_STEPS) { step(controls = false) }
-            for (i in car.hinges.indices) {
-                bendRest[i] = (bendRest[i] - bend(i)).coerceIn(-Blueprint.BEND_LIMIT / 2f, Blueprint.BEND_LIMIT / 2f)
-            }
+            car.hinges.forEachIndexed { i, hinge -> bendTorque[i] -= hinge.stiffness * bend(i) }
         }
     }
 
@@ -424,6 +435,10 @@ class HillRiderState : SavableGame {
                 bvy[b] += dw * (bx[b] - cx)
             }
         }
+        car.hinges.forEachIndexed { i, hinge ->
+            bw[hinge.a] -= bendTorque[i] / segs[hinge.a].inertia * h
+            bw[hinge.b] += bendTorque[i] / segs[hinge.b].inertia * h
+        }
         for (b in 0 until n) {
             bvy[b] -= GRAVITY * h
             bx[b] += bvx[b] * h; by[b] += bvy[b] * h; ba[b] += bw[b] * h
@@ -438,7 +453,7 @@ class HillRiderState : SavableGame {
         }
 
         // Flex joints: pinned together, with a springy, limited bend.
-        car.hinges.forEachIndexed { hi, hinge ->
+        for (hinge in car.hinges) {
             val a = hinge.a
             val b = hinge.b
             for (axis in 0..1) {
@@ -456,7 +471,7 @@ class HillRiderState : SavableGame {
             val bent = ba[b] - ba[a]
             if (bent > Blueprint.BEND_LIMIT) turnApart(hinge, -(bent - Blueprint.BEND_LIMIT) / w)
             else if (bent < -Blueprint.BEND_LIMIT) turnApart(hinge, -(bent + Blueprint.BEND_LIMIT) / w)
-            turnApart(hinge, -(ba[b] - ba[a] - bendRest[hi]) / (w + 1f / (hinge.stiffness * h * h)))
+            turnApart(hinge, -(ba[b] - ba[a]) / (w + 1f / (hinge.stiffness * stiffen * h * h)))
         }
 
         // Suspension joints: each sprung wheel slides along its spring's axis only.

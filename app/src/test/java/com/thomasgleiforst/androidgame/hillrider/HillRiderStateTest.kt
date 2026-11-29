@@ -204,6 +204,43 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun aHangingHalfDroops() {
+        // Over crests the front half loses the ground and should sag well down under its
+        // own weight, not stay stiffly in line with the back half.
+        val s = driving(Designs.articulated)
+        run(s, 2f)
+        assertEquals(0f, s.bend(0), 0.02f)
+        var lowest = 0f
+        s.gas = true
+        repeat(60 * 30) {
+            if (!s.isGameOver) s.update(1f / 60f)
+            lowest = minOf(lowest, s.bend(0))
+        }
+        assertTrue("front never drooped (lowest $lowest)", lowest < -0.25f)
+    }
+
+    @Test
+    fun stiffFlexJointsBendLessThanFloppyOnes() {
+        fun mostBend(setting: Blueprint.Flex): Float {
+            val d = Designs.articulated.with(Placed(3, 1, Part.FLEX, turn = setting.ordinal))
+            assertEquals(setting, Blueprint.flex(d.at(3, 1)!!))
+            val s = driving(d)
+            run(s, 2f)
+            assertEquals("$setting doesn't sit straight", 0f, s.bend(0), 0.02f)
+            var most = 0f
+            s.gas = true
+            repeat(60 * 20) {
+                if (!s.isGameOver) s.update(1f / 60f)
+                most = maxOf(most, kotlin.math.abs(s.bend(0)))
+            }
+            return most
+        }
+        val stiff = mostBend(Blueprint.Flex.STIFF)
+        val floppy = mostBend(Blueprint.Flex.FLOPPY)
+        assertTrue("stiff $stiff vs floppy $floppy", stiff < floppy * 0.7f)
+    }
+
+    @Test
     fun drivingCollectsCoins() {
         val s = HillRiderState()
         s.gas = true
@@ -278,5 +315,12 @@ object Designs {
             (0..8).map { Placed(it, 1, when (it) { 1 -> Part.ENGINE; 4 -> Part.FLEX; 6 -> Part.TANK; else -> Part.BLOCK }) }
     )
 
-    val all = mapOf("bendy" to bendy, "bridge" to bridge, "starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
+    /** Two tracked halves on a flex joint, each standing on its own treads. */
+    val articulated = Design.of(
+        (0..2).map { Placed(it, 0, Part.TREAD) } + (4..6).map { Placed(it, 0, Part.TREAD) } +
+            (0..2).map { Placed(it, 1, Part.BLOCK) } + Placed(3, 1, Part.FLEX) + (4..6).map { Placed(it, 1, Part.BLOCK) } +
+            listOf(Placed(0, 2, Part.TANK), Placed(1, 2, Part.SEAT), Placed(5, 2, Part.ENGINE))
+    )
+
+    val all = mapOf("bendy" to bendy, "bridge" to bridge, "articulated" to articulated, "starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
 }
