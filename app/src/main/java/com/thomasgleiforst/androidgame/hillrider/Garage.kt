@@ -55,20 +55,60 @@ class Garage(private val store: KeyValueStore) {
     /** The saved car, if it's ready to drive. */
     fun drivable(): Design? = design.takeIf { problems(it).isEmpty() }
 
-    /** The car you built, or the starter car. */
-    val design: Design
-        get() {
-            val n = store.getInt(DESIGN_SIZE, -1)
-            if (n < 0) return Design.STARTER
-            return Design.decode(List(n) { store.getInt("design_$it", 0) })
-                .let { d -> Design.of(d.parts.filter { it.col < columns && it.row < rows && owns(it.part) }) }
-        }
+    /** Which car slot is open in the garage and gets driven. */
+    val selected get() = store.getInt(SLOT, 0).coerceIn(0, SLOTS - 1)
 
-    fun saveDesign(design: Design) {
-        val codes = design.encode()
-        codes.forEachIndexed { i, c -> store.putInt("design_$i", c) }
-        store.putInt(DESIGN_SIZE, codes.size)
+    /** True once something has been saved in [slot]. */
+    fun hasCar(slot: Int) = store.getInt(sizeKey(slot), -1) >= 0
+
+    /**
+     * Opens [slot]. An empty slot starts as a copy of the car you were on, so it's easy to
+     * try a variation without losing the original.
+     */
+    fun select(slot: Int) {
+        if (slot !in 0 until SLOTS || slot == selected) return
+        if (!hasCar(slot)) saveDesign(design, slot)
+        store.putInt(SLOT, slot)
     }
+
+    /** The car you built in the open slot, or the starter car. */
+    val design: Design get() = design(selected)
+
+    /** The car saved in [slot], or the starter car. */
+    fun design(slot: Int): Design {
+        val n = store.getInt(sizeKey(slot), -1)
+        if (n < 0) return Design.STARTER
+        return Design.decode(List(n) { store.getInt(cellKey(slot, it), 0) })
+            .let { d -> Design.of(d.parts.filter { it.col < columns && it.row < rows && owns(it.part) }) }
+    }
+
+    fun saveDesign(design: Design, slot: Int = selected) {
+        val codes = design.encode()
+        codes.forEachIndexed { i, c -> store.putInt(cellKey(slot, i), c) }
+        store.putInt(sizeKey(slot), codes.size)
+    }
+
+    /** Furthest distance driven with the car in [slot]. */
+    fun best(slot: Int) = store.getInt("car_best_$slot", 0)
+
+    /** Records a run of [distance] metres for [slot]. Returns true if it beat that car's best. */
+    fun submitBest(slot: Int, distance: Int): Boolean {
+        if (slot !in 0 until SLOTS || distance <= best(slot)) return false
+        store.putInt("car_best_$slot", distance)
+        return true
+    }
+
+    /** Puts the open car on the road from the rider's next run, if it's ready to drive. */
+    fun sendTo(rider: HillRiderState): Boolean {
+        val car = drivable() ?: return false
+        rider.nextDesign = car
+        rider.nextSlot = selected
+        return true
+    }
+
+    // Slot 0 keeps the keys used before there were slots, so older saves carry over.
+    private fun sizeKey(slot: Int) = if (slot == 0) DESIGN_SIZE else "car${slot}_size"
+    private fun cellKey(slot: Int, i: Int) = if (slot == 0) "design_$i" else "car${slot}_$i"
 
     private fun spend(price: Int): Boolean {
         if (coins < price) return false
@@ -111,6 +151,7 @@ class Garage(private val store: KeyValueStore) {
         private const val OLD_AREA = "build_area"
         private const val LIMIT = "build_limit"
         private const val DESIGN_SIZE = "design_size"
+        private const val SLOT = "car_slot"
         private const val REFUNDED = "refunded_v1_garage"
 
         const val COLUMNS = 12
@@ -118,6 +159,8 @@ class Garage(private val store: KeyValueStore) {
         const val START_LIMIT = 34
         const val LIMIT_STEP = 8
         const val MAX_LIMIT_LEVEL = 20
+        /** How many cars you can keep. */
+        const val SLOTS = 5
         private val OLD_AREA_PRICES = listOf(0, 120, 400, 900)
 
         private val OLD_PARTS = mapOf(

@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -86,8 +87,8 @@ private class GridGeometry(size: IntSize, val cols: Int, val rows: Int) {
 
 /**
  * Build your car: drag parts from the palette onto the grid, drag them around or off the
- * grid to remove them, tap a wedge to turn it. Locked parts and a bigger build area are
- * bought with coins earned on the hills.
+ * grid to remove them, tap a wedge to turn it. Locked parts and a higher build limit are
+ * bought with coins earned on the hills. Up to [Garage.SLOTS] cars can be kept.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -138,19 +139,42 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
             val wide = maxWidth > maxHeight * 1.15f
 
             val header = @Composable {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Garage", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.width(12.dp))
-                    Text("● ${garage.coins}", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Text(
-                        "Build ${design.cost}/${garage.buildLimit}",
-                        color = if (design.cost > garage.buildLimit) Bad else Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Button(onClick = onDone, enabled = problems.isEmpty()) { Text(if (runInProgress) "Done" else "Drive") }
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Garage", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(12.dp))
+                        Text("● ${garage.coins}", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            "Build ${design.cost}/${garage.buildLimit}",
+                            color = if (design.cost > garage.buildLimit) Bad else Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Button(onClick = onDone, enabled = problems.isEmpty()) { Text(if (runInProgress) "Done" else "Drive") }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        for (slot in 0 until Garage.SLOTS) {
+                            SlotTile(
+                                slot = slot,
+                                selected = slot == garage.selected,
+                                saved = garage.hasCar(slot),
+                                best = garage.best(slot),
+                            ) {
+                                if (slot != garage.selected) {
+                                    val fresh = !garage.hasCar(slot)
+                                    garage.select(slot)
+                                    design = garage.design
+                                    tip = "Car ${slot + 1}" + if (fresh) ": a copy of your last car to tinker with" else ""
+                                    version++
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -289,7 +313,8 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it, or a flex " +
                             "joint to choose floppy, soft, medium or stiff. " +
                             "Drag a part off the grid to remove it. Each part uses build points (the number on " +
-                            "its tile); spend coins on a higher build limit or on new parts.",
+                            "its tile); spend coins on a higher build limit or on new parts. " +
+                            "Pick Car 1 to ${Garage.SLOTS} at the top to keep several cars; each remembers its own best.",
                         color = Muted, fontSize = 12.sp,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -446,6 +471,32 @@ private fun PartTile(
             lineHeight = 11.sp,
             maxLines = 2,
             textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** One saved car: its number and its best distance. */
+@Composable
+private fun SlotTile(slot: Int, selected: Boolean, saved: Boolean, best: Int, onTap: () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
+    Column(
+        Modifier
+            .width(76.dp)
+            .background(if (selected) Color(0xFF37474F) else Color(0xFF263238), shape)
+            .border(2.dp, if (selected) Gold else Color.Transparent, shape)
+            .pointerInput(slot) { detectTapGestures { onTap() } }
+            .padding(horizontal = 6.dp, vertical = 3.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Car ${slot + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(
+            when {
+                best > 0 -> "Best $best m"
+                saved -> "No runs yet"
+                else -> "Empty"
+            },
+            color = if (best > 0) Gold else Muted,
+            fontSize = 10.sp,
         )
     }
 }

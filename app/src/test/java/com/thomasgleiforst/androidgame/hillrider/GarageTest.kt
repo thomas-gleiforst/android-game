@@ -130,4 +130,58 @@ class GarageTest {
     fun encodeRoundTrip() {
         for (d in Designs.all.values) assertEquals(d, Design.decode(d.encode()))
     }
+
+    @Test
+    fun carsAreKeptInSeparateSlots() {
+        val store = MapStore()
+        val g = Garage(store)
+        val first = Design.STARTER.without(0, 0)
+        g.saveDesign(first)
+        assertFalse(g.hasCar(2))
+        g.select(2)
+        assertEquals(2, g.selected)
+        // A new slot starts as a copy of the car you were on.
+        assertEquals(first, g.design)
+        g.saveDesign(Design.STARTER)
+        assertEquals(Design.STARTER, g.design)
+        assertEquals(first, g.design(0))
+        g.select(0)
+        assertEquals(first, Garage(store).design)
+    }
+
+    @Test
+    fun oldSavesBecomeCarOne() {
+        val store = MapStore()
+        val old = Design.STARTER.without(0, 0)
+        Garage(store).saveDesign(old)
+        val g = Garage(store)
+        assertEquals(0, g.selected)
+        assertEquals(old, g.design(0))
+    }
+
+    @Test
+    fun eachCarHasItsOwnBest() {
+        val store = MapStore()
+        val g = Garage(store)
+        assertTrue(g.submitBest(0, 120))
+        assertFalse(g.submitBest(0, 80))
+        assertTrue(g.submitBest(1, 60))
+        assertEquals(120, Garage(store).best(0))
+        assertEquals(60, g.best(1))
+        assertEquals(0, g.best(2))
+    }
+
+    @Test
+    fun theRunRemembersWhichCarItUses() {
+        val g = Garage(MapStore())
+        g.select(3)
+        val rider = HillRiderState()
+        assertTrue(g.sendTo(rider))
+        rider.reset()
+        assertEquals(3, rider.slot)
+        val copy = HillRiderState()
+        assertTrue(copy.loadFromString(rider.saveToString()))
+        assertEquals(3, copy.slot)
+        assertEquals(3, copy.nextSlot)
+    }
 }
