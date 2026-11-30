@@ -131,6 +131,18 @@ class HillRiderState : SavableGame {
     /** True while gas is held but the car isn't getting anywhere, before the run ends. */
     val stalling get() = stalledTime > 1.5f
 
+    /** How long neither pedal has been held this run. */
+    private var idleTime = 0f
+    private var givingUp = false
+
+    /** True once the player has been off both pedals for a moment mid-run. */
+    val idle get() = idleTime > IDLE_HINT && hasProgress && !isGameOver
+
+    /** Ends the run as stuck at the next update (so the end is handled like any other). */
+    fun giveUp() {
+        if (!isGameOver) givingUp = true
+    }
+
     val carX get() = x
     val carY get() = y
     val distance get() = max(0, (maxX - startX).toInt())
@@ -154,6 +166,8 @@ class HillRiderState : SavableGame {
         stoppedTime = 0f
         stuckTime = 0f
         stalledTime = 0f
+        idleTime = 0f
+        givingUp = false
         furthestX = x
         maxX = x
         gas = false
@@ -272,6 +286,12 @@ class HillRiderState : SavableGame {
             return
         }
         simulate(dt, controls = true)
+        idleTime = if (gas || brake) 0f else idleTime + dt
+        if (givingUp) {
+            givingUp = false
+            end = End.STUCK
+            return
+        }
         maxX = max(maxX, x)
 
         if (gas && fuel > 0f && car.burnRate > 0f) {
@@ -671,7 +691,7 @@ class HillRiderState : SavableGame {
                 }
                 braking && vt > 0.05f -> -minOf(BRAKE * car.totalMass * share, grip, vt / wt)
                 braking && fuel > 0f && car.engineForce > 0f ->
-                    if (vt > -REVERSE_SPEED) -minOf(car.engineForce * 0.4f * share, grip, (vt + REVERSE_SPEED) / wt) else 0f
+                    if (vt > -car.reverseSpeed) -minOf(car.reverseForce * share, grip, (vt + car.reverseSpeed) / wt) else 0f
                 braking -> (-vt / wt).coerceIn(-grip, grip)
                 else -> -vt * ROLLING / wt
             }
@@ -739,11 +759,12 @@ class HillRiderState : SavableGame {
         private const val WALL_X = -6f
         private const val STEP = 1f / 480f
         private const val MAX_STEPS = 24
+        /** Seconds off the pedals before offering to end the run. */
+        private const val IDLE_HINT = 1f
         private const val GRAVITY = 9.8f
         private const val MAX_SPIN = 7f
         private const val BRAKE = 12f
         private const val SCRAPE = 0.6f
-        private const val REVERSE_SPEED = 4f
         private const val ROLLING = 0.00015f
         private const val FIRST_CAN = 140f
         private const val CAN_SPACING = 160f

@@ -312,6 +312,55 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun reverseGearsBackUpFasterAndStronger() {
+        val plain = Blueprint(Design.STARTER)
+        assertEquals(plain.engineForce * Blueprint.BASE_REVERSE, plain.reverseForce, 0.1f)
+        val geared = Design.STARTER.with(Placed(1, 2, Part.REVERSE_GEAR)).with(Placed(3, 2, Part.REVERSE_GEAR))
+        assertTrue(geared.problems().isEmpty())
+        val car = Blueprint(geared)
+        assertTrue(car.reverseForce > plain.reverseForce && car.reverseSpeed > plain.reverseSpeed)
+        // Gears past the third don't add more.
+        val lots = (0..5).fold(Design.STARTER) { d, c -> d.with(Placed(c, 2, if (c == 2) Part.SEAT else Part.REVERSE_GEAR)) }
+        assertEquals(5f + 2.5f * Blueprint.MAX_REVERSE_GEARS, Blueprint(lots).reverseSpeed, 0.01f)
+
+        fun backedUp(design: Design): Float {
+            val s = HillRiderState().apply { nextDesign = design; reset() }
+            val at = (2000 until 8000).map { it * 0.5f }.first { x -> (-1..1).all { abs(HillMap.MEADOW.slope(x + it)) < 0.15f } }
+            s.placeAt(at)
+            run(s, 1.5f)
+            val start = s.carX
+            s.brake = true
+            run(s, 2f)
+            return start - s.carX
+        }
+        val slow = backedUp(Design.STARTER)
+        val fast = backedUp(geared)
+        assertTrue("plain $slow vs geared $fast", slow > 2f && fast > slow * 1.2f)
+    }
+
+    @Test
+    fun aMomentOffThePedalsOffersToEndTheRun() {
+        val s = HillRiderState()
+        run(s, 1.5f)
+        assertFalse("nothing to end before driving", s.idle)
+        s.gas = true
+        run(s, 2f)
+        assertFalse(s.idle)
+        s.gas = false
+        run(s, 0.5f)
+        assertFalse(s.idle)
+        run(s, 0.7f)
+        assertTrue(s.idle)
+        val distance = s.distance
+        s.giveUp()
+        assertFalse("ends on the next update", s.isGameOver)
+        s.update(1f / 60f)
+        assertEquals(HillRiderState.End.STUCK, s.end)
+        assertTrue(s.distance >= distance)
+        assertFalse(s.idle)
+    }
+
+    @Test
     fun everyMapStaysUnderSixtyDegrees() {
         for (m in HillMap.entries) {
             var x = 0f

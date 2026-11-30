@@ -7,7 +7,7 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 data class P(val x: Float, val y: Float)
 
 /** What a part does once the car is built. */
-enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE }
+enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX }
 
 /**
  * Everything you can put on the build grid. Each part fills one [CELL]-sized square; wheels
@@ -54,7 +54,8 @@ enum class Part(
     TURBO("Turbo engine", 500, 14, 110f, Role.ENGINE, 0xFF8E24AA, "Fast and thirsty", force = 4300f, topSpeed = 26f, burn = 1.7f),
     TREAD("Tank tread", 650, 3, 22f, Role.TREAD, 0xFF37474F, "Lay in a row. Huge grip, slow", radius = 0.27f, grip = 1.7f, gearing = 0.7f),
     MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f),
-    FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right so the car can bend. Tap to set how stiff", turns = true);
+    FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right so the car can bend. Tap to set how stiff", turns = true),
+    REVERSE_GEAR("Reverse gear", 120, 3, 15f, Role.GEARBOX, 0xFF00897B, "Stronger, faster reversing. Up to 3 help");
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -234,6 +235,9 @@ class Blueprint(val design: Design) {
     val burnRate: Float
     /** N·m available to tilt the car in the air. */
     val airTorque: Float
+    /** Force (N) and top speed (m/s) going backwards. */
+    val reverseForce: Float
+    val reverseSpeed: Float
     /** Spring stiffness (N/m) and damping (N·s/m) for sprung wheels. */
     val springK: Float
     val springDamping: Float
@@ -348,6 +352,9 @@ class Blueprint(val design: Design) {
         burnRate = engines.sumOf { it.part.burn.toDouble() }.toFloat()
         fuelCapacity = 8f + 20f * attached.count { it.part == Part.TANK }
         airTorque = 800f + 1400f * attached.count { it.part == Part.GYRO }
+        val gears = attached.count { it.part == Part.REVERSE_GEAR }.coerceAtMost(MAX_REVERSE_GEARS)
+        reverseForce = engineForce * (BASE_REVERSE + REVERSE_PER_GEAR * gears)
+        reverseSpeed = 5f + 2.5f * gears
 
         val wheelCount = maxOf(1, hubs.size)
         val supported = totalMass / wheelCount
@@ -392,6 +399,11 @@ class Blueprint(val design: Design) {
             }
             return i
         }
+
+        /** Reverse pulls this share of the engines' force, plus more per reverse gear. */
+        const val BASE_REVERSE = 0.6f
+        const val REVERSE_PER_GEAR = 0.25f
+        const val MAX_REVERSE_GEARS = 3
 
         fun contactRadius(part: Part) = when (part) {
             Part.WEDGE -> 0.17f
