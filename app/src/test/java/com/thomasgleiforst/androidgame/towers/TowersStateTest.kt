@@ -297,12 +297,16 @@ class TowersStateTest {
         val boss = TowersState.Enemy(EnemyKind.BOSS, 100_000f, 1).also { it.distance = 3.5f; s.enemies += it }
         s.update(0.1f)
         val early = boss.maxHp - boss.hp
-        s.run(3f)
+        s.run(2.2f)
         assertTrue(beam.heat > 0.99f)
         val before = boss.hp
         s.update(0.1f)
         val late = before - boss.hp
         assertTrue("beam ramps: $early -> $late", late > early * 3)
+
+        // It can't hold full heat forever: it overheats and goes quiet for a moment.
+        s.run(2.5f)
+        assertTrue(beam.overheat > 0f || beam.heat < 0.5f)
 
         // Melter also burns a share of max health, so huge enemies always go down.
         val melter = TowersState()

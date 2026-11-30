@@ -57,7 +57,7 @@ enum class TowerType(
         "Magnet", "Coins collect themselves, +50% value",
     ),
     BEAM(
-        "Beam", "Locks on and heats up the longer it holds a target. Melts big enemies.", 90, 2.2f, 2.5f, 0f,
+        "Beam", "Heats up on one target, then must cool down. Melts big enemies.", 120, 2.2f, 1.2f, 0f,
         "Melter", "Also burns 2% of the target's max health per second",
         "Prism", "Splits into three beams that heat up faster",
     ),
@@ -143,6 +143,9 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         /** Beam towers: current targets and how hot the beam is (0..1). */
         var beamTargets: List<Enemy> = emptyList()
         var heat = 0f
+        /** Beam towers: seconds spent at full heat, and seconds left cooling down after overheating. */
+        var hotTime = 0f
+        var overheat = 0f
         private val starMult get() = STAR_DAMAGE[stars]
 
         private val tier get() = min(level, 3) - 1
@@ -331,7 +334,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         mergeFrom = null
     }
 
-    fun mergeCost(tower: Tower): Int = MERGE_BASE_COST shl tower.stars
+    fun mergeCost(tower: Tower): Int = MERGE_BASE_COST * 3f.pow(tower.stars).toInt()
 
     /** Towers that [tower] could absorb: same type, specialised, same star rank. */
     fun mergeCandidates(tower: Tower): List<Tower> =
@@ -684,6 +687,10 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     private fun updateBeam(t: Tower, dt: Float) {
         val cx = t.cell.col + 0.5f
         val cy = t.cell.row + 0.5f
+        if (t.overheat > 0f) {
+            t.overheat -= dt
+            return
+        }
         val inRange = enemies.filter { hypot(it.x - cx, it.y - cy) <= t.range }
         if (inRange.isEmpty()) {
             t.beamTargets = emptyList()
@@ -695,13 +702,24 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         val extra = if (t.spec == 2) sortFor(inRange - primary, t, cx, cy).take(2) else emptyList()
         val targets = listOf(primary) + extra
         t.beamTargets = targets
-        t.heat = min(1f, t.heat + dt / (if (t.spec == 2) 1.2f else 2.5f))
+        t.heat = min(1f, t.heat + dt / (if (t.spec == 2) BEAM_HEAT_TIME_PRISM else BEAM_HEAT_TIME))
         t.aim = atan2(primary.y - cy, primary.x - cx)
-        val perSecond = t.damage * (1f + 5f * t.heat)
+        val perSecond = t.damage * (1f + 3f * t.heat)
         for (e in targets) {
-            var dmg = perSecond * dt
-            if (t.spec == 1) dmg += e.maxHp * 0.02f * (1 + t.stars) * dt
-            hit(e, dmg, t, flash = false)
+            hit(e, perSecond * dt, t, flash = false)
+            // Melter's burn is a flat share of max health: armour and Brittle Ice don't change it.
+            if (t.spec == 1 && e in enemies) hit(e, e.maxHp * 0.02f * (1f + 0.5f * t.stars) * dt, t, flash = false, pure = true)
+        }
+        // Holding full heat too long overheats the beam, so slowing a target can't keep it maxed forever.
+        if (t.heat >= 1f) {
+            t.hotTime += dt
+            if (t.hotTime >= BEAM_MAX_HOT) {
+                t.overheat = BEAM_COOLDOWN
+                t.heat = 0f
+                t.hotTime = 0f
+                t.beamTargets = emptyList()
+                effects += Fx(FxType.PULSE, cx, cy, 0.4f).also { it.radius = 0.6f; it.tint = TINT_WHITE }
+            }
         }
     }
 
@@ -778,11 +796,11 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     }
 
     /** Applies damage after armour and brittleness; handles kills and splitting. */
-    private fun hit(e: Enemy, amount: Float, tower: Tower, flash: Boolean = true) {
+    private fun hit(e: Enemy, amount: Float, tower: Tower, flash: Boolean = true, pure: Boolean = false) {
         if (e !in enemies) return
         var dmg = amount
-        if (e.brittleTime > 0f) dmg *= 1.6f
-        if (!tower.ignoresArmor && e.kind.armor > 0f) dmg = max(dmg * 0.2f, dmg - e.kind.armor)
+        if (!pure && e.brittleTime > 0f) dmg *= 1.6f
+        if (!pure && !tower.ignoresArmor && e.kind.armor > 0f) dmg = max(dmg * 0.2f, dmg - e.kind.armor)
         e.hp -= dmg
         if (flash) e.hitFlash = 0.1f
         if (e.hp > 0f) return
@@ -937,7 +955,11 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     companion object {
         private const val SAVE_VERSION = 3
         const val MAX_STARS = 5
-        const val MERGE_BASE_COST = 200
+        const val MERGE_BASE_COST = 300
+        private const val BEAM_HEAT_TIME = 3.5f
+        private const val BEAM_HEAT_TIME_PRISM = 2f
+        private const val BEAM_MAX_HOT = 2f
+        private const val BEAM_COOLDOWN = 1.5f
         /** Damage multiplier for each star rank. A merge more than doubles a tower. */
         val STAR_DAMAGE = floatArrayOf(1f, 2.5f, 6f, 14f, 32f, 70f)
         const val START_GOLD = 120

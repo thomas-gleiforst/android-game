@@ -276,8 +276,18 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
             drawEnemy(e, at(e.x, e.y) - Offset(0f, bob), cell)
         }
 
-        // Beams: thicker and whiter as they heat up.
+        // Beams: thicker and whiter as they heat up. An overheated beam vents steam.
         for (t in state.towers.values) {
+            if (t.overheat > 0f) {
+                val c = at(t.cell.col + 0.5f, t.cell.row + 0.5f)
+                for (i in 0 until 3) {
+                    val rise = ((time * 1.5 + i / 3.0) % 1.0).toFloat()
+                    drawCircle(
+                        Color.White.copy(alpha = 0.5f * (1f - rise)), radius = cell * (0.08f + 0.12f * rise),
+                        center = c + Offset(cell * 0.12f * (i - 1), -cell * 0.6f * rise),
+                    )
+                }
+            }
             if (t.beamTargets.isEmpty()) continue
             val from = at(t.cell.col + 0.5f, t.cell.row + 0.5f)
             val hot = t.heat
