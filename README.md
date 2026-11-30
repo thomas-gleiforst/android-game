@@ -14,6 +14,10 @@ Best scores are stored on the device and shown on the menu and in each game.
 
 Leaving a game (Menu button, back gesture, or switching apps) pauses it and saves it to the device, so it survives the app being closed. The menu marks those games with **Resume**, and you tap to continue. Finished games aren't saved.
 
+The screen stays awake while a game is open, and goes back to the phone's normal sleep timer after 5 minutes with nothing touching it, or when you leave the game.
+
+**Bug reports:** in any game, tap **Menu → Report a bug**. It takes a screenshot, pauses the game, copies a text report to the clipboard and opens the share sheet with the screenshot and a `.txt` file attached. The report holds the game's save (enough to restore that exact moment), best scores, the Hill Rider garage, app version, device, recent app events, the last crash if there was one, and the app's own system log. Nothing is sent anywhere unless you pick an app to share it with.
+
 ## Install on a phone or tablet
 
 Every merge to `main` publishes a fresh `game-lab.apk` to the [latest release](../../releases/latest) (direct link: `releases/latest/download/game-lab.apk`). Each open pull request also gets a test build at `releases/download/pr-<number>/game-lab.apk`, which is removed when the PR closes. Open that page on the device while signed in to GitHub, download the APK, and open it. Android will ask you once to allow installs from your browser.

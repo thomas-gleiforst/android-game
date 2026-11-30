@@ -2,6 +2,7 @@ package com.thomasgleiforst.androidgame
 
 import android.content.Context
 import com.thomasgleiforst.androidgame.cascade.CascadeState
+import com.thomasgleiforst.androidgame.common.GameLog
 import com.thomasgleiforst.androidgame.common.SavableGame
 import com.thomasgleiforst.androidgame.dodge.DodgeState
 import com.thomasgleiforst.androidgame.hillrider.HillRiderState
@@ -31,10 +32,16 @@ class GameSessions(context: Context) {
             Game.DODGE -> DodgeState()
             Game.CASCADE -> CascadeState()
         }
-        prefs.getString(game.name, null)?.let { state.loadFromString(it) }
+        prefs.getString(game.name, null)?.let {
+            if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")
+            else GameLog.log("Couldn't read the ${game.title} save, started fresh. Save was: $it")
+        }
         if (state.hasProgress) state.paused = true
         state
     }
+
+    /** The live state of [game], or null if it hasn't been opened since the app started. */
+    fun liveState(game: Game): SavableGame? = live[game]
 
     /** Whether the menu should offer to resume [game]. */
     fun inProgress(game: Game): Boolean {
@@ -45,6 +52,7 @@ class GameSessions(context: Context) {
     /** Called when leaving a game for the menu. */
     fun leave(game: Game) {
         val state = live[game] ?: return
+        GameLog.log("Left ${game.title}" + if (state.isGameOver) " (game over)" else "")
         if (state.isGameOver) state.reset() else if (state.hasProgress) state.paused = true
         save(game, state)
     }
