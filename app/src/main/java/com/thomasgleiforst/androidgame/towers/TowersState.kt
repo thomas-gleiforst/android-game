@@ -72,7 +72,7 @@ enum class EnemyKind(
     SWARM("Swarms", "Tiny crowds. Splash them!", 1.2f, 1.5f, 1, 0f, 1, 0.35f, 0.13f),
     TANK("Tanks", "Armour blocks weak hits. Use cannons or zaps", 11f, 0.7f, 8, 1.5f, 3, 3.5f, 0.3f),
     SPLITTER("Splitters", "Burst into two runners when popped", 7f, 1.0f, 5, 0f, 1, 3f, 0.26f),
-    HEALER("Healers", "Heal enemies around them. Pop them first", 6f, 1.0f, 6, 0f, 1, 3f, 0.24f),
+    HEALER("Healers", "Heal nearby enemies, but not each other. Freeze or pop them first", 6f, 1.0f, 6, 0f, 1, 3f, 0.24f),
     BOSS("Boss", "Huge, armoured, and costs 10 lives", 140f, 0.45f, 60, 2.5f, 10, 40f, 0.42f),
 }
 
@@ -101,6 +101,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         var brittleTime = 0f
         var hitFlash = 0f
         var healTimer = 1f
+        /** Set when healed, so several healers in a group don't stack their healing. */
+        var healedCooldown = 0f
         val speed: Float
             get() = kind.speed * when {
                 freezeTime > 0f -> 0f
@@ -494,15 +496,20 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                 place(e)
             }
         }
+        for (e in enemies) e.healedCooldown -= dt
         for (h in enemies) {
             if (h.kind != EnemyKind.HEALER) continue
             h.healTimer -= dt
-            if (h.healTimer > 0f) continue
-            h.healTimer = 1.5f
+            // A frozen healer can't heal.
+            if (h.healTimer > 0f || h.freezeTime > 0f) continue
+            h.healTimer = HEAL_INTERVAL
             var healed = false
             for (o in enemies) {
-                if (o === h || o.hp >= o.maxHp || hypot(o.x - h.x, o.y - h.y) > 1.4f) continue
-                o.hp = min(o.maxHp, o.hp + o.maxHp * 0.15f)
+                // Healers never heal each other, and each enemy takes at most one heal per interval.
+                if (o.kind == EnemyKind.HEALER || o.healedCooldown > 0f || o.hp >= o.maxHp) continue
+                if (hypot(o.x - h.x, o.y - h.y) > 1.4f) continue
+                o.hp = min(o.maxHp, o.hp + o.maxHp * 0.12f)
+                o.healedCooldown = HEAL_INTERVAL
                 healed = true
             }
             if (healed) effects += Fx(FxType.PULSE, h.x, h.y, 0.5f).also { it.radius = 1.4f; it.tint = TINT_HEAL }
@@ -820,6 +827,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         const val COIN_LIFE = 7f
         private const val DART_SPEED = 10f
         private const val SHELL_TIME = 0.45f
+        private const val HEAL_INTERVAL = 1.5f
 
         const val TINT_WHITE = 0
         const val TINT_GOLD = 1
@@ -859,11 +867,19 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                     repeat(groups) {
                         val kind = kinds[rnd.nextInt(kinds.size)]
                         val share = budget / groups
-                        val count = max(1, (share / kind.budget).toInt())
+                        var count = max(1, (share / kind.budget).toInt())
+                        if (kind == EnemyKind.HEALER) {
+                            // A few healers support a crowd; a big pack of them is just a wall.
+                            val healers = min(count, 2 + n / 20)
+                            val escorts = ((count - healers) * kind.budget / EnemyKind.GRUNT.budget).toInt()
+                            if (escorts > 0) group(EnemyKind.GRUNT, escorts, 0.5f)
+                            count = healers
+                        }
                         val gap = when (kind) {
                             EnemyKind.SWARM -> 0.15f
                             EnemyKind.RUNNER -> 0.4f
                             EnemyKind.TANK -> 1.3f
+                            EnemyKind.HEALER -> 1.6f
                             else -> 0.7f
                         } * (if (n > 25) 0.8f else 1f)
                         group(kind, count, gap)

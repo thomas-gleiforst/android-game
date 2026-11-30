@@ -207,4 +207,31 @@ class TowersStateTest {
         assertFalse(s.loadFromString("1 100 20 3 0.0 0 0.0 0 0"))
         assertEquals(0, s.wave)
     }
+
+    @Test
+    fun healersDontStackOrHealEachOther() {
+        val s = TowersState()
+        s.startWaveForTest(1)
+        s.enemies.clear()
+        s.run(30f) // Let wave 1 finish spawning so only our enemies are on the field.
+        s.enemies.clear()
+        fun at(kind: EnemyKind, distance: Float) = TowersState.Enemy(kind, kind.hp * 10f, 1).also {
+            it.distance = distance; it.hp = it.maxHp / 2f; s.enemies += it
+        }
+        val grunt = at(EnemyKind.GRUNT, 5f)
+        val healers = (0 until 6).map { at(EnemyKind.HEALER, 5f + it * 0.05f) }
+        s.run(1.4f)
+        assertEquals(grunt.maxHp * 0.62f, grunt.hp, 0.01f)
+        healers.forEach { assertEquals(it.maxHp / 2f, it.hp, 0.01f) }
+    }
+
+    @Test
+    fun laterWavesCapHealers() {
+        for (n in 11..80) {
+            val s = TowersState()
+            s.startWaveForTest(n - 1)
+            val healers = s.nextWavePreview().firstOrNull { it.first == EnemyKind.HEALER }?.second ?: 0
+            assertTrue("wave $n has $healers healers", healers <= 3 * (2 + n / 20))
+        }
+    }
 }
