@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 
 class HillRiderStateTest {
 
@@ -290,6 +291,27 @@ class HillRiderStateTest {
         assertFalse(s.isGameOver)
     }
     @Test
+    fun aSlowCarFarOutStillMoves() {
+        // Far from the start a float can't hold a slow car's tiny moves, which used to freeze
+        // it in place on slippery ground: gas and reverse both did nothing.
+        val s = HillRiderState().apply { nextMap = HillMap.MEADOW; reset() }
+        // Level ground a long way out.
+        val at = (2000 until 8000).map { it * 0.5f }.first { x ->
+            (-1..1).all { abs(HillMap.MEADOW.slope(x + it)) < 0.15f }
+        }
+        s.placeAt(at)
+        run(s, 2f)
+        val stopped = s.carX
+        s.gas = true
+        run(s, 1.5f)
+        assertTrue("gas moved ${s.carX - stopped} at $stopped", s.carX - stopped > 0.5f)
+        s.gas = false
+        s.brake = true
+        run(s, 4f)
+        assertTrue("reverse got back to ${s.carX} from $stopped", s.carX < stopped)
+    }
+
+    @Test
     fun everyMapStaysUnderSixtyDegrees() {
         for (m in HillMap.entries) {
             var x = 0f
@@ -322,6 +344,19 @@ class HillRiderStateTest {
         val meadow = distance(HillMap.MEADOW)
         assertTrue(distance(HillMap.MUD) < meadow)
         assertTrue(distance(HillMap.ICE) < meadow)
+    }
+
+    @Test
+    fun theSnowMapMixesDeepSnowAndIce() {
+        val m = HillMap.ICE
+        val xs = (0 until 2000).map { it.toFloat() }
+        val icy = xs.count { m.icy(it) }
+        assertTrue("icy metres: $icy", icy in 600..1400)
+        val ice = xs.first { m.icy(it) }
+        val snow = xs.first { it > 30f && !m.icy(it) }
+        assertTrue(m.gripAt(ice) < 0.3f && m.dragAt(ice) == 0f)
+        assertTrue(m.dragAt(snow) > 0.2f)
+        assertFalse(HillMap.MEADOW.icy(ice))
     }
 
     @Test
