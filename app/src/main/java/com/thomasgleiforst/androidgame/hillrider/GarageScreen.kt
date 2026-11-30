@@ -6,7 +6,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,6 +57,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.min
 
@@ -72,7 +75,7 @@ private class Drag(val part: Part, val turn: Int, val from: Placed?) {
 /** Where the grid sits inside its canvas. */
 private class GridGeometry(size: IntSize, val cols: Int, val rows: Int) {
     // Leave room below the bottom row for big wheels, and a little all round.
-    val cell = min(size.width / (cols + 1f), size.height / (rows + 2.2f))
+    val cell = min(size.width / (cols + 0.6f), size.height / (rows + 2.2f))
     val left = (size.width - cols * cell) / 2f
     val bottom = size.height - cell * 1.6f
     val origin = Offset(left, bottom)
@@ -103,6 +106,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
     var tip by remember { mutableStateOf<String?>(null) }
     var buying by remember { mutableStateOf<Part?>(null) }
     var pickingCar by remember { mutableStateOf(false) }
+    var helping by remember { mutableStateOf(false) }
     var gridRoot by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
     var overlayRoot by remember { mutableStateOf(Offset.Zero) }
@@ -244,11 +248,9 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                 }
             }
 
-            val palette = @Composable {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
+            /** The parts to pick from: wrapped beside the grid, or one scrolling row under it. */
+            val palette = @Composable { oneRow: Boolean ->
+                val tiles = @Composable {
                     Part.entries.forEach { part ->
                         val owned = garage.owns(part)
                         PartTile(
@@ -262,6 +264,8 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                                     buying = part
                                 }
                             },
+                            // In a scrolling row, sideways swipes scroll; drag up to pick a part.
+                            upOnly = oneRow,
                             onDragStart = { at ->
                                 if (owned) drag = Drag(part, 0, null).also { it.at = at }
                             },
@@ -273,6 +277,14 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         )
                     }
                     EraserTile(selected = erasing) { erasing = !erasing }
+                }
+                if (oneRow) {
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) { tiles() }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) { tiles() }
                 }
             }
 
@@ -290,21 +302,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         problems.forEach { Text(it, color = Bad, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     }
                     if (runInProgress) Text("Changes apply from your next run.", color = Muted, fontSize = 12.sp)
-                    if (garage.map != HillMap.MEADOW) {
-                        Text(
-                            "Building for ${garage.map.title}: parts and build limit are unlocked separately on each map.",
-                            color = Muted, fontSize = 12.sp,
-                        )
-                    }
-                    Text(
-                        "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it, or a flex " +
-                            "joint to choose floppy, soft, medium or stiff. " +
-                            "Drag a part off the grid to remove it. Each part uses build points (the number on " +
-                            "its tile); spend coins on a higher build limit or on new parts. " +
-                            "Tap the Car button at the top to switch between up to ${Garage.SLOTS} cars; each remembers its own best.",
-                        color = Muted, fontSize = 12.sp,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         garage.nextLimitPrice?.let { price ->
                             OutlinedButton(
                                 onClick = { if (garage.raiseLimit()) version++ },
@@ -312,6 +310,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                             ) { Text("Build limit +${Garage.LIMIT_STEP}  ● $price", fontSize = 13.sp) }
                         }
                         TextButton(onClick = { edit(Design.STARTER) }) { Text("Reset car") }
+                        TextButton(onClick = { helping = true }) { Text("Help ?") }
                     }
                 }
             }
@@ -330,7 +329,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                                 .padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            palette()
+                            palette(false)
                             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { info() }
                         }
                     }
@@ -338,16 +337,17 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
             } else {
                 Column(Modifier.fillMaxSize()) {
                     header()
+                    // The grid takes whatever the compact panel below leaves.
                     grid(Modifier.fillMaxWidth().weight(1f))
                     Column(
                         Modifier
                             .fillMaxWidth()
-                            .padding(8.dp)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                             .background(Panel, RoundedCornerShape(12.dp))
                             .padding(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        palette()
+                        palette(true)
                         info()
                     }
                 }
@@ -360,6 +360,23 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
             val cell = geometry().cell.takeIf { it > 0f } ?: 40.dp.toPx()
             drawPartIcon(d.part, d.turn, d.at - overlayRoot + Offset(0f, -cell * GHOST_LIFT), cell, fit = false)
         }
+    }
+
+    if (helping) {
+        AlertDialog(
+            onDismissRequest = { helping = false },
+            title = { Text("Building your car") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Drag parts onto the grid, or pick one and tap squares. Drag a part off the grid to remove it.")
+                    Text("Tap a wedge to turn it, or a flex joint to choose floppy, soft, medium or stiff.")
+                    Text("Each part uses build points (the number on its tile). Spend coins on a higher build limit or on new parts.")
+                    Text("Parts and the build limit are unlocked separately on each map. You're building for ${garage.map.title}.")
+                    Text("Tap the Car button at the top to switch between up to ${Garage.SLOTS} cars. Each remembers its own best.")
+                }
+            },
+            confirmButton = { TextButton(onClick = { helping = false }) { Text("Got it") } },
+        )
     }
 
     if (pickingCar) {
@@ -454,6 +471,7 @@ private fun PartTile(
     owned: Boolean,
     selected: Boolean,
     onTap: () -> Unit,
+    upOnly: Boolean,
     onDragStart: (Offset) -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
@@ -467,13 +485,25 @@ private fun PartTile(
             .border(2.dp, if (selected) Gold else Color.Transparent, shape)
             .onGloballyPositioned { root = it.positionInRoot() }
             .pointerInput(owned) { detectTapGestures { onTap() } }
-            .pointerInput(owned) {
-                detectDragGestures(
-                    onDragStart = { onDragStart(root + it) },
-                    onDrag = { change, delta -> change.consume(); onDrag(delta) },
-                    onDragEnd = onDragEnd,
-                    onDragCancel = onDragEnd,
-                )
+            .pointerInput(owned, upOnly) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    var picked = false
+                    val start = awaitTouchSlopOrCancellation(down.id) { change, over ->
+                        // Leave sideways swipes to the scrolling row.
+                        if (!upOnly || abs(over.y) > abs(over.x)) {
+                            change.consume()
+                            picked = true
+                        }
+                    } ?: return@awaitEachGesture
+                    if (!picked) return@awaitEachGesture
+                    onDragStart(root + start.position)
+                    drag(start.id) { change ->
+                        onDrag(change.positionChange())
+                        change.consume()
+                    }
+                    onDragEnd()
+                }
             }
             .padding(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

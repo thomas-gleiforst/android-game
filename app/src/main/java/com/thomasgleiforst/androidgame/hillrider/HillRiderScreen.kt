@@ -49,6 +49,7 @@ import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import kotlin.math.floor
 import kotlin.math.min
+import kotlin.math.sin
 
 
 @Composable
@@ -103,6 +104,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             fun sx(x: Float) = (x - camera[0]) * ppm + size.width * 0.45f
             fun sy(y: Float) = size.height * 0.55f - (y - camera[1]) * ppm
 
+            if (state.map == HillMap.ICE) drawSnowfall(camera[0], ppm)
             drawTerrain(state.map, ppm, camera[0], ::sx, ::sy)
 
             // Distance posts every 50 m.
@@ -324,13 +326,38 @@ private fun DrawScope.drawTerrain(
     var x = left
     path.moveTo(sx(x), size.height)
     while (x <= right) {
-        val y = sy(map.height(x))
-        path.lineTo(sx(x), y)
-        if (x == left) top.moveTo(sx(x), y) else top.lineTo(sx(x), y)
+        path.lineTo(sx(x), sy(map.height(x)))
         x += 0.25f
     }
     path.lineTo(sx(right), size.height)
     path.close()
     drawPath(path, Color(map.ground))
-    drawPath(top, Color(map.top), style = Stroke(width = ppm * 0.35f))
+    // The surface, in runs of one colour (snow and ice alternate on the snow map).
+    var start = left
+    while (start <= right) {
+        val colour = map.topAt(start)
+        val icy = map.icy(start)
+        val top = Path()
+        top.moveTo(sx(start), sy(map.height(start)))
+        var end = start
+        while (end <= right && map.topAt(end) == colour) {
+            end += 0.25f
+            top.lineTo(sx(end), sy(map.height(end)))
+        }
+        drawPath(top, Color(colour), style = Stroke(width = ppm * if (map == HillMap.ICE && !icy) 0.55f else 0.35f))
+        if (icy) drawPath(top, Color(0x99FFFFFF), style = Stroke(width = ppm * 0.06f))
+        start = end
+    }
+}
+
+/** Snow drifting down across the sky. */
+private fun DrawScope.drawSnowfall(camX: Float, ppm: Float) {
+    val t = (System.nanoTime() / 1_000_000L % 100_000L) / 1000f
+    for (i in 0 until 70) {
+        val seed = i * 7919
+        val speed = 0.06f + (seed % 13) / 200f
+        val fx = ((seed % 997) / 997f * size.width - camX * ppm * 0.3f + sin(t * 0.7f + i) * 20f).mod(size.width)
+        val fy = ((seed % 787) / 787f + t * speed).mod(1f) * size.height
+        drawCircle(Color(0xCCFFFFFF), radius = 2.5f + (seed % 5), center = Offset(fx, fy))
+    }
 }

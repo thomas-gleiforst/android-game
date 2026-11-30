@@ -32,10 +32,11 @@ enum class HillMap(
         "Meadow", "Rolling green hills",
         sky = 0xFF4FC3F7, horizon = 0xFFB3E5FC, ground = 0xFF8D6E63, top = 0xFF7CB342,
     ),
+    /** Deep snow that bogs you down, broken up by sheets of slick blue ice. */
     ICE(
-        "Ice", "Frozen hills. Wheels slip and slide",
-        grip = 0.35f, scrape = 0.3f, reward = 2,
-        sky = 0xFF90A4AE, horizon = 0xFFE3F2FD, ground = 0xFF78909C, top = 0xFFE1F5FE,
+        "Snow & ice", "Deep snow bogs you down. Blue ice has almost no grip",
+        grip = 0.85f, scrape = 0.6f, drag = 0.28f, reward = 2,
+        sky = 0xFF5C6B7A, horizon = 0xFFDDE6EE, ground = 0xFF3E5566, top = 0xFFFFFFFF,
     ),
     MUD(
         "Mud", "Thick mud drags at your wheels",
@@ -66,6 +67,19 @@ enum class HillMap(
 
     fun slope(x: Float): Float = (height(x + 0.02f) - height(x - 0.02f)) / 0.04f
 
+    /** True on a sheet of ice: on [ICE], stretches of the hills alternate with deep snow. */
+    fun icy(x: Float): Boolean {
+        if (this != ICE || x < 25f) return false
+        val k = floor(x / ICE_PATCH).toInt()
+        return noise(k * 3 + 1) < 0.5f
+    }
+
+    fun gripAt(x: Float) = if (icy(x)) 0.18f else grip
+    fun dragAt(x: Float) = if (icy(x)) 0f else drag
+    fun scrapeAt(x: Float) = if (icy(x)) 0.12f else scrape
+    /** The colour of the ground's surface at [x]. */
+    fun topAt(x: Float): Long = if (icy(x)) 0xFF4FC3F7 else top
+
     companion object {
         /** Distance on a map that unlocks the next one. */
         const val UNLOCK_DISTANCE = 1000
@@ -84,6 +98,7 @@ enum class HillMap(
             return v - floor(v)
         }
 
+        private const val ICE_PATCH = 22f
         private const val HOLE_SPACING = 18f
 
         /** How deep the pothole at [x] is (0 away from holes). */
