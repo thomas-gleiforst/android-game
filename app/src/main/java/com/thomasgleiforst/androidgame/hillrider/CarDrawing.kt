@@ -80,6 +80,19 @@ fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
             drawRect(Color(0xFFE65100), Offset(c.x - h * 0.9f, c.y - h * 0.1f), Size(s * 0.9f, s * 0.12f))
             drawRect(Color(0xFF424242), Offset(c.x + h * 0.25f, c.y - h * 0.98f), Size(s * 0.2f, s * 0.14f))
         }
+        Part.REVERSE_GEAR -> {
+            // A gearbox: a cog with an R on it.
+            drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
+            for (i in 0 until 8) {
+                val a = i * PI.toFloat() / 4f
+                drawLine(color, c, c + Offset(cos(a), sin(a)) * (s * 0.42f), s * 0.12f)
+            }
+            drawCircle(color, s * 0.3f, c)
+            val r = s * 0.11f
+            drawLine(Color.White, c + Offset(-r * 0.7f, r * 1.2f), c + Offset(-r * 0.7f, -r * 1.2f), s * 0.06f)
+            drawArc(Color.White, -90f, 180f, false, c + Offset(-r * 1.2f, -r * 1.2f), Size(r * 1.6f, r * 1.2f), style = Stroke(s * 0.06f))
+            drawLine(Color.White, c + Offset(-r * 0.1f, 0f), c + Offset(r * 0.6f, r * 1.2f), s * 0.06f)
+        }
         Part.GYRO -> {
             drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
             drawCircle(color, s * 0.34f, c, style = Stroke(s * 0.08f))

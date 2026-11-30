@@ -295,7 +295,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         Text(
                             "Weight ${car.totalMass.toInt()} kg  ·  Pull ${"%.1f".format(car.engineForce / car.totalMass)} m/s²  ·  " +
                                 "Top ${(car.topSpeed * 3.6f).toInt()} km/h  ·  Fuel ${(car.fuelCapacity / car.burnRate).toInt()} s  ·  " +
-                                "Air tilt ${"%.1f".format(car.airTorque / car.inertia)}",
+                                "Air tilt ${"%.1f".format(car.airTorque / car.inertia)}  ·  Reverse ${(car.reverseSpeed * 3.6f).toInt()} km/h",
                             color = Muted, fontSize = 13.sp,
                         )
                     } else {

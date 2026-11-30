@@ -182,7 +182,9 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 
         Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 32.dp)) {
             frame
-            if (!state.isGameOver && state.stalling) {
+            if (state.idle) {
+                Button(onClick = { state.giveUp() }) { Text("Stuck? End run", fontSize = 16.sp) }
+            } else if (!state.isGameOver && state.stalling) {
                 Text("Stuck? Hold left to back up and try again", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             } else if (!state.isGameOver && state.distance < 5) {
                 Text("Hold right: gas    Hold left: brake", color = Color.White, fontSize = 14.sp)
