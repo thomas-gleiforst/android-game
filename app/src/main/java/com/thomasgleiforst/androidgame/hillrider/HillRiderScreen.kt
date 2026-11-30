@@ -319,34 +319,40 @@ private fun DrawScope.drawTerrain(
     sx: (Float) -> Float,
     sy: (Float) -> Float,
 ) {
-    val left = camX - size.width * 0.45f / ppm - 1f
+    // Sample the ground at fixed world positions so its outline doesn't shimmer as the
+    // camera moves.
+    val step = 0.25f
+    val left = floor((camX - size.width * 0.45f / ppm - 1f) / step) * step
     val right = left + size.width / ppm + 2f
-    val path = Path()
-    val top = Path()
-    var x = left
-    path.moveTo(sx(x), size.height)
-    while (x <= right) {
-        path.lineTo(sx(x), sy(map.height(x)))
-        x += 0.25f
-    }
-    path.lineTo(sx(right), size.height)
-    path.close()
-    drawPath(path, Color(map.ground))
-    // The surface, in runs of one colour (snow and ice alternate on the snow map).
-    var start = left
-    while (start <= right) {
-        val colour = map.topAt(start)
-        val icy = map.icy(start)
-        val top = Path()
-        top.moveTo(sx(start), sy(map.height(start)))
-        var end = start
-        while (end <= right && map.topAt(end) == colour) {
-            end += 0.25f
-            top.lineTo(sx(end), sy(map.height(end)))
+    fun outline(from: Float, to: Float): Path {
+        val p = Path()
+        p.moveTo(sx(from), sy(map.height(from)))
+        var x = (floor(from / step) + 1f) * step
+        while (x < to) {
+            p.lineTo(sx(x), sy(map.height(x)))
+            x += step
         }
-        drawPath(top, Color(colour), style = Stroke(width = ppm * if (map == HillMap.ICE && !icy) 0.55f else 0.35f))
-        if (icy) drawPath(top, Color(0x99FFFFFF), style = Stroke(width = ppm * 0.06f))
-        start = end
+        p.lineTo(sx(to), sy(map.height(to)))
+        return p
+    }
+    val ground = outline(left, right)
+    ground.lineTo(sx(right), size.height)
+    ground.lineTo(sx(left), size.height)
+    ground.close()
+    drawPath(ground, Color(map.ground))
+    val thick = if (map == HillMap.ICE) 0.55f else 0.35f
+    drawPath(outline(left, right), Color(map.top), style = Stroke(width = ppm * thick))
+    if (map != HillMap.ICE) return
+    // Sheets of ice over the snow, cut exactly at each patch's edges.
+    val first = floor(left / HillMap.ICE_PATCH).toInt()
+    val last = floor(right / HillMap.ICE_PATCH).toInt()
+    for (k in first..last) {
+        if (!map.icyPatch(k)) continue
+        val from = maxOf(left, k * HillMap.ICE_PATCH)
+        val to = minOf(right, (k + 1) * HillMap.ICE_PATCH)
+        val sheet = outline(from, to)
+        drawPath(sheet, Color(HillMap.ICE_COLOUR), style = Stroke(width = ppm * thick))
+        drawPath(sheet, Color(0x99FFFFFF), style = Stroke(width = ppm * 0.06f))
     }
 }
 

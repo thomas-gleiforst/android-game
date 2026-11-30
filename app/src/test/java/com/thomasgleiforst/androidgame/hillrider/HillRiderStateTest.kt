@@ -352,11 +352,18 @@ class HillRiderStateTest {
         val xs = (0 until 2000).map { it.toFloat() }
         val icy = xs.count { m.icy(it) }
         assertTrue("icy metres: $icy", icy in 600..1400)
-        val ice = xs.first { m.icy(it) }
-        val snow = xs.first { it > 30f && !m.icy(it) }
+        val ice = xs.first { m.icy(it) } + 5f
+        val snow = xs.first { it > 30f && !m.icy(it) } + 5f
         assertTrue(m.gripAt(ice) < 0.3f && m.dragAt(ice) == 0f)
         assertTrue(m.dragAt(snow) > 0.2f)
         assertFalse(HillMap.MEADOW.icy(ice))
+        // Grip and drag change smoothly at the edges, so wheels don't lurch.
+        var x = 0f
+        while (x < 2000f) {
+            assertEquals(m.gripAt(x), m.gripAt(x + 0.01f), 0.01f)
+            assertEquals(m.dragAt(x), m.dragAt(x + 0.01f), 0.01f)
+            x += 0.01f
+        }
     }
 
     @Test

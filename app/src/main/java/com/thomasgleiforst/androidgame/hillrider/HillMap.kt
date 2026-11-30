@@ -68,17 +68,32 @@ enum class HillMap(
     fun slope(x: Float): Float = (height(x + 0.02f) - height(x - 0.02f)) / 0.04f
 
     /** True on a sheet of ice: on [ICE], stretches of the hills alternate with deep snow. */
-    fun icy(x: Float): Boolean {
-        if (this != ICE || x < 25f) return false
+    fun icy(x: Float): Boolean = icyPatch(floor(x / ICE_PATCH).toInt())
+
+    /** Whether ice patch [k] (from k × [ICE_PATCH] to the next) is ice rather than snow. */
+    fun icyPatch(k: Int): Boolean = this == ICE && k * ICE_PATCH >= 25f && noise(k * 3 + 1) < 0.5f
+
+    /**
+     * How icy the ground is at [x], from 0 (snow) to 1 (ice). It changes over a short stretch
+     * at each edge, so wheels don't lurch as grip and drag jump.
+     */
+    fun iciness(x: Float): Float {
+        if (this != ICE) return 0f
         val k = floor(x / ICE_PATCH).toInt()
-        return noise(k * 3 + 1) < 0.5f
+        val here = if (icyPatch(k)) 1f else 0f
+        val u = x - k * ICE_PATCH
+        return when {
+            u < EDGE / 2f -> mix(if (icyPatch(k - 1)) 1f else 0f, here, 0.5f + u / EDGE)
+            u > ICE_PATCH - EDGE / 2f -> mix(here, if (icyPatch(k + 1)) 1f else 0f, (u - ICE_PATCH + EDGE / 2f) / EDGE)
+            else -> here
+        }
     }
 
-    fun gripAt(x: Float) = if (icy(x)) 0.18f else grip
-    fun dragAt(x: Float) = if (icy(x)) 0f else drag
-    fun scrapeAt(x: Float) = if (icy(x)) 0.12f else scrape
+    fun gripAt(x: Float) = mix(grip, ICE_GRIP, iciness(x))
+    fun dragAt(x: Float) = mix(drag, 0f, iciness(x))
+    fun scrapeAt(x: Float) = mix(scrape, ICE_SCRAPE, iciness(x))
     /** The colour of the ground's surface at [x]. */
-    fun topAt(x: Float): Long = if (icy(x)) 0xFF4FC3F7 else top
+    fun topAt(x: Float): Long = if (icy(x)) ICE_COLOUR else top
 
     companion object {
         /** Distance on a map that unlocks the next one. */
@@ -98,7 +113,15 @@ enum class HillMap(
             return v - floor(v)
         }
 
-        private const val ICE_PATCH = 22f
+        /** Length of each stretch of snow or ice on the snow map. */
+        const val ICE_PATCH = 22f
+        /** Length of the change from snow to ice. */
+        private const val EDGE = 1.5f
+        private const val ICE_GRIP = 0.18f
+        private const val ICE_SCRAPE = 0.12f
+        const val ICE_COLOUR = 0xFF4FC3F7
+
+        private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)
         private const val HOLE_SPACING = 18f
 
         /** How deep the pothole at [x] is (0 away from holes). */
