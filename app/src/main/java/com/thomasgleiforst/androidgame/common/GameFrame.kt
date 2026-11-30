@@ -9,19 +9,37 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 
-/** Full-screen container for a game with a "Menu" button and back-gesture handling. */
+/** How long the screen stays awake in a game with nothing touching it. */
+private const val AWAKE_WITHOUT_TOUCH_MS = 5 * 60_000L
+
+/**
+ * Full-screen container for a game with a "Menu" button and back-gesture handling.
+ * It keeps the screen awake while you play, and lets the phone sleep as usual once nothing
+ * has touched the screen for a few minutes. When a bug reporter is provided, the Menu
+ * button opens a small menu with "Report a bug".
+ */
 @Composable
 fun GameFrame(
     onExit: () -> Unit,
@@ -29,21 +47,67 @@ fun GameFrame(
     content: @Composable BoxScope.() -> Unit,
 ) {
     BackHandler(onBack = onExit)
+    val touch = remember { TouchClock() }
+    KeepScreenAwake(touch)
     Box(
         Modifier
             .fillMaxSize()
             .background(background)
+            // Watches touches without taking them away from the game.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        touch.lastTouch = System.currentTimeMillis()
+                        touch.held = event.changes.any { it.pressed }
+                    }
+                }
+            }
     ) {
         content()
-        TextButton(
-            onClick = onExit,
-            modifier = Modifier
+        val report = LocalBugReport.current
+        var menuOpen by remember { mutableStateOf(false) }
+        Box(
+            Modifier
                 .safeDrawingPadding()
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
-                .background(Color(0x66000000), RoundedCornerShape(50)),
         ) {
-            Text("Menu", color = Color.White)
+            TextButton(
+                onClick = { if (report == null) onExit() else { menuOpen = true } },
+                modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(50)),
+            ) {
+                Text("Menu", color = Color.White)
+            }
+            if (report != null) {
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Back to menu") }, onClick = { menuOpen = false; onExit() })
+                    DropdownMenuItem(text = { Text("Report a bug") }, onClick = { menuOpen = false; report() })
+                }
+            }
+        }
+    }
+}
+
+private class TouchClock {
+    @Volatile var lastTouch = System.currentTimeMillis()
+    @Volatile var held = false
+}
+
+@Composable
+private fun KeepScreenAwake(touch: TouchClock) {
+    val view = LocalView.current
+    LaunchedEffect(view) {
+        try {
+            while (true) {
+                val now = System.currentTimeMillis()
+                if (touch.held) touch.lastTouch = now
+                view.keepScreenOn = now - touch.lastTouch < AWAKE_WITHOUT_TOUCH_MS
+                delay(1_000)
+            }
+        } finally {
+            // Leaving the game (or the app) hands sleep back to the phone's own setting.
+            view.keepScreenOn = false
         }
     }
 }

@@ -6,12 +6,17 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.thomasgleiforst.androidgame.dodge.DodgeScreen
 import com.thomasgleiforst.androidgame.cascade.CascadeScreen
+import com.thomasgleiforst.androidgame.common.BugReport
+import com.thomasgleiforst.androidgame.common.GameLog
+import com.thomasgleiforst.androidgame.common.LocalBugReport
 import com.thomasgleiforst.androidgame.common.PrefsStore
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.GarageScreen
@@ -25,6 +30,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        BugReport.installCrashCatcher(applicationContext)
+        GameLog.log(if (savedInstanceState == null) "App started" else "App restored")
         sessions = GameSessions(applicationContext)
         garage = Garage(PrefsStore(applicationContext, "hill_rider_garage"))
         enableEdgeToEdge()
@@ -33,31 +40,64 @@ class MainActivity : ComponentActivity() {
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
                 var inGarage by rememberSaveable { mutableStateOf(false) }
                 val game = current?.let { name -> Game.entries.firstOrNull { it.name == name } }
+                LaunchedEffect(game, inGarage) {
+                    GameLog.log("Screen: " + (game?.title ?: "Main menu") + if (inGarage && game != null) " garage" else "")
+                }
                 val exit = {
                     game?.let { sessions.leave(it) }
                     current = null
                 }
-                if (game == Game.HILL_RIDER && inGarage) {
-                    val rider = sessions.hillRider
-                    GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
-                        garage.sendTo(rider)
-                        // Nothing to lose yet: start straight away with the new car.
-                        if (!rider.hasProgress || rider.isGameOver) rider.reset()
-                        inGarage = false
-                    }
-                } else when (game) {
-                    null -> MenuScreen(inProgress = sessions::inProgress, onPlay = { current = it.name })
-                    Game.HILL_RIDER -> {
+                CompositionLocalProvider(LocalBugReport provides game?.let { g -> { sendReport(g) } }) {
+                    if (game == Game.HILL_RIDER && inGarage) {
                         val rider = sessions.hillRider
-                        // Pick up garage changes made before this run started.
-                        if (!rider.hasProgress && garage.changes(rider)) rider.reset()
-                        HillRiderScreen(rider, garage, onGarage = { inGarage = true }, onExit = exit)
+                        GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
+                            garage.sendTo(rider)
+                            // Nothing to lose yet: start straight away with the new car.
+                            if (!rider.hasProgress || rider.isGameOver) rider.reset()
+                            inGarage = false
+                        }
+                    } else when (game) {
+                        null -> MenuScreen(inProgress = sessions::inProgress, onPlay = { current = it.name })
+                        Game.HILL_RIDER -> {
+                            val rider = sessions.hillRider
+                            // Pick up garage changes made before this run started.
+                            if (!rider.hasProgress && garage.changes(rider)) rider.reset()
+                            HillRiderScreen(rider, garage, onGarage = { inGarage = true }, onExit = exit)
+                        }
+                        Game.DROP_MERGE -> MergeScreen(sessions.merge, onExit = exit)
+                        Game.TINY_TOWERS -> TowersScreen(sessions.towers, onExit = exit)
+                        Game.DODGE -> DodgeScreen(sessions.dodge, onExit = exit)
+                        Game.CASCADE -> CascadeScreen(sessions.cascade, onExit = exit)
                     }
-                    Game.DROP_MERGE -> MergeScreen(sessions.merge, onExit = exit)
-                    Game.TINY_TOWERS -> TowersScreen(sessions.towers, onExit = exit)
-                    Game.DODGE -> DodgeScreen(sessions.dodge, onExit = exit)
-                    Game.CASCADE -> CascadeScreen(sessions.cascade, onExit = exit)
                 }
+            }
+        }
+    }
+
+    /** Shares a screenshot and the details needed to look into a problem in [game]. */
+    private fun sendReport(game: Game) {
+        GameLog.log("Bug report from ${game.title}")
+        BugReport.send(this, "Game Lab bug report: ${game.title}") {
+            val state = sessions.liveState(game)
+            // Taken after the screenshot, so the report shows the game as it was.
+            state?.let { if (it.hasProgress && !it.isGameOver) it.paused = true }
+            buildString {
+                appendLine("== ${game.title} ==")
+                if (state != null) {
+                    appendLine("In progress: ${state.hasProgress}, game over: ${state.isGameOver}")
+                    appendLine("Save (restores this exact moment):")
+                    appendLine(state.saveToString())
+                }
+                appendLine()
+                appendLine("== Best scores ==")
+                appendLine(BugReport.prefsDump(this@MainActivity, "high_scores"))
+                if (game == Game.HILL_RIDER) {
+                    appendLine()
+                    appendLine("== Hill Rider garage (cars, parts, coins) ==")
+                    appendLine(BugReport.prefsDump(this@MainActivity, "hill_rider_garage"))
+                }
+                appendLine()
+                append(BugReport.commonDetails(this@MainActivity))
             }
         }
     }
