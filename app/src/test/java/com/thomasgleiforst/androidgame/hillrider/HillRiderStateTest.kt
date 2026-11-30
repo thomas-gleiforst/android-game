@@ -289,6 +289,51 @@ class HillRiderStateTest {
         assertFalse(s.loadFromString("2 0 0 0.45 10.0"))
         assertFalse(s.isGameOver)
     }
+    @Test
+    fun everyMapStaysUnderSixtyDegrees() {
+        for (m in HillMap.entries) {
+            var x = 0f
+            while (x < 4000f) {
+                assertTrue("${m.title} at $x: slope ${m.slope(x)}", kotlin.math.abs(m.slope(x)) < 1.73f)
+                x += 0.05f
+            }
+        }
+    }
+
+    @Test
+    fun theStarterCarCanGetGoingOnEveryMap() {
+        for (m in HillMap.entries) {
+            val s = HillRiderState().apply { nextMap = m; reset() }
+            run(s, 2f)
+            assertFalse("${m.title}: ${s.end}", s.isGameOver)
+            s.gas = true
+            run(s, 6f)
+            assertTrue("${m.title} went ${s.distance}", s.distance > 30)
+        }
+    }
+
+    @Test
+    fun iceIsSlipperyAndMudIsSlow() {
+        fun distance(m: HillMap): Int {
+            val s = HillRiderState().apply { nextMap = m; reset(); gas = true }
+            run(s, 5f)
+            return s.distance
+        }
+        val meadow = distance(HillMap.MEADOW)
+        assertTrue(distance(HillMap.MUD) < meadow)
+        assertTrue(distance(HillMap.ICE) < meadow)
+    }
+
+    @Test
+    fun theMapSurvivesASave() {
+        val s = HillRiderState().apply { nextMap = HillMap.RAMPS; reset() }
+        s.gas = true
+        run(s, 2f)
+        val copy = HillRiderState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(HillMap.RAMPS, copy.map)
+        assertEquals(s.carX, copy.carX, 0f)
+    }
 }
 
 /** Sample cars for tests. */
@@ -342,4 +387,5 @@ object Designs {
     )
 
     val all = mapOf("bendy" to bendy, "bridge" to bridge, "articulated" to articulated, "starter" to Design.STARTER, "sprung" to sprung, "tank" to tank, "monster" to monster, "long" to long)
+
 }

@@ -163,9 +163,9 @@ class GarageTest {
     fun eachCarHasItsOwnBest() {
         val store = MapStore()
         val g = Garage(store)
-        assertTrue(g.submitBest(0, 120))
-        assertFalse(g.submitBest(0, 80))
-        assertTrue(g.submitBest(1, 60))
+        assertTrue(g.recordRun(HillMap.MEADOW, 0, 120).carBest)
+        assertFalse(g.recordRun(HillMap.MEADOW, 0, 80).carBest)
+        assertTrue(g.recordRun(HillMap.MEADOW, 1, 60).carBest)
         assertEquals(120, Garage(store).best(0))
         assertEquals(60, g.best(1))
         assertEquals(0, g.best(2))
@@ -183,5 +183,68 @@ class GarageTest {
         assertTrue(copy.loadFromString(rider.saveToString()))
         assertEquals(3, copy.slot)
         assertEquals(3, copy.nextSlot)
+    }
+
+    @Test
+    fun reachingTheDistanceUnlocksTheNextMap() {
+        val g = Garage(MapStore())
+        assertTrue(g.unlocked(HillMap.MEADOW))
+        assertFalse(g.unlocked(HillMap.ICE))
+        g.selectMap(HillMap.ICE)
+        assertEquals(HillMap.MEADOW, g.map)
+        assertNull(g.recordRun(HillMap.MEADOW, 0, 999).unlockedMap)
+        assertEquals(HillMap.ICE, g.recordRun(HillMap.MEADOW, 0, 1000).unlockedMap)
+        assertNull(g.recordRun(HillMap.MEADOW, 0, 1200).unlockedMap)
+        assertFalse(g.unlocked(HillMap.MUD))
+        assertEquals(HillMap.MUD, g.recordRun(HillMap.ICE, 0, 1001).unlockedMap)
+        g.selectMap(HillMap.MUD)
+        assertEquals(HillMap.MUD, g.map)
+    }
+
+    @Test
+    fun oldBestsCountForTheMeadowOnce() {
+        val g = Garage(MapStore())
+        g.importOldBest(1500)
+        assertTrue(g.unlocked(HillMap.ICE))
+        assertEquals(1500, g.mapBest(HillMap.MEADOW))
+        g.importOldBest(3000)
+        assertEquals(1500, g.mapBest(HillMap.MEADOW))
+    }
+
+    @Test
+    fun partsAndBuildLimitAreUnlockedPerMap() {
+        val g = Garage(MapStore())
+        g.addCoins(10_000)
+        assertTrue(g.unlock(Part.SPRING))
+        assertTrue(g.raiseLimit())
+        val sprung = Design.STARTER.with(Placed(0, 3, Part.SPRING))
+        g.saveDesign(sprung)
+        g.recordRun(HillMap.MEADOW, 0, 1000)
+        g.selectMap(HillMap.ICE)
+        assertFalse(g.owns(Part.SPRING))
+        assertEquals(0, g.limitLevel)
+        // The car is kept, but can't go on the ice until its parts are bought there too.
+        assertEquals(sprung, g.design)
+        assertTrue(g.problems(sprung).any { "Spring" in it })
+        val rider = HillRiderState()
+        assertFalse(g.sendTo(rider))
+        assertEquals(Design.STARTER, rider.nextDesign)
+        assertEquals(Garage.NO_SLOT, rider.nextSlot)
+        assertEquals(HillMap.ICE, rider.nextMap)
+        assertTrue(g.unlock(Part.SPRING))
+        assertTrue(g.problems(sprung).none { "Not unlocked" in it })
+        g.selectMap(HillMap.MEADOW)
+        assertTrue(g.owns(Part.SPRING))
+        assertEquals(1, g.limitLevel)
+    }
+
+    @Test
+    fun bestsAreKeptPerMap() {
+        val g = Garage(MapStore())
+        g.recordRun(HillMap.MEADOW, 0, 1200)
+        assertTrue(g.recordRun(HillMap.ICE, 0, 300).carBest)
+        assertEquals(1200, g.best(0, HillMap.MEADOW))
+        assertEquals(300, g.best(0, HillMap.ICE))
+        assertEquals(300, g.mapBest(HillMap.ICE))
     }
 }

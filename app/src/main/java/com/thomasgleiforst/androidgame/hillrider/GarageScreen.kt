@@ -290,6 +290,12 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         problems.forEach { Text(it, color = Bad, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     }
                     if (runInProgress) Text("Changes apply from your next run.", color = Muted, fontSize = 12.sp)
+                    if (garage.map != HillMap.MEADOW) {
+                        Text(
+                            "Building for ${garage.map.title}: parts and build limit are unlocked separately on each map.",
+                            color = Muted, fontSize = 12.sp,
+                        )
+                    }
                     Text(
                         "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it, or a flex " +
                             "joint to choose floppy, soft, medium or stiff. " +

@@ -50,11 +50,7 @@ class MainActivity : ComponentActivity() {
                     Game.HILL_RIDER -> {
                         val rider = sessions.hillRider
                         // Pick up garage changes made before this run started.
-                        val built = garage.drivable()
-                        if (!rider.hasProgress && built != null && (rider.design != built || rider.slot != garage.selected)) {
-                            garage.sendTo(rider)
-                            rider.reset()
-                        }
+                        if (!rider.hasProgress && garage.changes(rider)) rider.reset()
                         HillRiderScreen(rider, garage, onGarage = { inGarage = true }, onExit = exit)
                     }
                     Game.DROP_MERGE -> MergeScreen(sessions.merge, onExit = exit)
