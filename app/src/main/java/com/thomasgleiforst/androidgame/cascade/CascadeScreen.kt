@@ -1,8 +1,6 @@
 package com.thomasgleiforst.androidgame.cascade
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +29,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerId
+import androidx.compose.ui.input.pointer.changedToDown
+import androidx.compose.ui.input.pointer.changedToUp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -132,28 +133,52 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
                     .fillMaxWidth()
                     .weight(1f)
                     .pointerInput(Unit) {
-                        detectTapGestures {
-                            if (state.isGameOver) state.reset() else act { state.rotate() }
+                        // Every finger is tracked on its own, so one can tap to rotate while another
+                        // swipes to move or drop. A short touch that barely moves is a tap.
+                        class Touch(val start: Offset, val time: Long) {
+                            var dx = 0f
+                            var dy = 0f
+                            var moved = false
+                            var dropped = false
                         }
-                    }
-                    .pointerInput(Unit) {
-                        val cell = min(size.width / state.columns.toFloat(), size.height / state.rows.toFloat())
-                        var dx = 0f
-                        var dy = 0f
-                        var dropped = false
-                        detectDragGestures(
-                            onDragStart = { dx = 0f; dy = 0f; dropped = false },
-                        ) { change, drag ->
-                            change.consume()
-                            dx += drag.x
-                            dy += drag.y
-                            // A firm downward swipe drops; sideways movement steps one cell at a time.
-                            if (!dropped && dy > cell * 2.5f && dy > abs(dx) * 1.5f) {
-                                dropped = true
-                                act { state.hardDrop() }
+                        val touches = mutableMapOf<PointerId, Touch>()
+                        val slop = viewConfiguration.touchSlop
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val cell = min(size.width / state.columns.toFloat(), size.height / state.rows.toFloat())
+                                for (change in event.changes) {
+                                    if (change.changedToDown()) {
+                                        touches[change.id] = Touch(change.position, change.uptimeMillis)
+                                        change.consume()
+                                        continue
+                                    }
+                                    val t = touches[change.id] ?: continue
+                                    if (change.changedToUp()) {
+                                        touches.remove(change.id)
+                                        if (!t.moved && change.uptimeMillis - t.time < 400) {
+                                            if (state.isGameOver) state.reset() else act { state.rotate() }
+                                        }
+                                        change.consume()
+                                        continue
+                                    }
+                                    if (!change.pressed) { touches.remove(change.id); continue }
+                                    val delta = change.position - change.previousPosition
+                                    t.dx += delta.x
+                                    t.dy += delta.y
+                                    if (!t.moved && (change.position - t.start).getDistance() > slop) t.moved = true
+                                    change.consume()
+                                    if (!t.moved || t.dropped || state.isGameOver) continue
+                                    // A firm downward swipe drops; sideways movement steps one cell at a time.
+                                    if (t.dy > cell * 2.5f && t.dy > abs(t.dx) * 1.5f) {
+                                        t.dropped = true
+                                        act { state.hardDrop() }
+                                        continue
+                                    }
+                                    while (t.dx > cell * 0.8f) { state.moveRight(); t.dx -= cell * 0.8f }
+                                    while (t.dx < -cell * 0.8f) { state.moveLeft(); t.dx += cell * 0.8f }
+                                }
                             }
-                            while (!dropped && dx > cell * 0.8f) { state.moveRight(); dx -= cell * 0.8f }
-                            while (!dropped && dx < -cell * 0.8f) { state.moveLeft(); dx += cell * 0.8f }
                         }
                     }
             ) {
