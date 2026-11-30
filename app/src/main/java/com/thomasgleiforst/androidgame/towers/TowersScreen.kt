@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
@@ -76,6 +77,7 @@ private fun TowerType.color() = when (this) {
     TowerType.FROST -> Color(0xFF81D4FA)
     TowerType.ZAP -> Color(0xFF7E57C2)
     TowerType.MINT -> Color(0xFFFFC107)
+    TowerType.BEAM -> Color(0xFF00897B)
 }
 
 private fun EnemyKind.color() = when (this) {
@@ -254,12 +256,39 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
         }
 
         for (t in state.towers.values) {
-            drawTower(t.type, t.level, t.spec, at(t.cell.col + 0.5f, t.cell.row + 0.5f), cell, t.aim, t.flash)
+            drawTower(t.type, t.level, t.spec, at(t.cell.col + 0.5f, t.cell.row + 0.5f), cell, t.aim, t.flash, t.stars)
+        }
+
+        // In merge mode, the towers that can be merged in glow.
+        state.mergeFrom?.let { from ->
+            val source = state.towers[from] ?: return@let
+            val glow = (0.5f + 0.5f * sin(time * 8).toFloat())
+            for (t in state.mergeCandidates(source)) {
+                drawRoundRect(
+                    Gold.copy(alpha = 0.4f + 0.6f * glow), at(t.cell.col.toFloat(), t.cell.row.toFloat()), Size(cell, cell),
+                    CornerRadius(cell * 0.2f), style = Stroke(width = cell * (0.05f + 0.05f * glow)),
+                )
+            }
         }
 
         for (e in state.enemies) {
             val bob = abs(sin(e.distance * 7f)) * cell * 0.04f
             drawEnemy(e, at(e.x, e.y) - Offset(0f, bob), cell)
+        }
+
+        // Beams: thicker and whiter as they heat up.
+        for (t in state.towers.values) {
+            if (t.beamTargets.isEmpty()) continue
+            val from = at(t.cell.col + 0.5f, t.cell.row + 0.5f)
+            val hot = t.heat
+            val core = lerp(Color(0xFFFF7043), Color.White, hot)
+            for (e in t.beamTargets) {
+                val to = at(e.x, e.y)
+                val flicker = 1f + 0.15f * sin(time * 40 + e.distance).toFloat()
+                drawLine(Color(0xFFFF3D00).copy(alpha = 0.35f + 0.3f * hot), from, to, strokeWidth = cell * (0.08f + 0.14f * hot) * flicker, cap = StrokeCap.Round)
+                drawLine(core, from, to, strokeWidth = cell * (0.03f + 0.05f * hot), cap = StrokeCap.Round)
+                drawCircle(core.copy(alpha = 0.8f), radius = cell * (0.06f + 0.1f * hot) * flicker, center = to)
+            }
         }
 
         for (s in state.shots) {
@@ -369,7 +398,14 @@ private fun DrawScope.drawEffect(f: TowersState.Fx, cell: Float, measurer: TextM
 }
 
 /** Draws a tower centred on [center] in a cell of size [cell]. Also used for build-bar icons. */
-private fun DrawScope.drawTower(type: TowerType, level: Int, spec: Int, center: Offset, cell: Float, aim: Float, flash: Float) {
+private fun DrawScope.drawTower(
+    type: TowerType, level: Int, spec: Int, center: Offset, cellSize: Float, aim: Float, flash: Float, stars: Int = 0,
+) {
+    // Merged towers grow a little and get a coloured halo.
+    val cell = cellSize * (1f + 0.04f * stars)
+    if (stars > 0) {
+        drawCircle(StarHalo[min(stars, StarHalo.size) - 1].copy(alpha = 0.45f), radius = cellSize * 0.5f, center = center)
+    }
     val base = cell * 0.84f
     drawRoundRect(Color(0x55000000), center - Offset(base / 2f, base / 2f) + Offset(cell * 0.03f, cell * 0.05f), Size(base, base), CornerRadius(cell * 0.18f))
     drawRoundRect(Color(0xFF8D8A80), center - Offset(base / 2f, base / 2f), Size(base, base), CornerRadius(cell * 0.18f))
@@ -427,6 +463,20 @@ private fun DrawScope.drawTower(type: TowerType, level: Int, spec: Int, center: 
             drawCircle(Color(0xFFFFE082), radius = cell * 0.16f * pulse, center = center, style = Stroke(width = cell * 0.04f))
             drawRect(Color(0xFFFF8F00), center - Offset(cell * 0.03f, cell * 0.1f), Size(cell * 0.06f, cell * 0.2f))
         }
+        TowerType.BEAM -> {
+            barrel(aim, 0.34f, 0.12f, Color(0xFF004D40))
+            drawCircle(color, radius = cell * 0.25f, center = center)
+            drawCircle(Color(0xFF004D40), radius = cell * 0.25f, center = center, style = Stroke(width = cell * 0.04f))
+            val lens = if (spec == 2) Color(0xFFE1BEE7) else Color(0xFFFF7043)
+            drawCircle(lens, radius = cell * 0.12f, center = center + dir * (cell * 0.05f))
+            drawCircle(Color.White.copy(alpha = 0.7f), radius = cell * 0.045f, center = center + dir * (cell * 0.05f) - Offset(cell * 0.04f, cell * 0.04f))
+        }
+    }
+    if (stars > 0) {
+        // Gold stars along the top for merged towers.
+        for (i in 0 until stars) {
+            drawStar(center + Offset((i - (stars - 1) / 2f) * cellSize * 0.17f, -cellSize * 0.36f), cellSize * 0.09f)
+        }
     }
     // Level pips along the bottom of the base.
     val pips = min(level, 3)
@@ -436,6 +486,21 @@ private fun DrawScope.drawTower(type: TowerType, level: Int, spec: Int, center: 
             center = center + Offset((i - (pips - 1) / 2f) * cell * 0.14f, cell * 0.33f),
         )
     }
+}
+
+private val StarHalo = listOf(Color(0xFFFFD54F), Color(0xFF4FC3F7), Color(0xFFBA68C8), Color(0xFFFF5252), Color(0xFFFFFFFF))
+
+private fun DrawScope.drawStar(center: Offset, radius: Float) {
+    val path = Path()
+    for (i in 0 until 10) {
+        val r = if (i % 2 == 0) radius else radius * 0.45f
+        val a = -PI.toFloat() / 2f + i * PI.toFloat() / 5f
+        val p = center + Offset(cos(a) * r, sin(a) * r)
+        if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
+    }
+    path.close()
+    drawPath(path, Gold)
+    drawPath(path, Color(0xFF8D6E00), style = Stroke(width = radius * 0.2f))
 }
 
 private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Float) {
@@ -520,7 +585,7 @@ private fun BuildBar(state: TowersState, frame: Long) {
             .padding(8.dp),
     ) {
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TowerType.entries.forEach { type ->
+            TowerType.shop.forEach { type ->
                 val chosen = state.buildType == type
                 val affordable = state.gold >= type.cost
                 Column(
@@ -563,7 +628,7 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Canvas(Modifier.size(36.dp)) {
-                drawTower(tower.type, tower.level, tower.spec, center, size.minDimension, tower.aim, 0f)
+                drawTower(tower.type, tower.level, tower.spec, center, size.minDimension * 0.9f, tower.aim, 0f, tower.stars)
             }
             Spacer(Modifier.width(8.dp))
             Column(Modifier.weight(1f)) {
@@ -591,7 +656,17 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
                     PanelButton(tower.type.specA, tower.type.specABlurb + "\n$specCost gold", state.gold >= specCost, weight = 1.4f) { state.specialize(cell, 1) }
                     PanelButton(tower.type.specB, tower.type.specBBlurb + "\n$specCost gold", state.gold >= specCost, weight = 1.4f) { state.specialize(cell, 2) }
                 }
-                else -> PanelButton("Fully upgraded", "", false) {}
+                state.mergeFrom == cell -> PanelButton("Cancel merge", "Tap a glowing tower", true, weight = 1.4f) { state.clearSelection() }
+                tower.canMerge -> {
+                    val cost = state.mergeCost(tower)
+                    val ready = state.mergeCandidates(tower).size
+                    PanelButton(
+                        "Merge → " + "★".repeat(tower.stars + 1),
+                        "$cost gold\n" + if (ready > 0) "$ready to merge with" else "Needs another",
+                        ready > 0 && state.gold >= cost, weight = 1.4f,
+                    ) { state.startMerge(cell) }
+                }
+                else -> PanelButton("Max stars", "", false) {}
             }
             if (tower.usesTargeting) {
                 PanelButton("Target", tower.targeting.label, true, weight = 0.8f) { state.cycleTargeting(cell) }

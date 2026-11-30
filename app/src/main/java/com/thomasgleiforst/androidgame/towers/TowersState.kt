@@ -14,7 +14,11 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
-/** The five kinds of tower. Each has three levels, then a choice of two specialisations. */
+/**
+ * The kinds of tower. Each has three levels, then a choice of two specialisations. Two
+ * specialised towers of the same type and star rank can then be merged into a starred one.
+ * New types go at the end: saves store the ordinal.
+ */
 enum class TowerType(
     val title: String,
     val blurb: String,
@@ -52,6 +56,17 @@ enum class TowerType(
         "Bank", "10% interest on your gold each wave",
         "Magnet", "Coins collect themselves, +50% value",
     ),
+    BEAM(
+        "Beam", "Locks on and heats up the longer it holds a target. Melts big enemies.", 90, 2.2f, 2.5f, 0f,
+        "Melter", "Also burns 2% of the target's max health per second",
+        "Prism", "Splits into three beams that heat up faster",
+    ),
+    ;
+
+    companion object {
+        /** Order of the build bar. */
+        val shop = listOf(DART, CANNON, FROST, ZAP, BEAM, MINT)
+    }
 }
 
 /** Enemy kinds, introduced over the first waves. */
@@ -72,7 +87,7 @@ enum class EnemyKind(
     SWARM("Swarms", "Tiny crowds. Splash them!", 1.2f, 1.5f, 1, 0f, 1, 0.35f, 0.13f),
     TANK("Tanks", "Armour blocks weak hits. Use cannons or zaps", 11f, 0.7f, 8, 1.5f, 3, 3.5f, 0.3f),
     SPLITTER("Splitters", "Burst into two runners when popped", 7f, 1.0f, 5, 0f, 1, 3f, 0.26f),
-    HEALER("Healers", "Heal nearby enemies, but not each other. Freeze or pop them first", 6f, 1.0f, 6, 0f, 1, 3f, 0.24f),
+    HEALER("Healers", "Heal nearby enemies. Freeze or pop them first", 6f, 1.0f, 6, 0f, 1, 3f, 0.24f),
     BOSS("Boss", "Huge, armoured, and costs 10 lives", 140f, 0.45f, 60, 2.5f, 10, 40f, 0.42f),
 }
 
@@ -116,13 +131,19 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         var level = 1
         /** 0 = none, 1 = A, 2 = B. */
         var spec = 0
-        var targeting = Targeting.FIRST
+        var targeting = if (type == TowerType.BEAM) Targeting.STRONG else Targeting.FIRST
         var cooldown = 0f
         var spent = type.cost
         /** Visual: angle of the barrel, and a short recoil flash after firing. */
         var aim = (Math.PI / 2).toFloat()
         var flash = 0f
         var kills = 0
+        /** Merge rank, 0..MAX_STARS. Each star multiplies damage. */
+        var stars = 0
+        /** Beam towers: current targets and how hot the beam is (0..1). */
+        var beamTargets: List<Enemy> = emptyList()
+        var heat = 0f
+        private val starMult get() = STAR_DAMAGE[stars]
 
         private val tier get() = min(level, 3) - 1
         val range: Float
@@ -130,11 +151,11 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                 type == TowerType.DART && spec == 2 -> 5f
                 type == TowerType.ZAP && spec == 1 -> type.range + 1.0f
                 else -> type.range + 0.3f * tier + (if (spec > 0) 0.2f else 0f)
-            }
+            } + 0.25f * stars
         val damage: Float
             get() {
                 val base = type.damage * listOf(1f, 1.6f, 2.4f)[tier]
-                return when {
+                return starMult * when {
                     spec == 0 -> base
                     type == TowerType.DART && spec == 2 -> base * 4f
                     type == TowerType.CANNON && spec == 2 -> base * 3f
@@ -152,12 +173,16 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                     else -> base
                 }
             }
-        val splash: Float get() = if (type != TowerType.CANNON) 0f else if (spec == 1) 1.5f else if (spec == 2) 0.75f else 0.9f + 0.1f * tier
-        val chain: Int get() = if (type != TowerType.ZAP) 0 else if (spec == 1) 8 else if (spec == 2) 1 else 3 + tier
-        val ignoresArmor: Boolean get() = type == TowerType.ZAP || (type == TowerType.DART && spec == 2) || (type == TowerType.CANNON && spec == 2)
-        val coinValue: Int get() = listOf(6, 10, 15)[tier].let { if (spec == 2) (it * 1.5f).roundToInt() else it }
-        val usesTargeting get() = type == TowerType.DART || type == TowerType.CANNON || type == TowerType.ZAP
-        val name get() = when (spec) { 1 -> type.specA; 2 -> type.specB; else -> type.title }
+        val splash: Float get() = 0.15f * stars + if (type != TowerType.CANNON) 0f else if (spec == 1) 1.5f else if (spec == 2) 0.75f else 0.9f + 0.1f * tier
+        val chain: Int get() = if (type != TowerType.ZAP) 0 else stars + if (spec == 1) 8 else if (spec == 2) 1 else 3 + tier
+        val ignoresArmor: Boolean
+            get() = type == TowerType.ZAP || type == TowerType.BEAM || (type == TowerType.DART && spec == 2) || (type == TowerType.CANNON && spec == 2)
+        val coinValue: Int get() = (listOf(6, 10, 15)[tier] * (1 + stars)).let { if (spec == 2) (it * 1.5f).roundToInt() else it }
+        /** Frost: how long a pulse freezes (Deep Freeze) and how much it slows. */
+        val freezeTime: Float get() = 0.7f + 0.15f * stars
+        val usesTargeting get() = type == TowerType.DART || type == TowerType.CANNON || type == TowerType.ZAP || type == TowerType.BEAM
+        val name get() = when (spec) { 1 -> type.specA; 2 -> type.specB; else -> type.title } + if (stars > 0) " " + "★".repeat(stars) else ""
+        val canMerge get() = spec > 0 && stars < MAX_STARS
     }
 
     /** A dart (homing) or a cannon shell (flies to a fixed spot). */
@@ -245,6 +270,9 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         private set
     var selected: Cell? = null
         private set
+    /** While set, the next tap on a matching tower merges it into this one. */
+    var mergeFrom: Cell? = null
+        private set
 
     private val queue = ArrayDeque<Pending>()
     private var spawnTimer = 0f
@@ -275,6 +303,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         seen.clear()
         buildType = TowerType.DART
         selected = null
+        mergeFrom = null
         banner = ""
         bannerTime = 0f
         say("Pick a tower below, then tap grass to build", 5f)
@@ -293,11 +322,54 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
 
     fun chooseBuild(type: TowerType) {
         selected = null
+        mergeFrom = null
         buildType = if (buildType == type) null else type
     }
 
     fun clearSelection() {
         selected = null
+        mergeFrom = null
+    }
+
+    fun mergeCost(tower: Tower): Int = MERGE_BASE_COST shl tower.stars
+
+    /** Towers that [tower] could absorb: same type, specialised, same star rank. */
+    fun mergeCandidates(tower: Tower): List<Tower> =
+        if (!tower.canMerge) emptyList()
+        else towers.values.filter { it !== tower && it.type == tower.type && it.spec > 0 && it.stars == tower.stars }
+
+    /** Starts merge mode from the tower at [cell]; the next tap picks the tower to absorb. */
+    fun startMerge(cell: Cell) {
+        val t = towers[cell] ?: return
+        if (!t.canMerge) return
+        val stars = if (t.stars == 0) "" else " ${"★".repeat(t.stars)}"
+        when {
+            mergeCandidates(t).isEmpty() -> say("Needs another max-level ${t.type.title}$stars to merge with", 3f)
+            gold < mergeCost(t) -> say("Merging costs ${mergeCost(t)} gold")
+            else -> {
+                mergeFrom = cell
+                say("Tap a glowing ${t.type.title} to merge it into this one", 4f)
+            }
+        }
+    }
+
+    private fun merge(into: Tower, other: Tower) {
+        val cost = mergeCost(into)
+        if (gold < cost) return
+        gold -= cost
+        towers.remove(other.cell)
+        into.stars++
+        into.spent += other.spent + cost
+        into.kills += other.kills
+        into.cooldown = 0f
+        selected = into.cell
+        val cx = into.cell.col + 0.5f
+        val cy = into.cell.row + 0.5f
+        effects += Fx(FxType.TRACER, other.cell.col + 0.5f, other.cell.row + 0.5f, 0.4f).also { it.x2 = cx; it.y2 = cy }
+        effects += Fx(FxType.PULSE, cx, cy, 0.7f).also { it.radius = 2f; it.tint = TINT_GOLD }
+        fxText(cx, cy - 0.3f, "★".repeat(into.stars) + " Merged!", TINT_GOLD)
+        shake = min(1f, shake + 0.2f)
+        say("Merged! Your ${into.type.title} now hits ${STAR_DAMAGE[into.stars].toInt()}× harder and the space is free", 3f)
     }
 
     /** A tap on the board, in cell coordinates. Collects coins, selects towers, or builds. */
@@ -315,6 +387,14 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     fun tap(cell: Cell) {
         if (isGameOver) return
         if (cell.col !in 0 until columns || cell.row !in 0 until rows) return
+        mergeFrom?.let { fromCell ->
+            mergeFrom = null
+            val from = towers[fromCell]
+            val target = towers[cell]
+            if (from != null && target != null && target in mergeCandidates(from)) merge(from, target)
+            else say("Merge cancelled")
+            return
+        }
         if (cell in towers) {
             selected = if (selected == cell) null else cell
             return
@@ -356,6 +436,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
 
     fun sell(cell: Cell) {
         val t = towers.remove(cell) ?: return
+        if (mergeFrom == cell) mergeFrom = null
         val value = sellValue(t)
         gold += value
         if (selected == cell) selected = null
@@ -378,6 +459,10 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             say("Early call: +$bonus gold")
         }
         startWave()
+    }
+
+    internal fun cheatGoldForTest(amount: Int) {
+        gold += amount
     }
 
     /** For tests: jump straight to wave [n] with an empty field. */
@@ -505,10 +590,10 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             h.healTimer = HEAL_INTERVAL
             var healed = false
             for (o in enemies) {
-                // Healers never heal each other, and each enemy takes at most one heal per interval.
-                if (o.kind == EnemyKind.HEALER || o.healedCooldown > 0f || o.hp >= o.maxHp) continue
+                // Each enemy takes at most one heal per interval, and healers heal each other weakly.
+                if (o === h || o.healedCooldown > 0f || o.hp >= o.maxHp) continue
                 if (hypot(o.x - h.x, o.y - h.y) > 1.4f) continue
-                o.hp = min(o.maxHp, o.hp + o.maxHp * 0.12f)
+                o.hp = min(o.maxHp, o.hp + o.maxHp * if (o.kind == EnemyKind.HEALER) 0.05f else 0.15f)
                 o.healedCooldown = HEAL_INTERVAL
                 healed = true
             }
@@ -520,6 +605,10 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         val waveActive = queue.isNotEmpty() || enemies.isNotEmpty()
         for (t in towers.values) {
             t.flash = max(0f, t.flash - dt)
+            if (t.type == TowerType.BEAM) {
+                updateBeam(t, dt)
+                continue
+            }
             t.cooldown -= dt
             if (t.cooldown > 0f) continue
             val cx = t.cell.col + 0.5f
@@ -539,7 +628,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                     for (e in inRange) {
                         hit(e, t.damage, t)
                         if (t.spec == 1 && e.kind != EnemyKind.BOSS) {
-                            e.freezeTime = max(e.freezeTime, 0.7f)
+                            e.freezeTime = max(e.freezeTime, t.freezeTime)
                         }
                         e.slowTime = 1.6f
                         e.slowFactor = if (e.kind == EnemyKind.BOSS) 0.75f else if (t.spec > 0) 0.4f else 0.55f - 0.05f * min(t.level - 1, 2)
@@ -586,8 +675,33 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                     t.aim = atan2(lead.second - cy, lead.first - cx)
                     shots += Shot(cx, cy, null, lead.first, lead.second, t, t.damage)
                 }
-                TowerType.MINT -> Unit
+                TowerType.MINT, TowerType.BEAM -> Unit
             }
+        }
+    }
+
+    /** Beams fire continuously; damage grows the longer they stay on the same target. */
+    private fun updateBeam(t: Tower, dt: Float) {
+        val cx = t.cell.col + 0.5f
+        val cy = t.cell.row + 0.5f
+        val inRange = enemies.filter { hypot(it.x - cx, it.y - cy) <= t.range }
+        if (inRange.isEmpty()) {
+            t.beamTargets = emptyList()
+            t.heat = max(0f, t.heat - dt)
+            return
+        }
+        val held = t.beamTargets.firstOrNull()?.takeIf { it in inRange }
+        val primary = held ?: pick(inRange, t, cx, cy).also { t.heat *= 0.4f }
+        val extra = if (t.spec == 2) sortFor(inRange - primary, t, cx, cy).take(2) else emptyList()
+        val targets = listOf(primary) + extra
+        t.beamTargets = targets
+        t.heat = min(1f, t.heat + dt / (if (t.spec == 2) 1.2f else 2.5f))
+        t.aim = atan2(primary.y - cy, primary.x - cx)
+        val perSecond = t.damage * (1f + 5f * t.heat)
+        for (e in targets) {
+            var dmg = perSecond * dt
+            if (t.spec == 1) dmg += e.maxHp * 0.02f * (1 + t.stars) * dt
+            hit(e, dmg, t, flash = false)
         }
     }
 
@@ -664,13 +778,13 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     }
 
     /** Applies damage after armour and brittleness; handles kills and splitting. */
-    private fun hit(e: Enemy, amount: Float, tower: Tower) {
+    private fun hit(e: Enemy, amount: Float, tower: Tower, flash: Boolean = true) {
         if (e !in enemies) return
         var dmg = amount
         if (e.brittleTime > 0f) dmg *= 1.6f
         if (!tower.ignoresArmor && e.kind.armor > 0f) dmg = max(dmg * 0.2f, dmg - e.kind.armor)
         e.hp -= dmg
-        e.hitFlash = 0.1f
+        if (flash) e.hitFlash = 0.1f
         if (e.hp > 0f) return
         enemies.remove(e)
         gold += e.reward
@@ -776,7 +890,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         out.int(towers.size)
         towers.values.forEach {
             out.int(it.cell.col).int(it.cell.row).int(it.type.ordinal).int(it.level).int(it.spec)
-                .int(it.targeting.ordinal).float(it.cooldown).int(it.spent).int(it.kills)
+                .int(it.targeting.ordinal).float(it.cooldown).int(it.spent).int(it.kills).int(it.stars)
         }
         out.int(enemies.size)
         enemies.forEach {
@@ -788,7 +902,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     }
 
     override fun load(input: SaveReader) {
-        check(input.int() == SAVE_VERSION)
+        val version = input.int()
+        check(version in 2..SAVE_VERSION)
         gold = input.int(); lives = input.int(); wave = input.int()
         countdown = input.float(); spawnTimer = input.float()
         waveHpScale = input.float(); waveRewardScale = input.float(); totalKills = input.int()
@@ -799,6 +914,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             val t = Tower(Cell(input.int(), input.int()), TowerType.entries[input.int()])
             t.level = input.int(); t.spec = input.int(); t.targeting = Targeting.entries[input.int()]
             t.cooldown = input.float(); t.spent = input.int(); t.kills = input.int()
+            if (version >= 3) t.stars = input.int()
             towers[t.cell] = t
         }
         enemies.clear()
@@ -815,10 +931,15 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         isGameOver = lives <= 0
         message = ""; messageTime = 0f; banner = ""; bannerTime = 0f; shake = 0f
         selected = null
+        mergeFrom = null
     }
 
     companion object {
-        private const val SAVE_VERSION = 2
+        private const val SAVE_VERSION = 3
+        const val MAX_STARS = 5
+        const val MERGE_BASE_COST = 200
+        /** Damage multiplier for each star rank. A merge more than doubles a tower. */
+        val STAR_DAMAGE = floatArrayOf(1f, 2.5f, 6f, 14f, 32f, 70f)
         const val START_GOLD = 120
         const val START_LIVES = 20
         const val FIRST_WAVE_DELAY = 25f
@@ -870,7 +991,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                         var count = max(1, (share / kind.budget).toInt())
                         if (kind == EnemyKind.HEALER) {
                             // A few healers support a crowd; a big pack of them is just a wall.
-                            val healers = min(count, 2 + n / 20)
+                            val healers = min(count, 3 + n / 15)
                             val escorts = ((count - healers) * kind.budget / EnemyKind.GRUNT.budget).toInt()
                             if (escorts > 0) group(EnemyKind.GRUNT, escorts, 0.5f)
                             count = healers
