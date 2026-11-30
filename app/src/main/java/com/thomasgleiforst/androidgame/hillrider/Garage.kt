@@ -2,7 +2,10 @@ package com.thomasgleiforst.androidgame.hillrider
 
 import com.thomasgleiforst.androidgame.common.KeyValueStore
 
-/** Hill Rider's wallet, unlocked parts, build limit and the car you built, kept in [store]. */
+/**
+ * Hill Rider's wallet, maps, cars and bests, kept in [store]. Coins and cars are shared, but
+ * each map has its own part unlocks and build limit, so a new map means buying parts again.
+ */
 class Garage(private val store: KeyValueStore) {
 
     init {
@@ -12,7 +15,19 @@ class Garage(private val store: KeyValueStore) {
 
     val coins get() = store.getInt(COINS, 0)
 
-    fun owns(part: Part) = part.price == 0 || store.getInt("part_${part.name}", 0) == 1
+    /** The map you're driving and building for. */
+    val map: HillMap get() = HillMap.entries.getOrElse(store.getInt(MAP, 0)) { HillMap.MEADOW }.takeIf { unlocked(it) } ?: HillMap.MEADOW
+
+    fun unlocked(m: HillMap) = m.ordinal <= store.getInt(MAPS_UNLOCKED, 0)
+
+    fun selectMap(m: HillMap) {
+        if (unlocked(m)) store.putInt(MAP, m.ordinal)
+    }
+
+    /** Meadow keeps the keys used before there were maps, so older saves carry over. */
+    private fun key(name: String, m: HillMap = map) = if (m == HillMap.MEADOW) name else "${m.name.lowercase()}_$name"
+
+    fun owns(part: Part, m: HillMap = map) = part.price == 0 || store.getInt(key("part_${part.name}", m), 0) == 1
 
     fun addCoins(amount: Int) {
         if (amount > 0) store.putInt(COINS, coins + amount)
@@ -22,7 +37,7 @@ class Garage(private val store: KeyValueStore) {
     fun unlock(part: Part): Boolean {
         if (owns(part)) return true
         if (!spend(part.price)) return false
-        store.putInt("part_${part.name}", 1)
+        store.putInt(key("part_${part.name}"), 1)
         return true
     }
 
@@ -31,7 +46,7 @@ class Garage(private val store: KeyValueStore) {
     val rows get() = ROWS
 
     /** How many times the build limit has been raised. */
-    val limitLevel get() = store.getInt(LIMIT, 0)
+    val limitLevel get() = store.getInt(key(LIMIT), 0)
 
     /** Build points a car may use. */
     val buildLimit get() = START_LIMIT + LIMIT_STEP * limitLevel
@@ -43,13 +58,15 @@ class Garage(private val store: KeyValueStore) {
     fun raiseLimit(): Boolean {
         val price = nextLimitPrice ?: return false
         if (!spend(price)) return false
-        store.putInt(LIMIT, limitLevel + 1)
+        store.putInt(key(LIMIT), limitLevel + 1)
         return true
     }
 
     /** Why [design] can't be driven, including going over the build limit. */
     fun problems(design: Design): List<String> = design.problems() + listOfNotNull(
-        (design.cost - buildLimit).takeIf { it > 0 }?.let { "$it points over the build limit" }
+        (design.cost - buildLimit).takeIf { it > 0 }?.let { "$it points over the build limit" },
+        design.parts.map { it.part }.distinct().filterNot { owns(it) }.takeIf { it.isNotEmpty() }
+            ?.let { locked -> "Not unlocked on ${map.title} yet: ${locked.joinToString { it.title }}" },
     )
 
     /** The saved car, if it's ready to drive. */
@@ -79,7 +96,7 @@ class Garage(private val store: KeyValueStore) {
         val n = store.getInt(sizeKey(slot), -1)
         if (n < 0) return Design.STARTER
         return Design.decode(List(n) { store.getInt(cellKey(slot, it), 0) })
-            .let { d -> Design.of(d.parts.filter { it.col < columns && it.row < rows && owns(it.part) }) }
+            .let { d -> Design.of(d.parts.filter { it.col < columns && it.row < rows }) }
     }
 
     fun saveDesign(design: Design, slot: Int = selected) {
@@ -88,22 +105,53 @@ class Garage(private val store: KeyValueStore) {
         store.putInt(sizeKey(slot), codes.size)
     }
 
-    /** Furthest distance driven with the car in [slot]. */
-    fun best(slot: Int) = store.getInt("car_best_$slot", 0)
+    /** Furthest distance driven with the car in [slot] on [m]. */
+    fun best(slot: Int, m: HillMap = map) = store.getInt(key("car_best_$slot", m), 0)
 
-    /** Records a run of [distance] metres for [slot]. Returns true if it beat that car's best. */
-    fun submitBest(slot: Int, distance: Int): Boolean {
-        if (slot !in 0 until SLOTS || distance <= best(slot)) return false
-        store.putInt("car_best_$slot", distance)
-        return true
+    /** Furthest distance driven on [m] with any car. */
+    fun mapBest(m: HillMap) = store.getInt("map_best_${m.name}", 0)
+
+    /**
+     * Carries over a best distance from before there were maps (all of it was on the Meadow),
+     * once, so it can unlock the next map.
+     */
+    fun importOldBest(distance: Int) {
+        if (store.getInt(IMPORTED_BEST, 0) == 1) return
+        store.putInt(IMPORTED_BEST, 1)
+        if (distance > 0) recordRun(HillMap.MEADOW, -1, distance)
     }
 
-    /** Puts the open car on the road from the rider's next run, if it's ready to drive. */
+    /** What a finished run achieved. */
+    data class RunResult(val carBest: Boolean, val mapBest: Boolean, val unlockedMap: HillMap?)
+
+    /** Records a run of [distance] metres with the car in [slot] on [m]. */
+    fun recordRun(m: HillMap, slot: Int, distance: Int): RunResult {
+        val carBest = slot in 0 until SLOTS && distance > best(slot, m)
+        if (carBest) store.putInt(key("car_best_$slot", m), distance)
+        val mapBest = distance > mapBest(m)
+        if (mapBest) store.putInt("map_best_${m.name}", distance)
+        val next = m.next?.takeIf { distance >= HillMap.UNLOCK_DISTANCE && !unlocked(it) }
+        if (next != null) store.putInt(MAPS_UNLOCKED, next.ordinal)
+        return RunResult(carBest, mapBest, next)
+    }
+
+    /**
+     * Puts the open car on the road on the current map from the rider's next run. If the car
+     * can't be driven here (say, its parts aren't unlocked on this map yet), the starter car
+     * goes instead, with no car slot, and this returns false.
+     */
     fun sendTo(rider: HillRiderState): Boolean {
-        val car = drivable() ?: return false
-        rider.nextDesign = car
-        rider.nextSlot = selected
-        return true
+        val car = drivable()
+        rider.nextDesign = car ?: Design.STARTER
+        rider.nextSlot = if (car != null) selected else NO_SLOT
+        rider.nextMap = map
+        return car != null
+    }
+
+    /** True if the rider's next run differs from what [sendTo] would set up. */
+    fun changes(rider: HillRiderState): Boolean {
+        sendTo(rider)
+        return rider.nextDesign != rider.design || rider.nextSlot != rider.slot || rider.nextMap != rider.map
     }
 
     // Slot 0 keeps the keys used before there were slots, so older saves carry over.
@@ -152,6 +200,9 @@ class Garage(private val store: KeyValueStore) {
         private const val LIMIT = "build_limit"
         private const val DESIGN_SIZE = "design_size"
         private const val SLOT = "car_slot"
+        private const val MAP = "map"
+        private const val MAPS_UNLOCKED = "maps_unlocked"
+        private const val IMPORTED_BEST = "imported_old_best"
         private const val REFUNDED = "refunded_v1_garage"
 
         const val COLUMNS = 12
@@ -161,6 +212,8 @@ class Garage(private val store: KeyValueStore) {
         const val MAX_LIMIT_LEVEL = 20
         /** How many cars you can keep. */
         const val SLOTS = 5
+        /** The slot of a run in the starter car, used when your own car can't go. */
+        const val NO_SLOT = -1
         private val OLD_AREA_PRICES = listOf(0, 120, 400, 900)
 
         private val OLD_PARTS = mapOf(

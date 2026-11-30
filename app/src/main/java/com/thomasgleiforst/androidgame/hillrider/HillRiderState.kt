@@ -53,6 +53,10 @@ class HillRiderState : SavableGame {
     var slot = 0
         private set
     var nextSlot = 0
+    /** The map this run is on, and the one to use from the next [reset]. */
+    var map = HillMap.MEADOW
+        private set
+    var nextMap = HillMap.MEADOW
     var car = Blueprint(design)
         private set
 
@@ -106,20 +110,22 @@ class HillRiderState : SavableGame {
     var coinsThisRun = 0
         private set
     /** Coins collected plus a distance bonus. */
-    val runEarnings get() = coinsThisRun + distance / 10
+    val runEarnings get() = coinsThisRun + distance / 10 * map.reward
 
     private var accumulator = 0f
     private var stoppedTime = 0f
     private var stuckTime = 0f
     private var stalledTime = 0f
     private var furthestX = 0f
+    /** The furthest the car has got this run; rolling back doesn't lower the score. */
+    private var maxX = 0f
 
     /** True while gas is held but the car isn't getting anywhere, before the run ends. */
     val stalling get() = stalledTime > 1.5f
 
     val carX get() = x
     val carY get() = y
-    val distance get() = max(0, (x - startX).toInt())
+    val distance get() = max(0, (maxX - startX).toInt())
 
     init {
         reset()
@@ -129,6 +135,7 @@ class HillRiderState : SavableGame {
         paused = false
         design = nextDesign
         slot = nextSlot
+        map = nextMap
         car = Blueprint(design)
         levelFlexJoints()
         placeCar()
@@ -140,6 +147,7 @@ class HillRiderState : SavableGame {
         stuckTime = 0f
         stalledTime = 0f
         furthestX = x
+        maxX = x
         gas = false
         brake = false
         fuelCans.clear()
@@ -195,7 +203,7 @@ class HillRiderState : SavableGame {
         }
         if (left == Float.MAX_VALUE) { left = 0f; bottom = 0f }
         val gx = START_X - left
-        val gy = terrainHeight(START_X) - bottom + 0.02f
+        val gy = map.height(START_X) - bottom + 0.02f
         val n = car.segments.size
         bx = FloatArray(n) { gx + car.segments[it].com.x }
         by = FloatArray(n) { gy + car.segments[it].com.y }
@@ -240,6 +248,7 @@ class HillRiderState : SavableGame {
             return
         }
         simulate(dt, controls = true)
+        maxX = max(maxX, x)
 
         if (gas && fuel > 0f && car.burnRate > 0f) {
             fuel = max(0f, fuel - dt * car.burnRate / car.fuelCapacity)
@@ -306,7 +315,7 @@ class HillRiderState : SavableGame {
             } ||
                 car.hubs.indices.any { hypot(hubX(it) - c.x, hubY(it) - c.y) < COIN_REACH + car.hubs[it].radius * 0.5f }
             if (hit) {
-                coinsThisRun += coinValue(c.x)
+                coinsThisRun += coinValue(c.x) * map.reward
                 coinIterator.remove()
             }
         }
@@ -321,13 +330,13 @@ class HillRiderState : SavableGame {
 
     override fun save(out: SaveWriter) {
         out.int(SAVE_VERSION)
-        out.int(nextSlot).int(slot)
+        out.int(nextSlot).int(slot).int(nextMap.ordinal).int(map.ordinal)
         nextDesign.save(out)
         design.save(out)
         for (b in car.segments.indices) out.float(bx[b]).float(by[b]).float(ba[b]).float(bvx[b]).float(bvy[b]).float(bw[b])
         out.float(startX)
         for (i in car.hubs.indices) out.float(hx[i]).float(hy[i]).float(hvx[i]).float(hvy[i])
-        out.float(fuel).float(nextCanX).float(stoppedTime).float(stuckTime).float(stalledTime).float(furthestX)
+        out.float(fuel).float(nextCanX).float(stoppedTime).float(stuckTime).float(stalledTime).float(furthestX).float(maxX)
         out.int(fuelCans.size)
         fuelCans.forEach { out.float(it) }
         out.int(coinsThisRun).float(nextCoinX).int(coins.size)
@@ -338,11 +347,14 @@ class HillRiderState : SavableGame {
         check(input.int() == SAVE_VERSION)
         val savedNextSlot = input.int()
         nextSlot = input.int()
+        val savedNextMap = HillMap.entries[input.int()]
+        nextMap = HillMap.entries[input.int()]
         val savedNext = Design.load(input)
         nextDesign = Design.load(input)
         reset()
         nextDesign = savedNext
         nextSlot = savedNextSlot
+        nextMap = savedNextMap
         for (b in car.segments.indices) {
             bx[b] = input.float(); by[b] = input.float(); ba[b] = input.float()
             bvx[b] = input.float(); bvy[b] = input.float(); bw[b] = input.float()
@@ -352,7 +364,7 @@ class HillRiderState : SavableGame {
             hx[i] = input.float(); hy[i] = input.float(); hvx[i] = input.float(); hvy[i] = input.float()
         }
         fuel = input.float(); nextCanX = input.float(); stoppedTime = input.float()
-        stuckTime = input.float(); stalledTime = input.float(); furthestX = input.float()
+        stuckTime = input.float(); stalledTime = input.float(); furthestX = input.float(); maxX = input.float()
         fuelCans.clear()
         repeat(input.int()) { fuelCans += input.float() }
         coinsThisRun = input.int()
@@ -378,10 +390,10 @@ class HillRiderState : SavableGame {
     /** How far a circle at (px, py) is inside the ground or the start wall; sets [nX], [nY]. */
     private fun penetration(px: Float, py: Float, r: Float): Float {
         var pen = -1f
-        val ground = terrainHeight(px)
+        val ground = map.height(px)
         // Slopes never pass 60°, so further than 2r above the ground can't touch.
         if (py - ground < 2f * r) {
-            val s = terrainSlope(px)
+            val s = map.slope(px)
             val len = sqrt(1f + s * s)
             nX = -s / len
             nY = 1f / len
@@ -618,12 +630,12 @@ class HillRiderState : SavableGame {
             val normal = max(0f, t.lambda / h + stop)
 
             if (t.hub < 0) {
-                val cap = SCRAPE * normal
+                val cap = SCRAPE * map.scrape * normal
                 push(tx, ty, (-vt / wt).coerceIn(-cap, cap))
                 continue
             }
             val part = hubs[t.hub].part
-            val grip = part.grip * normal
+            val grip = part.grip * map.grip * normal
             val share = h / rolling
             val j = when {
                 driving -> {
@@ -637,6 +649,11 @@ class HillRiderState : SavableGame {
                 else -> -vt * ROLLING / wt
             }
             push(tx, ty, j)
+            if (map.drag > 0f) {
+                // Mud: wheels plough through, losing speed the harder they press down.
+                val v = velocity().let { it.first * tx + it.second * ty }
+                push(tx, ty, (-v / wt).coerceIn(-map.drag * normal, map.drag * normal))
+            }
         }
     }
 
@@ -680,14 +697,14 @@ class HillRiderState : SavableGame {
             for (i in 0 until COINS_PER_GROUP) {
                 val cx = nextCoinX + i * 1.5f
                 val lift = 1.3f + 0.5f * sin(i / (COINS_PER_GROUP - 1f) * PI.toFloat())
-                coins += P(cx, terrainHeight(cx) + lift)
+                coins += P(cx, map.height(cx) + lift)
             }
             nextCoinX += COIN_SPACING
         }
     }
 
     companion object {
-        private const val SAVE_VERSION = 6
+        private const val SAVE_VERSION = 8
         private const val STALL_LIMIT = 6f
         private const val SETTLE_STEPS = 720
         const val START_X = 0f
@@ -710,14 +727,7 @@ class HillRiderState : SavableGame {
         /** Coins are worth more the further out they are. */
         fun coinValue(x: Float) = 1 + (x / 400f).toInt()
 
-        /** Ground height at [x]: flat start, then hills that grow with distance. */
-        fun terrainHeight(x: Float): Float {
-            val t = ((x - 12f) / 40f).coerceIn(0f, 1f)
-            val ramp = t * t * (3f - 2f * t)
-            val amp = min(4.5f, 1.2f + max(0f, x) / 300f)
-            return ramp * amp * (sin(x * 0.09f) + 0.6f * sin(x * 0.23f + 1.3f) + 0.25f * sin(x * 0.61f + 0.7f))
-        }
-
-        fun terrainSlope(x: Float): Float = (terrainHeight(x + 0.02f) - terrainHeight(x - 0.02f)) / 0.04f
+        /** Ground height at [x] on [map]. */
+        fun terrainHeight(x: Float, map: HillMap = HillMap.MEADOW) = map.height(x)
     }
 }

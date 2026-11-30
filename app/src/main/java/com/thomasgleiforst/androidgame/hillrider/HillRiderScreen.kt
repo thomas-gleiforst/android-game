@@ -1,6 +1,12 @@
 package com.thomasgleiforst.androidgame.hillrider
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Button
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.width
@@ -44,16 +50,13 @@ import com.thomasgleiforst.androidgame.common.rememberHighScores
 import kotlin.math.floor
 import kotlin.math.min
 
-private val Sky = Brush.verticalGradient(listOf(Color(0xFF4FC3F7), Color(0xFFB3E5FC)))
-private val Grass = Color(0xFF7CB342)
-private val Dirt = Color(0xFF8D6E63)
 
 @Composable
 fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit, onExit: () -> Unit) {
     val scores = rememberHighScores()
-    var best by remember { mutableIntStateOf(scores.best(Game.HILL_RIDER.name)) }
-    var newBest by remember { mutableStateOf(false) }
-    var newCarBest by remember { mutableStateOf(false) }
+    remember { garage.importOldBest(scores.best(Game.HILL_RIDER.name)) }
+    var result by remember { mutableStateOf<Garage.RunResult?>(null) }
+    var pickingMap by remember { mutableStateOf(false) }
     var wallet by remember { mutableIntStateOf(garage.coins) }
     // Camera, smoothed so bumps don't shake the view.
     val camera = remember { floatArrayOf(state.carX, state.carY) }
@@ -62,10 +65,8 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         val wasOver = state.isGameOver
         state.update(dt)
         if (!wasOver && state.isGameOver) {
-            val previous = best
-            best = scores.submit(Game.HILL_RIDER.name, state.distance)
-            newBest = best > previous
-            newCarBest = garage.submitBest(state.slot, state.distance)
+            scores.submit(Game.HILL_RIDER.name, state.distance)
+            result = garage.recordRun(state.map, state.slot, state.distance)
             garage.addCoins(state.runEarnings)
             wallet = garage.coins
         }
@@ -96,13 +97,13 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 }
         ) {
             frame
-            drawRect(Sky)
+            drawRect(Brush.verticalGradient(listOf(Color(state.map.sky), Color(state.map.horizon))))
             // Zoom out for long cars.
             val ppm = min(size.width, size.height) / maxOf(10f, state.car.span * 2.2f)
             fun sx(x: Float) = (x - camera[0]) * ppm + size.width * 0.45f
             fun sy(y: Float) = size.height * 0.55f - (y - camera[1]) * ppm
 
-            drawTerrain(ppm, camera[0], ::sx, ::sy)
+            drawTerrain(state.map, ppm, camera[0], ::sx, ::sy)
 
             // Distance posts every 50 m.
             val left = camera[0] - size.width * 0.45f / ppm
@@ -110,7 +111,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             var post = floor(left / 50f) * 50f
             while (post <= right) {
                 if (post > 0f) {
-                    val gy = HillRiderState.terrainHeight(post)
+                    val gy = state.map.height(post)
                     drawLine(Color.White, Offset(sx(post), sy(gy)), Offset(sx(post), sy(gy + 2f)), strokeWidth = ppm * 0.08f)
                     drawRect(Color.White, Offset(sx(post), sy(gy + 2f)), Size(ppm * 0.7f, ppm * 0.4f))
                 }
@@ -119,7 +120,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 
             for (can in state.fuelCans) {
                 if (can < left - 2f || can > right + 2f) continue
-                val gy = HillRiderState.terrainHeight(can)
+                val gy = state.map.height(can)
                 drawRoundRect(
                     Color(0xFFFFB300),
                     topLeft = Offset(sx(can) - ppm * 0.35f, sy(gy + 1.0f)),
@@ -159,8 +160,11 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         ) {
             frame
             Text("${state.distance} m", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text("Car ${state.slot + 1} best ${garage.best(state.slot)} m", color = Color.White, fontSize = 14.sp)
-            Text("Overall best $best m", color = Color.White, fontSize = 14.sp)
+            Text(
+                if (state.slot == Garage.NO_SLOT) "Starter car" else "Car ${state.slot + 1} best ${garage.best(state.slot, state.map)} m",
+                color = Color.White, fontSize = 14.sp,
+            )
+            Text("${state.map.title} best ${garage.mapBest(state.map)} m", color = Color.White, fontSize = 14.sp)
             Canvas(Modifier.padding(top = 8.dp).size(140.dp, 14.dp)) {
                 frame
                 drawRoundRect(Color(0x55000000), cornerRadius = CornerRadius(size.height / 2))
@@ -201,8 +205,8 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 )
                 Text(
                     "${state.distance} m" + when {
-                        newBest -> "  New best!"
-                        newCarBest -> "  New best for car ${state.slot + 1}!"
+                        result?.mapBest == true -> "  New ${state.map.title} best!"
+                        result?.carBest == true -> "  New best for car ${state.slot + 1}!"
                         else -> ""
                     },
                     color = Color.White, fontSize = 20.sp,
@@ -212,7 +216,18 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     "+${state.runEarnings} coins  (${state.coinsThisRun} picked up, ${state.distance / 10} distance bonus)",
                     color = Color(0xFFFFE082), fontSize = 15.sp, textAlign = TextAlign.Center,
                 )
-                Text("Car ${state.slot + 1} best ${garage.best(state.slot)} m  ·  Overall best $best m", color = Color.White, fontSize = 15.sp)
+                Text(
+                    (if (state.slot == Garage.NO_SLOT) "" else "Car ${state.slot + 1} best ${garage.best(state.slot, state.map)} m  ·  ") +
+                        "${state.map.title} best ${garage.mapBest(state.map)} m",
+                    color = Color.White, fontSize = 15.sp,
+                )
+                result?.unlockedMap?.let { m ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "New map unlocked: ${m.title}!\n${m.blurb}. Parts and build limit start over there.",
+                        color = Color(0xFFFFE082), fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
+                    )
+                }
                 Text("Wallet: $wallet", color = Color.White, fontSize = 15.sp)
                 Spacer(Modifier.height(16.dp))
                 Row {
@@ -231,13 +246,64 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             }
         }
         if (!state.isGameOver && !state.hasProgress && !state.paused) {
-            Button(
-                onClick = onGarage,
-                modifier = Modifier
+            Row(
+                Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
                     .padding(top = 8.dp),
-            ) { Text("Build your car  ● ${wallet}") }
+            ) {
+                Button(onClick = onGarage) { Text("Build your car  ● ${wallet}") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = { pickingMap = true }) { Text("Map: ${state.map.title}") }
+            }
+        }
+
+        if (pickingMap) {
+            AlertDialog(
+                onDismissRequest = { pickingMap = false },
+                title = { Text("Maps") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (m in HillMap.entries) {
+                            val open = garage.unlocked(m)
+                            val shape = RoundedCornerShape(10.dp)
+                            Column(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(if (m == state.map) 0xFF37474F else 0xFF263238), shape)
+                                    .border(2.dp, if (m == state.map) Color(0xFFFFE082) else Color.Transparent, shape)
+                                    .clickable(enabled = open) {
+                                        pickingMap = false
+                                        garage.selectMap(m)
+                                        val ownCar = garage.sendTo(state)
+                                        state.reset()
+                                        camera[0] = state.carX
+                                        camera[1] = state.carY
+                                        // Parts need unlocking again on a new map.
+                                        if (!ownCar) onGarage()
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(m.title, color = if (open) Color.White else Color.Gray, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text(
+                                        if (open) "Best ${garage.mapBest(m)} m" else "Locked",
+                                        color = if (open) Color(0xFFFFE082) else Color.Gray, fontSize = 14.sp,
+                                    )
+                                }
+                                Text(
+                                    if (open) m.blurb + if (m.reward > 1) ". Coins ×${m.reward}" else ""
+                                    else "Reach ${HillMap.UNLOCK_DISTANCE} m on ${HillMap.entries[m.ordinal - 1].title} to unlock",
+                                    color = Color(0xFFB0BEC5), fontSize = 12.sp,
+                                )
+                            }
+                        }
+                        Text("Each map has its own part unlocks and build limit.", color = Color(0xFFB0BEC5), fontSize = 12.sp)
+                    }
+                },
+                confirmButton = { TextButton(onClick = { pickingMap = false }) { Text("Close") } },
+            )
         }
 
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }
@@ -245,6 +311,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 }
 
 private fun DrawScope.drawTerrain(
+    map: HillMap,
     ppm: Float,
     camX: Float,
     sx: (Float) -> Float,
@@ -257,13 +324,13 @@ private fun DrawScope.drawTerrain(
     var x = left
     path.moveTo(sx(x), size.height)
     while (x <= right) {
-        val y = sy(HillRiderState.terrainHeight(x))
+        val y = sy(map.height(x))
         path.lineTo(sx(x), y)
         if (x == left) top.moveTo(sx(x), y) else top.lineTo(sx(x), y)
         x += 0.25f
     }
     path.lineTo(sx(right), size.height)
     path.close()
-    drawPath(path, Dirt)
-    drawPath(top, Grass, style = Stroke(width = ppm * 0.35f))
+    drawPath(path, Color(map.ground))
+    drawPath(top, Color(map.top), style = Stroke(width = ppm * 0.35f))
 }

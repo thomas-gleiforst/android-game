@@ -8,7 +8,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -103,6 +102,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
     /** A short note about the last part tapped, e.g. a flex joint's new setting. */
     var tip by remember { mutableStateOf<String?>(null) }
     var buying by remember { mutableStateOf<Part?>(null) }
+    var pickingCar by remember { mutableStateOf(false) }
     var gridRoot by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
     var overlayRoot by remember { mutableStateOf(Offset.Zero) }
@@ -141,7 +141,9 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
             val header = @Composable {
                 Column {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Garage", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        OutlinedButton(onClick = { pickingCar = true }) {
+                            Text("Car ${garage.selected + 1} ▾", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
                         Spacer(Modifier.width(12.dp))
                         Text("● ${garage.coins}", color = Gold, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
@@ -153,27 +155,6 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         )
                         Spacer(Modifier.width(12.dp))
                         Button(onClick = onDone, enabled = problems.isEmpty()) { Text(if (runInProgress) "Done" else "Drive") }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        for (slot in 0 until Garage.SLOTS) {
-                            SlotTile(
-                                slot = slot,
-                                selected = slot == garage.selected,
-                                saved = garage.hasCar(slot),
-                                best = garage.best(slot),
-                            ) {
-                                if (slot != garage.selected) {
-                                    val fresh = !garage.hasCar(slot)
-                                    garage.select(slot)
-                                    design = garage.design
-                                    tip = "Car ${slot + 1}" + if (fresh) ": a copy of your last car to tinker with" else ""
-                                    version++
-                                }
-                            }
-                        }
                     }
                 }
             }
@@ -309,12 +290,18 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         problems.forEach { Text(it, color = Bad, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     }
                     if (runInProgress) Text("Changes apply from your next run.", color = Muted, fontSize = 12.sp)
+                    if (garage.map != HillMap.MEADOW) {
+                        Text(
+                            "Building for ${garage.map.title}: parts and build limit are unlocked separately on each map.",
+                            color = Muted, fontSize = 12.sp,
+                        )
+                    }
                     Text(
                         "Drag parts onto the grid, or pick one and tap squares. Tap a wedge to turn it, or a flex " +
                             "joint to choose floppy, soft, medium or stiff. " +
                             "Drag a part off the grid to remove it. Each part uses build points (the number on " +
                             "its tile); spend coins on a higher build limit or on new parts. " +
-                            "Pick Car 1 to ${Garage.SLOTS} at the top to keep several cars; each remembers its own best.",
+                            "Tap the Car button at the top to switch between up to ${Garage.SLOTS} cars; each remembers its own best.",
                         color = Muted, fontSize = 12.sp,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,6 +360,37 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
             val cell = geometry().cell.takeIf { it > 0f } ?: 40.dp.toPx()
             drawPartIcon(d.part, d.turn, d.at - overlayRoot + Offset(0f, -cell * GHOST_LIFT), cell, fit = false)
         }
+    }
+
+    if (pickingCar) {
+        AlertDialog(
+            onDismissRequest = { pickingCar = false },
+            title = { Text("Your cars") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    version
+                    for (slot in 0 until Garage.SLOTS) {
+                        SlotTile(
+                            slot = slot,
+                            selected = slot == garage.selected,
+                            saved = garage.hasCar(slot),
+                            best = garage.best(slot),
+                        ) {
+                            if (slot != garage.selected) {
+                                val fresh = !garage.hasCar(slot)
+                                garage.select(slot)
+                                design = garage.design
+                                tip = "Car ${slot + 1}" + if (fresh) ": a copy of your last car to tinker with" else ""
+                                version++
+                            }
+                            pickingCar = false
+                        }
+                    }
+                    Text("An empty slot starts as a copy of the car you're on.", color = Muted, fontSize = 12.sp)
+                }
+            },
+            confirmButton = { TextButton(onClick = { pickingCar = false }) { Text("Close") } },
+        )
     }
 
     buying?.let { part ->
@@ -475,20 +493,21 @@ private fun PartTile(
     }
 }
 
-/** One saved car: its number and its best distance. */
+/** One saved car in the car picker: its number and its best distance. */
 @Composable
 private fun SlotTile(slot: Int, selected: Boolean, saved: Boolean, best: Int, onTap: () -> Unit) {
     val shape = RoundedCornerShape(10.dp)
-    Column(
+    Row(
         Modifier
-            .width(76.dp)
+            .fillMaxWidth()
             .background(if (selected) Color(0xFF37474F) else Color(0xFF263238), shape)
             .border(2.dp, if (selected) Gold else Color.Transparent, shape)
             .pointerInput(slot) { detectTapGestures { onTap() } }
-            .padding(horizontal = 6.dp, vertical = 3.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("Car ${slot + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text("Car ${slot + 1}", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
         Text(
             when {
                 best > 0 -> "Best $best m"
@@ -496,7 +515,7 @@ private fun SlotTile(slot: Int, selected: Boolean, saved: Boolean, best: Int, on
                 else -> "Empty"
             },
             color = if (best > 0) Gold else Muted,
-            fontSize = 10.sp,
+            fontSize = 14.sp,
         )
     }
 }
