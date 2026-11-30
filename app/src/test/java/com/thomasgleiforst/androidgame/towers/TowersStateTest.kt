@@ -150,8 +150,10 @@ class TowersStateTest {
             .filter { it !in s.pathCells }
             .sortedByDescending { cell -> s.pathCells.count { hypot(it.col - cell.col + 0f, it.row - cell.row + 0f) <= 2f } }
         val plan = listOf(TowerType.DART, TowerType.DART, TowerType.MINT, TowerType.CANNON, TowerType.FROST, TowerType.ZAP,
-            TowerType.DART, TowerType.CANNON, TowerType.MINT, TowerType.ZAP, TowerType.FROST, TowerType.CANNON, TowerType.ZAP, TowerType.DART)
+            TowerType.DART, TowerType.CANNON, TowerType.MINT, TowerType.BEAM, TowerType.ZAP, TowerType.FROST, TowerType.CANNON,
+            TowerType.BEAM, TowerType.ZAP, TowerType.DART)
         var step = 0
+        val mergeBot = true
         while (!s.isGameOver && s.wave < 60) {
             s.run(0.5f)
             s.coins.toList().forEach { s.tap(it.x, it.y) }
@@ -166,6 +168,13 @@ class TowersStateTest {
                     if (up != null && s.gold >= up) s.upgrade(t.cell)
                     val sp = s.specCost(t)
                     if (sp != null && s.gold >= sp) s.specialize(t.cell, 1 + step++ % 2)
+                } else if (mergeBot) {
+                    // Everything maxed: merge pairs, then rebuild in the freed space.
+                    val pair = s.towers.values.firstNotNullOfOrNull { a -> s.mergeCandidates(a).firstOrNull()?.let { a to it } }
+                    if (pair != null && s.gold >= s.mergeCost(pair.first)) {
+                        s.startMerge(pair.first.cell)
+                        s.tap(pair.second.cell)
+                    }
                 }
             }
         }
@@ -206,5 +215,105 @@ class TowersStateTest {
         val s = TowersState()
         assertFalse(s.loadFromString("1 100 20 3 0.0 0 0.0 0 0"))
         assertEquals(0, s.wave)
+    }
+
+    @Test
+    fun healersDontStackAndHealEachOtherWeakly() {
+        val s = TowersState()
+        s.startWaveForTest(1)
+        s.enemies.clear()
+        s.run(30f) // Let wave 1 finish spawning so only our enemies are on the field.
+        s.enemies.clear()
+        fun at(kind: EnemyKind, distance: Float) = TowersState.Enemy(kind, kind.hp * 10f, 1).also {
+            it.distance = distance; it.hp = it.maxHp / 2f; s.enemies += it
+        }
+        val grunt = at(EnemyKind.GRUNT, 5f)
+        val healers = (0 until 6).map { at(EnemyKind.HEALER, 5f + it * 0.05f) }
+        s.run(1.4f)
+        assertEquals(grunt.maxHp * 0.65f, grunt.hp, 0.01f)
+        healers.forEach { assertEquals(it.maxHp * 0.55f, it.hp, 0.01f) }
+    }
+
+    @Test
+    fun laterWavesCapHealers() {
+        for (n in 11..80) {
+            val s = TowersState()
+            s.startWaveForTest(n - 1)
+            val healers = s.nextWavePreview().firstOrNull { it.first == EnemyKind.HEALER }?.second ?: 0
+            assertTrue("wave $n has $healers healers", healers <= 3 * (3 + n / 15))
+        }
+    }
+
+    private fun maxedTower(s: TowersState, type: TowerType, cell: TowersState.Cell, spec: Int = 1): TowersState.Tower {
+        s.cheatGoldForTest(10_000)
+        s.build(type, cell)
+        s.upgrade(cell); s.upgrade(cell); s.specialize(cell, spec)
+        return s.towers[cell]!!
+    }
+
+    @Test
+    fun mergingTwoMaxedTowersMakesAStarredOneAndFreesTheCell() {
+        val s = TowersState()
+        val a = maxedTower(s, TowerType.ZAP, TowersState.Cell(3, 3))
+        val b = maxedTower(s, TowerType.ZAP, TowersState.Cell(3, 4))
+        maxedTower(s, TowerType.DART, TowersState.Cell(2, 3))
+        assertEquals(listOf(b), s.mergeCandidates(a))
+        val damage = a.damage
+        val gold = s.gold
+        s.startMerge(a.cell)
+        assertEquals(a.cell, s.mergeFrom)
+        s.tap(b.cell)
+        assertEquals(1, a.stars)
+        assertFalse(b.cell in s.towers)
+        assertEquals(gold - TowersState.MERGE_BASE_COST, s.gold)
+        assertTrue(a.damage > damage * 2)
+        assertTrue(s.mergeCandidates(a).isEmpty()) // No other one-star Zap yet.
+
+        // Stars survive a save.
+        val copy = TowersState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(1, copy.towers[a.cell]!!.stars)
+    }
+
+    @Test
+    fun mergeCancelsOnTapElsewhere() {
+        val s = TowersState()
+        val a = maxedTower(s, TowerType.ZAP, TowersState.Cell(3, 3))
+        maxedTower(s, TowerType.ZAP, TowersState.Cell(3, 4))
+        s.startMerge(a.cell)
+        s.tap(TowersState.Cell(0, 9))
+        assertNull(s.mergeFrom)
+        assertEquals(0, a.stars)
+        assertFalse(TowersState.Cell(0, 9) in s.towers) // The cancelling tap doesn't build.
+    }
+
+    @Test
+    fun beamHeatsUpOnABoss() {
+        val s = TowersState()
+        s.startWaveForTest(1)
+        s.run(30f)
+        s.enemies.clear()
+        val beam = maxedTower(s, TowerType.BEAM, TowersState.Cell(0, 3), spec = 2)
+        val boss = TowersState.Enemy(EnemyKind.BOSS, 100_000f, 1).also { it.distance = 3.5f; s.enemies += it }
+        s.update(0.1f)
+        val early = boss.maxHp - boss.hp
+        s.run(2.2f)
+        assertTrue(beam.heat > 0.99f)
+        val before = boss.hp
+        s.update(0.1f)
+        val late = before - boss.hp
+        assertTrue("beam ramps: $early -> $late", late > early * 3)
+
+        // It can't hold full heat forever: it overheats and goes quiet for a moment.
+        s.run(2.5f)
+        assertTrue(beam.overheat > 0f || beam.heat < 0.5f)
+
+        // Melter also burns a share of max health, so huge enemies always go down.
+        val melter = TowersState()
+        melter.startWaveForTest(1); melter.run(30f); melter.enemies.clear()
+        maxedTower(melter, TowerType.BEAM, TowersState.Cell(0, 3), spec = 1)
+        val big = TowersState.Enemy(EnemyKind.BOSS, 1_000_000f, 1).also { it.distance = 3.5f; melter.enemies += it }
+        melter.update(0.5f)
+        assertTrue(big.maxHp - big.hp >= big.maxHp * 0.0099f)
     }
 }

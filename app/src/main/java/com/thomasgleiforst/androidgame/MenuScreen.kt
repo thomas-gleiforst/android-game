@@ -41,7 +41,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
     TINY_TOWERS(
         "Tiny Towers",
-        "Five towers with upgrade paths against tanks, splitters, healers and bosses. Tap coins from mints and call waves early for bonus gold.",
+        "Six towers with upgrade paths against tanks, splitters, healers and bosses. Merge maxed towers into starred giants.",
         "waves", Color(0xFFFFA726),
     ),
     CASCADE(
