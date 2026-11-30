@@ -1,6 +1,11 @@
 package com.thomasgleiforst.androidgame.towers
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -123,13 +128,13 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             frame
-            Row(Modifier.fillMaxWidth().padding(end = 80.dp)) {
+            Row(Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(end = 84.dp)) {
                 Stat("Gold", "${state.gold}", Gold)
                 Stat("Lives", "${state.lives}", Color(0xFFEF9A9A))
                 Stat("Wave", "${state.wave}", Color.White)
                 Stat("Best", "$best", Muted)
             }
-            Text(
+            FitText(
                 state.message.ifEmpty {
                     when {
                         state.wave == 0 -> "First wave in ${ceil(state.countdown).toInt()}s. Build, then send it!"
@@ -138,9 +143,10 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
                     }
                 },
                 color = Color.White,
-                fontSize = 13.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(vertical = 4.dp),
+                maxSize = 13.sp,
+                maxLines = 2,
+                align = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().height(36.dp).padding(vertical = 2.dp),
             )
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 Board(state, measurer, frame)
@@ -162,7 +168,7 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(146.dp)) {
+            Box(Modifier.widthIn(max = 640.dp).fillMaxWidth().height(156.dp)) {
                 val tower = state.selectedTower
                 if (tower != null) TowerPanel(state, tower, frame) else BuildBar(state, frame)
             }
@@ -581,20 +587,53 @@ private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Floa
     }
 }
 
+/**
+ * Text that shrinks its font until it fits its box, so labels and prices are never cut off
+ * on narrow phones. It stays invisible until it has settled on a size.
+ */
 @Composable
+private fun FitText(
+    text: String,
+    color: Color,
+    maxSize: TextUnit,
+    modifier: Modifier = Modifier,
+    bold: Boolean = false,
+    maxLines: Int = 1,
+    align: TextAlign = TextAlign.Center,
+) {
+    var size by remember(text.length / 4, maxSize) { mutableStateOf(maxSize) }
+    var ready by remember(text.length / 4, maxSize) { mutableStateOf(false) }
+    Text(
+        text,
+        color = color,
+        fontSize = size,
+        lineHeight = size * 1.15f,
+        fontWeight = if (bold) FontWeight.Bold else null,
+        textAlign = align,
+        maxLines = maxLines,
+        softWrap = maxLines > 1,
+        onTextLayout = { layout ->
+            if ((layout.didOverflowWidth || layout.didOverflowHeight) && size.value > 7f) size = size * 0.9f
+            else ready = true
+        },
+        modifier = modifier.drawWithContent { if (ready) drawContent() },
+    )
+}
+
 /**
  * The panels take [frame] so they recompose every frame: the game state isn't observable,
  * and without a changing parameter Compose skips them and they show stale gold and levels.
  */
+@Composable
 private fun BuildBar(state: TowersState, frame: Long) {
     frame
     Column(
         Modifier
             .fillMaxSize()
             .background(PanelBg, RoundedCornerShape(14.dp))
-            .padding(8.dp),
+            .padding(6.dp),
     ) {
-        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TowerType.shop.forEach { type ->
                 val chosen = state.buildType == type
                 val affordable = state.gold >= type.cost
@@ -606,22 +645,22 @@ private fun BuildBar(state: TowersState, frame: Long) {
                         .border(2.dp, if (chosen) Color.White else Color.Transparent, RoundedCornerShape(10.dp))
                         .clickable { state.chooseBuild(type) }
                         .alpha(if (affordable) 1f else 0.45f)
-                        .padding(4.dp),
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.SpaceEvenly,
                 ) {
-                    Canvas(Modifier.size(40.dp)) {
+                    Canvas(Modifier.weight(1f).aspectRatio(1f, matchHeightConstraintsFirst = true).widthIn(max = 44.dp)) {
                         drawTower(type, 1, 0, center, size.minDimension, -PI.toFloat() / 2f, 0f)
                     }
-                    Text(type.title, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text("${type.cost}", color = Gold, fontSize = 12.sp)
+                    FitText(type.title, Color.White, 12.sp, Modifier.fillMaxWidth(), bold = true)
+                    FitText("${type.cost}", Gold, 13.sp, Modifier.fillMaxWidth(), bold = true)
                 }
             }
         }
-        Text(
+        FitText(
             state.buildType?.let { "${it.title}: ${it.blurb}" } ?: "Tap a tower card, then tap grass to build",
-            color = Muted, fontSize = 12.sp, maxLines = 2,
-            modifier = Modifier.padding(top = 6.dp, start = 2.dp),
+            Muted, 12.sp, Modifier.fillMaxWidth().height(34.dp).padding(top = 4.dp, start = 2.dp, end = 2.dp),
+            maxLines = 2, align = TextAlign.Start,
         )
     }
 }
@@ -634,55 +673,78 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
         Modifier
             .fillMaxSize()
             .background(PanelBg, RoundedCornerShape(14.dp))
-            .padding(8.dp),
+            .padding(6.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Canvas(Modifier.size(36.dp)) {
+        // Header: the tower, plus its small always-there actions (targeting, sell, close).
+        Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Canvas(Modifier.size(34.dp)) {
                 drawTower(tower.type, tower.level, tower.spec, center, size.minDimension * 0.9f, tower.aim, 0f, tower.stars)
             }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
             Column(Modifier.weight(1f)) {
-                Text(
-                    "${tower.name}  ·  " + (if (tower.spec > 0) "Max" else "Level ${tower.level}"),
-                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-                )
-                Text(
-                    if (tower.type == TowerType.MINT) "Coins worth ${tower.coinValue}" else "Pops: ${tower.kills}",
-                    color = Muted, fontSize = 12.sp,
+                FitText(tower.name, Color.White, 15.sp, Modifier.fillMaxWidth(), bold = true, align = TextAlign.Start)
+                FitText(
+                    (if (tower.spec > 0) "Max level" else "Level ${tower.level}") + "  ·  " +
+                        (if (tower.type == TowerType.MINT) "coins worth ${tower.coinValue}" else "${tower.kills} pops"),
+                    Muted, 12.sp, Modifier.fillMaxWidth(), align = TextAlign.Start,
                 )
             }
-            Text(
-                "✕", color = Color.White, fontSize = 20.sp,
-                modifier = Modifier.clickable { state.clearSelection() }.padding(horizontal = 10.dp, vertical = 2.dp),
-            )
+            if (tower.usesTargeting) {
+                Chip("Target", tower.targeting.label, ButtonBg) { state.cycleTargeting(cell) }
+            }
+            Chip("Sell", "+${state.sellValue(tower)}", Color(0xFF5D2E2E)) { state.sell(cell) }
+            Box(
+                Modifier.size(40.dp).clickable { state.clearSelection() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("✕", color = Color.White, fontSize = 20.sp)
+            }
         }
         Spacer(Modifier.height(6.dp))
+        // Main action across the full width, so names, blurbs and prices all fit.
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             val up = state.upgradeCost(tower)
             val specCost = state.specCost(tower)
             when {
-                up != null -> PanelButton("Upgrade to ${tower.level + 1}", "$up gold", state.gold >= up) { state.upgrade(cell) }
+                up != null -> PanelButton("Upgrade to level ${tower.level + 1}", "", "$up gold", state.gold >= up) { state.upgrade(cell) }
                 specCost != null -> {
-                    PanelButton(tower.type.specA, tower.type.specABlurb + "\n$specCost gold", state.gold >= specCost, weight = 1.4f) { state.specialize(cell, 1) }
-                    PanelButton(tower.type.specB, tower.type.specBBlurb + "\n$specCost gold", state.gold >= specCost, weight = 1.4f) { state.specialize(cell, 2) }
+                    PanelButton(tower.type.specA, tower.type.specABlurb, "$specCost gold", state.gold >= specCost) { state.specialize(cell, 1) }
+                    PanelButton(tower.type.specB, tower.type.specBBlurb, "$specCost gold", state.gold >= specCost) { state.specialize(cell, 2) }
                 }
-                state.mergeFrom == cell -> PanelButton("Cancel merge", "Tap a glowing tower", true, weight = 1.4f) { state.clearSelection() }
+                state.mergeFrom == cell -> PanelButton("Cancel merge", "Tap a glowing tower to merge it in", "", true) { state.clearSelection() }
                 tower.canMerge -> {
                     val cost = state.mergeCost(tower)
                     val ready = state.mergeCandidates(tower).size
                     PanelButton(
                         "Merge → " + "★".repeat(tower.stars + 1),
-                        "$cost gold\n" + if (ready > 0) "$ready to merge with" else "Needs another",
-                        ready > 0 && state.gold >= cost, weight = 1.4f,
+                        if (ready > 0) "$ready matching tower${if (ready > 1) "s" else ""} ready" else "Needs another maxed ${tower.type.title}" +
+                            (if (tower.stars > 0) " with " + "★".repeat(tower.stars) else ""),
+                        "$cost gold",
+                        ready > 0 && state.gold >= cost,
                     ) { state.startMerge(cell) }
                 }
-                else -> PanelButton("Max stars", "", false) {}
+                else -> PanelButton("Max stars", "This tower can't grow any further", "", false) {}
             }
-            if (tower.usesTargeting) {
-                PanelButton("Target", tower.targeting.label, true, weight = 0.8f) { state.cycleTargeting(cell) }
-            }
-            PanelButton("Sell", "+${state.sellValue(tower)}", true, weight = 0.7f, color = Color(0xFF5D2E2E)) { state.sell(cell) }
         }
+    }
+}
+
+/** A small two-line button for the tower panel header. */
+@Composable
+private fun Chip(title: String, detail: String, color: Color, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .padding(start = 4.dp)
+            .width(62.dp)
+            .fillMaxHeight()
+            .background(color, RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 3.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        FitText(title, Color.White, 11.sp, Modifier.fillMaxWidth())
+        FitText(detail, Gold, 13.sp, Modifier.fillMaxWidth(), bold = true)
     }
 }
 
@@ -690,26 +752,26 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
 private fun RowScope.PanelButton(
     title: String,
     detail: String,
+    price: String,
     enabled: Boolean,
-    weight: Float = 1f,
-    color: Color = ButtonBg,
     onClick: () -> Unit,
 ) {
     Column(
         Modifier
-            .weight(weight)
+            .weight(1f)
             .fillMaxHeight()
-            .background(color, RoundedCornerShape(10.dp))
+            .background(ButtonBg, RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .alpha(if (enabled) 1f else 0.5f)
             .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        verticalArrangement = Arrangement.SpaceEvenly,
     ) {
-        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 1)
+        FitText(title, Color.White, 15.sp, Modifier.fillMaxWidth(), bold = true)
         if (detail.isNotEmpty()) {
-            Text(detail, color = Gold, fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 13.sp, maxLines = 3)
+            FitText(detail, Color(0xFFDCE775), 12.sp, Modifier.fillMaxWidth().weight(1f, fill = false), maxLines = 2)
         }
+        if (price.isNotEmpty()) FitText(price, Gold, 15.sp, Modifier.fillMaxWidth(), bold = true)
     }
 }
 
@@ -718,7 +780,7 @@ private fun WaveControls(state: TowersState, speed: Int, frame: Long, onSpeed: (
     frame
     val preview = remember(state.wave) { state.nextWavePreview() }
     Row(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth().height(52.dp),
+        Modifier.widthIn(max = 640.dp).fillMaxWidth().height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -729,31 +791,39 @@ private fun WaveControls(state: TowersState, speed: Int, frame: Long, onSpeed: (
                 .fillMaxHeight()
                 .background(if (canSend) Color(0xFFEF6C00) else ButtonBg, RoundedCornerShape(10.dp))
                 .clickable(enabled = canSend) { state.sendWave() }
-                .padding(horizontal = 8.dp),
-            verticalArrangement = Arrangement.Center,
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
         ) {
             if (canSend) {
                 val bonus = state.earlyBonus()
-                Text("Send wave ${state.wave + 1}" + (if (bonus > 0) "  +$bonus" else ""), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                FitText(
+                    "Send wave ${state.wave + 1}" + (if (bonus > 0) "  +$bonus gold" else ""),
+                    Color.White, 15.sp, Modifier.fillMaxWidth(), bold = true, align = TextAlign.Start,
+                )
             } else {
-                Text("Wave ${state.wave} incoming…", color = Muted, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                FitText("Wave ${state.wave} incoming…", Muted, 15.sp, Modifier.fillMaxWidth(), bold = true, align = TextAlign.Start)
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Next: ", color = Color.White, fontSize = 11.sp)
+            // Many enemy kinds can be listed, so shrink to fit and scroll as a last resort.
+            val compact = preview.size > 4
+            Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                Text("Next: ", color = Color.White, fontSize = if (compact) 10.sp else 11.sp, maxLines = 1, softWrap = false)
                 preview.forEach { (kind, count) ->
-                    Canvas(Modifier.size(14.dp)) {
-                        drawCircle(kind.color(), radius = size.minDimension * 0.4f)
+                    Canvas(Modifier.size(if (compact) 11.dp else 13.dp)) {
+                        drawCircle(kind.color(), radius = size.minDimension * 0.42f)
                         if (kind == EnemyKind.TANK || kind == EnemyKind.BOSS) {
-                            drawCircle(Gold, radius = size.minDimension * 0.4f, style = Stroke(width = size.minDimension * 0.12f))
+                            drawCircle(Gold, radius = size.minDimension * 0.42f, style = Stroke(width = size.minDimension * 0.12f))
                         }
                     }
-                    Text("$count ", color = Color.White, fontSize = 11.sp)
+                    Text(
+                        "$count ", color = Color.White, fontSize = if (compact) 10.sp else 11.sp, maxLines = 1, softWrap = false,
+                        modifier = Modifier.padding(start = 2.dp, end = 3.dp),
+                    )
                 }
             }
         }
         Box(
             Modifier
-                .width(64.dp)
+                .width(60.dp)
                 .fillMaxHeight()
                 .background(if (speed > 1) Color(0xFF1565C0) else ButtonBg, RoundedCornerShape(10.dp))
                 .clickable(onClick = onSpeed),
@@ -765,9 +835,9 @@ private fun WaveControls(state: TowersState, speed: Int, frame: Long, onSpeed: (
 }
 
 @Composable
-private fun Stat(label: String, value: String, color: Color) {
-    Column(Modifier.padding(end = 18.dp)) {
-        Text(label, color = Muted, fontSize = 12.sp)
-        Text(value, color = color, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+private fun RowScope.Stat(label: String, value: String, color: Color) {
+    Column(Modifier.weight(1f)) {
+        FitText(label, Muted, 12.sp, Modifier.fillMaxWidth(), align = TextAlign.Start)
+        FitText(value, color, 20.sp, Modifier.fillMaxWidth(), bold = true, align = TextAlign.Start)
     }
 }
