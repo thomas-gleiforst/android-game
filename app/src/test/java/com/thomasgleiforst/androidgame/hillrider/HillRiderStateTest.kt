@@ -36,6 +36,25 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun rollingBackKeepsTheFurthestDistance() {
+        val s = HillRiderState()
+        s.gas = true
+        run(s, 3f)
+        s.gas = false
+        s.brake = true
+        // Brake to a stop, then keep holding it to reverse.
+        run(s, 4f)
+        val reached = s.distance
+        val furthest = s.carX
+        run(s, 4f)
+        assertTrue("backed up to ${s.carX} from $furthest", s.carX < furthest - 1f)
+        assertEquals(reached, s.distance)
+        val copy = HillRiderState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(reached, copy.distance)
+    }
+
+    @Test
     fun runningOutOfFuelEndsTheRun() {
         val s = HillRiderState()
         s.fuel = 0f

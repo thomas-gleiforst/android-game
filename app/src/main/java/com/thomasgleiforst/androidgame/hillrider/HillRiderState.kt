@@ -113,13 +113,15 @@ class HillRiderState : SavableGame {
     private var stuckTime = 0f
     private var stalledTime = 0f
     private var furthestX = 0f
+    /** The furthest the car has got this run; rolling back doesn't lower the score. */
+    private var maxX = 0f
 
     /** True while gas is held but the car isn't getting anywhere, before the run ends. */
     val stalling get() = stalledTime > 1.5f
 
     val carX get() = x
     val carY get() = y
-    val distance get() = max(0, (x - startX).toInt())
+    val distance get() = max(0, (maxX - startX).toInt())
 
     init {
         reset()
@@ -140,6 +142,7 @@ class HillRiderState : SavableGame {
         stuckTime = 0f
         stalledTime = 0f
         furthestX = x
+        maxX = x
         gas = false
         brake = false
         fuelCans.clear()
@@ -240,6 +243,7 @@ class HillRiderState : SavableGame {
             return
         }
         simulate(dt, controls = true)
+        maxX = max(maxX, x)
 
         if (gas && fuel > 0f && car.burnRate > 0f) {
             fuel = max(0f, fuel - dt * car.burnRate / car.fuelCapacity)
@@ -327,7 +331,7 @@ class HillRiderState : SavableGame {
         for (b in car.segments.indices) out.float(bx[b]).float(by[b]).float(ba[b]).float(bvx[b]).float(bvy[b]).float(bw[b])
         out.float(startX)
         for (i in car.hubs.indices) out.float(hx[i]).float(hy[i]).float(hvx[i]).float(hvy[i])
-        out.float(fuel).float(nextCanX).float(stoppedTime).float(stuckTime).float(stalledTime).float(furthestX)
+        out.float(fuel).float(nextCanX).float(stoppedTime).float(stuckTime).float(stalledTime).float(furthestX).float(maxX)
         out.int(fuelCans.size)
         fuelCans.forEach { out.float(it) }
         out.int(coinsThisRun).float(nextCoinX).int(coins.size)
@@ -352,7 +356,7 @@ class HillRiderState : SavableGame {
             hx[i] = input.float(); hy[i] = input.float(); hvx[i] = input.float(); hvy[i] = input.float()
         }
         fuel = input.float(); nextCanX = input.float(); stoppedTime = input.float()
-        stuckTime = input.float(); stalledTime = input.float(); furthestX = input.float()
+        stuckTime = input.float(); stalledTime = input.float(); furthestX = input.float(); maxX = input.float()
         fuelCans.clear()
         repeat(input.int()) { fuelCans += input.float() }
         coinsThisRun = input.int()
@@ -687,7 +691,7 @@ class HillRiderState : SavableGame {
     }
 
     companion object {
-        private const val SAVE_VERSION = 6
+        private const val SAVE_VERSION = 7
         private const val STALL_LIMIT = 6f
         private const val SETTLE_STEPS = 720
         const val START_X = 0f
