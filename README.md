@@ -2,6 +2,8 @@
 
 A handful of small, fully offline Android game prototypes in Kotlin and Jetpack Compose. Each one draws on a Compose `Canvas` driven by a frame-synced game loop, so there's no engine dependency. The app has no internet permission and no ads, and the layout adapts to phones and tablets in either orientation.
 
+**[Download Game Lab for Android](https://github.com/thomas-gleiforst/android-game/releases/latest/download/game-lab.apk)**. First time installing? Follow the [step-by-step guide](#install-on-a-phone-or-tablet) below.
+
 | Game | What it is | Best score |
 | --- | --- | --- |
 | Hill Rider | A soft-body car on endless hills. Hold right for gas and left for brake, and use them mid-air to tilt. Pick up fuel cans and don't land on your roof. Coins from each run buy upgrades (engine, fuel tank, grip, air control), new bodies (Bubble, Pickup, Coupe, Monster) and tyres (Bouncy, Off-road, Slicks) in the garage. | metres |
@@ -20,7 +22,46 @@ The screen stays awake while a game is open, and goes back to the phone's normal
 
 ## Install on a phone or tablet
 
-Every merge to `main` publishes a fresh `game-lab.apk` to the [latest release](../../releases/latest) (direct link: `releases/latest/download/game-lab.apk`). Each open pull request also gets a test build at `releases/download/pr-<number>/game-lab.apk`, which is removed when the PR closes. Open that page on the device while signed in to GitHub, download the APK, and open it. Android will ask you once to allow installs from your browser.
+You need an Android phone or tablet running Android 8.0 or newer. The game is free, has no ads, and works offline once it's installed. It takes about two minutes.
+
+### First-time install
+
+1. **Download the game.** On the phone or tablet, open this link in your web browser (Chrome is fine):
+
+   **[Download Game Lab](https://github.com/thomas-gleiforst/android-game/releases/latest/download/game-lab.apk)**
+
+   https://github.com/thomas-gleiforst/android-game/releases/latest/download/game-lab.apk
+
+   If the browser warns that "this type of file can harm your device", tap **Download anyway**. That warning appears for every app that doesn't come from the Play Store.
+
+2. **Open the downloaded file.** When the download finishes, tap **Open** in the message at the bottom of the screen. If you missed it, pull down the notification bar and tap **game-lab.apk**, or open the **Files** (or **Downloads**) app and tap it there.
+
+3. **Allow your browser to install apps (only the first time).** Android will say something like *"For your security, your phone is not allowed to install unknown apps from this source."*
+   - Tap **Settings**.
+   - Turn on **Allow from this source**.
+   - Tap the back arrow to return to the installer.
+
+   On some phones (Samsung, Xiaomi and others) the wording is slightly different, such as **Install unknown apps**, but it is the same switch. You only allow the browser you used, and you can turn it off again afterwards in **Settings → Apps → (your browser) → Install unknown apps**.
+
+4. **Install.** Tap **Install**. If Google Play Protect shows a box saying it doesn't recognise the app, tap **More details → Install anyway**. (It says this because the game isn't from the Play Store, not because anything is wrong with it.)
+
+5. **Play.** Tap **Open**, or find **Game Lab** in your app list and drag it to your home screen.
+
+### Updating to a new version
+
+Open the same [download link](https://github.com/thomas-gleiforst/android-game/releases/latest/download/game-lab.apk) again, open the file, and tap **Update**. You won't need to change any settings this time. Your best scores, saved games and Hill Rider garage are kept.
+
+Don't uninstall the old version first: uninstalling deletes your scores and saves.
+
+### If something goes wrong
+
+- **"App not installed" or "conflicts with an existing package":** this only happens if a copy of Game Lab was installed some other way (for example straight from Android Studio). Uninstall that copy, then install again from the link. This removes that copy's scores.
+- **Nothing happens when you tap the file:** open the **Files** app, go to **Downloads**, and tap **game-lab.apk** from there.
+- **"There was a problem parsing the package":** the download didn't finish, or the phone runs an Android version older than 8.0. Delete the file and download it again.
+
+### For developers: test builds
+
+Every merge to `main` publishes a fresh `game-lab.apk` to the [latest release](../../releases/latest). Each open pull request also gets a test build at `releases/download/pr-<number>/game-lab.apk`, which is removed when the PR closes.
 
 CI builds are always signed with the same key (`app/debug.keystore`, a debug-only key with no secrets), so newer builds install over older ones and your best scores are kept.
 
