@@ -760,7 +760,7 @@ class HillRiderState : SavableGame {
         private const val STEP = 1f / 480f
         private const val MAX_STEPS = 24
         /** Seconds off the pedals before offering to end the run. */
-        private const val IDLE_HINT = 1f
+        private const val IDLE_HINT = 3f
         private const val GRAVITY = 9.8f
         private const val MAX_SPIN = 7f
         private const val BRAKE = 12f

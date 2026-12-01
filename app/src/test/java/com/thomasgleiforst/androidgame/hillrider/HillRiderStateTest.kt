@@ -347,7 +347,7 @@ class HillRiderStateTest {
         run(s, 2f)
         assertFalse(s.idle)
         s.gas = false
-        run(s, 0.5f)
+        run(s, 2.5f)
         assertFalse(s.idle)
         run(s, 0.7f)
         assertTrue(s.idle)
