@@ -44,6 +44,7 @@ class OverflowStateTest {
         assertEquals(0, game.pourAmount(0, 2))
         assertEquals(2, game.pourAmount(0, 1))
         game.tap(0); game.tap(1)
+        game.finishPours()
         assertEquals(listOf(1), game.tubes[0])
         assertEquals(listOf(2, 2, 2), game.tubes[1])
         assertEquals(-1, game.selected)
@@ -63,6 +64,7 @@ class OverflowStateTest {
         game.fill(0, 3, 3, 3)
         game.fill(1, 3)
         game.tap(1); game.tap(0)
+        game.finishPours()
         assertTrue(game.tubes[0].isEmpty())
         assertEquals(1, game.clears)
         assertEquals(10, game.score)
@@ -74,9 +76,44 @@ class OverflowStateTest {
         game.fill(0, 1, 1, 1); game.fill(1, 1)
         game.fill(2, 2, 2, 2); game.fill(3, 2)
         game.tap(1); game.tap(0)
-        game.tap(3); game.tap(2)
+        game.tap(3); game.tap(2) // two pours at once, on different tubes
+        game.finishPours()
         assertEquals(2, game.combo)
         assertEquals(10 + 20, game.score)
+    }
+
+    @Test
+    fun pourTakesLongerForMoreAndLocksBothTubes() {
+        val game = emptyGame()
+        game.fill(0, 1, 2, 2, 2)
+        game.fill(2, 3)
+        game.tap(0); game.tap(1)
+        assertTrue(game.isBusy(0) && game.isBusy(1))
+        assertEquals(0, game.pourAmount(2, 1)) // target is busy
+        game.tap(2); game.tap(0) // source is busy: nothing happens to it
+        assertEquals(listOf(1, 2, 2, 2), game.tubes[0])
+        game.aimDrip(4, 0)
+        game.update(game.pourTime(2) + 0.01f)
+        assertEquals(2, game.tubes[1].size)
+        assertTrue(game.isBusy(1))
+        game.update(OverflowState.POUR_PER_BLOB)
+        assertEquals(listOf(2, 2, 2), game.tubes[1])
+        assertEquals(listOf(1), game.tubes[0])
+        assertFalse(game.isBusy(0) || game.isBusy(1))
+    }
+
+    @Test
+    fun dripOnTheTargetStopsThePour() {
+        val game = emptyGame()
+        game.fill(0, 2, 2, 2)
+        game.fill(1, 2)
+        game.tap(0); game.tap(1)
+        game.aimDrip(1, 3)
+        game.dripNow()
+        game.landDrip() // lands on the target before the pour moves anything
+        game.finishPours()
+        assertEquals(listOf(2, 3), game.tubes[1])
+        assertEquals(listOf(2, 2, 2), game.tubes[0])
     }
 
     @Test
@@ -119,9 +156,10 @@ class OverflowStateTest {
         repeat(OverflowState.CLEARS_PER_LEVEL * 2) {
             game.fill(0, 0, 0, 0); game.fill(1, 0)
             game.tap(1); game.tap(0)
+            game.finishPours()
         }
         assertEquals(3, game.level)
-        assertTrue(game.interval < OverflowState.START_INTERVAL)
+        assertEquals(OverflowState.START_INTERVAL * OverflowState.SPEEDUP * OverflowState.SPEEDUP, game.interval, 0.001f)
         assertEquals(OverflowState.START_COLORS + 1, game.colors)
         assertEquals(tubesBefore + 1, game.tubes.size)
     }
@@ -148,10 +186,10 @@ class OverflowStateTest {
         game.tap(0); game.tap(0)
         var t = 0f
         while (t < 60f && !game.isGameOver) {
-            // About one move per second, like a relaxed player.
+            // Two moves a second, like a relaxed player.
             botMove(game)
-            repeat(10) { game.update(0.1f) }
-            t += 1f
+            repeat(5) { game.update(0.1f) }
+            t += 0.5f
         }
         assertFalse("bot lost at level ${game.level}", game.isGameOver)
     }
