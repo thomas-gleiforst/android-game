@@ -33,8 +33,10 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         /** Each level's drips come this much faster than the last. */
         const val SPEEDUP = 0.8f
         /** Time to tip a tube before liquid flows, then per blob poured. */
-        const val POUR_START = 0.15f
-        const val POUR_PER_BLOB = 0.25f
+        const val POUR_START = 0.3f
+        const val POUR_PER_BLOB = 0.35f
+        /** Time for an emptied tube to tip back upright. */
+        const val RETURN_TIME = 0.3f
         const val COMBO_TIME = 5f
         const val MAX_COMBO = 5
         /** Clears needed per level. */
@@ -48,13 +50,16 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         enum class Kind { CLEAR, SPILL }
     }
 
-    /** A pour in progress: [left] blobs still to move, the next one after [timer] seconds. */
-    data class Pour(val from: Int, val to: Int, val color: Int, var left: Int, var timer: Float, var age: Float = 0f)
+    /**
+     * A pour in progress: [left] blobs still to move, the next one after [timer] seconds.
+     * Once done, [back] counts up while the tube tips back upright (-1 until then).
+     */
+    data class Pour(val from: Int, val to: Int, val color: Int, var left: Int, var timer: Float, var age: Float = 0f, var back: Float = -1f)
 
     val pours = mutableListOf<Pour>()
 
-    /** True while a pour is using [tube], as its source or target. */
-    fun isBusy(tube: Int) = pours.any { it.from == tube || it.to == tube }
+    /** True while a pour is using [tube]: as its source until it's back upright, or as its target. */
+    fun isBusy(tube: Int) = pours.any { it.from == tube || (it.to == tube && it.back < 0f) }
 
     val tubes = mutableListOf<MutableList<Int>>()
     var colors = START_COLORS
@@ -172,6 +177,11 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         while (it.hasNext()) {
             val p = it.next()
             p.age += dt
+            if (p.back >= 0f) {
+                p.back += dt
+                if (p.back >= RETURN_TIME) it.remove()
+                continue
+            }
             p.timer -= dt
             while (p.left > 0 && p.timer <= 0f) {
                 val src = tubes[p.from]
@@ -186,7 +196,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
                 p.timer += POUR_PER_BLOB
                 if (checkClear(p.to)) p.left = 0
             }
-            if (p.left <= 0) it.remove()
+            if (p.left <= 0) p.back = 0f
         }
     }
 
@@ -271,7 +281,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     }
 
     override fun save(out: SaveWriter) {
-        out.int(2) // save version
+        out.int(3) // save version
         out.int(tubes.size)
         tubes.forEach { t -> out.int(t.size); t.forEach { out.int(it) } }
         out.int(colors); out.int(score); out.int(lives); out.int(clears)
@@ -279,12 +289,12 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         out.int(dripTube); out.int(dripColor); out.float(dripTimer); out.float(dripFall)
         out.float(interval); out.bool(started); out.bool(isGameOver)
         out.int(pours.size)
-        pours.forEach { out.int(it.from); out.int(it.to); out.int(it.color); out.int(it.left); out.float(it.timer); out.float(it.age) }
+        pours.forEach { out.int(it.from); out.int(it.to); out.int(it.color); out.int(it.left); out.float(it.timer); out.float(it.age); out.float(it.back) }
     }
 
     override fun load(input: SaveReader) {
         val version = input.int()
-        check(version in 1..2) { "Unknown save version" }
+        check(version in 1..3) { "Unknown save version" }
         val n = input.int()
         require(n in 2..MAX_COLORS + 2)
         val loaded = List(n) { MutableList(input.int()) { input.int() } }
@@ -298,7 +308,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         require(tubes.all { t -> t.size <= CAPACITY && t.all { it in 0 until colors } })
         pours.clear()
         if (version >= 2) repeat(input.int()) {
-            pours.add(Pour(input.int(), input.int(), input.int(), input.int(), input.float(), input.float()))
+            pours.add(Pour(input.int(), input.int(), input.int(), input.int(), input.float(), input.float(), if (version >= 3) input.float() else -1f))
         }
         require(pours.all { it.from in tubes.indices && it.to in tubes.indices })
         selected = -1

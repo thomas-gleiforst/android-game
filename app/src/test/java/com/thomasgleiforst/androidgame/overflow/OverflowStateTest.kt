@@ -99,7 +99,10 @@ class OverflowStateTest {
         game.update(OverflowState.POUR_PER_BLOB)
         assertEquals(listOf(2, 2, 2), game.tubes[1])
         assertEquals(listOf(1), game.tubes[0])
-        assertFalse(game.isBusy(0) || game.isBusy(1))
+        assertFalse(game.isBusy(1)) // the target is free straight away
+        assertTrue(game.isBusy(0)) // the source is still tipping back
+        game.update(OverflowState.RETURN_TIME + 0.01f)
+        assertFalse(game.isBusy(0))
     }
 
     @Test

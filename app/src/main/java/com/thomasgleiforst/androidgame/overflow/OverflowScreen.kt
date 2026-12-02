@@ -90,8 +90,10 @@ private class Layout(width: Float, height: Float, tubes: Int) {
 
 private fun ease(u: Float) = 1f - (1f - u) * (1f - u)
 
-/** How far a pouring tube has tipped, 0 to 1. */
-private fun tilt(p: OverflowState.Pour) = ease((p.age / OverflowState.POUR_START).coerceIn(0f, 1f))
+/** How far a pouring tube has tipped, 0 to 1: over on the way in, back upright once done. */
+private fun tilt(p: OverflowState.Pour): Float =
+    if (p.back >= 0f) 1f - ease((p.back / OverflowState.RETURN_TIME).coerceIn(0f, 1f))
+    else ease((p.age / OverflowState.POUR_START).coerceIn(0f, 1f))
 
 /** Where a pouring tube's mouth is: raised and shifted towards the target, just short of it. */
 private fun pourMouth(l: Layout, p: OverflowState.Pour): Offset {
@@ -258,7 +260,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
 
                 // The stream from a tipped tube into its target.
                 for (p in state.pours) {
-                    if (tilt(p) < 0.85f) continue
+                    if (p.back >= 0f || tilt(p) < 0.85f) continue
                     val from = pourMouth(l, p)
                     val to = Offset(l.centerX(p.to.toFloat()), l.surfaceY(state.tubes[p.to].size))
                     val mid = Offset(to.x, from.y)
