@@ -199,16 +199,18 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             BoxWithConstraints(Modifier.matchParentSize()) {
                 val pedalWidth = maxWidth * 0.18f
                 val sliderWidth = 56.dp
+                val sliderHeight = maxHeight * 0.3f
+                val above = maxHeight * 0.14f + 24.dp + 12.dp
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 24.dp + (pedalWidth - sliderWidth) / 2, bottom = maxHeight * 0.14f + 24.dp + 12.dp),
+                        .padding(start = 24.dp + (pedalWidth - sliderWidth) / 2, bottom = above),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text("Power", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text("${(state.throttle * 100).toInt()}%".also { frame }, color = Color.White, fontSize = 13.sp)
                     Spacer(Modifier.height(4.dp))
-                    PowerSlider(state, frame, Modifier.size(sliderWidth, maxHeight * 0.3f))
+                    PowerSlider(state, frame, Modifier.size(sliderWidth, sliderHeight))
                 }
             }
         }
