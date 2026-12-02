@@ -347,7 +347,7 @@ class HillRiderStateTest {
         run(s, 2f)
         assertFalse(s.idle)
         s.gas = false
-        run(s, 0.5f)
+        run(s, 2.5f)
         assertFalse(s.idle)
         run(s, 0.7f)
         assertTrue(s.idle)
@@ -358,6 +358,36 @@ class HillRiderStateTest {
         assertEquals(HillRiderState.End.STUCK, s.end)
         assertTrue(s.distance >= distance)
         assertFalse(s.idle)
+    }
+
+    @Test
+    fun aThrottleTurnsThePowerDownToSaveFuel() {
+        val withThrottle = Design.STARTER.with(Placed(3, 2, Part.THROTTLE))
+        assertTrue(withThrottle.problems().isEmpty())
+        assertTrue(Blueprint(withThrottle).hasThrottle)
+
+        fun drive(design: Design, throttle: Float): HillRiderState {
+            val s = HillRiderState().apply { nextDesign = design; reset(); this.throttle = throttle }
+            run(s, 1f)
+            s.gas = true
+            run(s, 2f)
+            return s
+        }
+        val full = drive(withThrottle, 1f)
+        val eased = drive(withThrottle, 0.3f)
+        assertTrue("fuel ${full.fuel} vs ${eased.fuel}", 1f - eased.fuel < (1f - full.fuel) * 0.5f)
+        assertTrue("distance ${full.carX} vs ${eased.carX}", eased.carX < full.carX)
+        // Without the part the engines always run flat out.
+        val plain = drive(Design.STARTER, 0.3f)
+        assertEquals(1f, plain.power, 0f)
+        assertEquals(full.fuel, plain.fuel, 0.02f)
+
+        val s = HillRiderState()
+        assertEquals(1f, s.throttle, 0f)
+        s.throttle = 0f
+        assertEquals(HillRiderState.MIN_THROTTLE, s.throttle, 0f)
+        s.throttle = 2f
+        assertEquals(1f, s.throttle, 0f)
     }
 
     @Test
