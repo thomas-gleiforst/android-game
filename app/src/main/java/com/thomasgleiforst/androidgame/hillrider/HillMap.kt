@@ -89,7 +89,7 @@ enum class HillMap(
         }
     }
 
-    /** Tyre grip at [x]; snow [chains] bite into ice. */
+    /** Tyre grip at [x]; snow [chains] bite a little into ice. */
     fun gripAt(x: Float, chains: Boolean = false) = mix(grip, if (chains) CHAINS_ICE_GRIP else ICE_GRIP, iciness(x))
     /** Mud and deep snow drag at [x]; [chains] cut through some of it. */
     fun dragAt(x: Float, chains: Boolean = false) = mix(drag, 0f, iciness(x)) * (if (chains) CHAINS_DRAG else 1f)
@@ -121,8 +121,8 @@ enum class HillMap(
         private const val EDGE = 1.5f
         private const val ICE_GRIP = 0.18f
         private const val ICE_SCRAPE = 0.12f
-        private const val CHAINS_ICE_GRIP = 0.8f
-        private const val CHAINS_DRAG = 0.5f
+        private const val CHAINS_ICE_GRIP = 0.4f
+        private const val CHAINS_DRAG = 0.75f
         const val ICE_COLOUR = 0xFF4FC3F7
 
         private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)

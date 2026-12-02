@@ -691,11 +691,11 @@ class HillRiderState : SavableGame {
                 continue
             }
             val part = hubs[t.hub].part
-            val grip = part.grip * map.gripAt(t.at, car.hasChains) * normal
+            val grip = part.grip * map.gripAt(t.at, hubs[t.hub].chained) * normal
             val share = h / rolling
             val j = when {
                 driving -> {
-                    val top = car.topSpeed * part.gearing
+                    val top = car.topSpeed * part.gearing * (if (hubs[t.hub].chained) Blueprint.CHAINS_SPEED else 1f)
                     if (vt < top) minOf(car.engineForce * power * share, grip, (top - vt) / wt) else 0f
                 }
                 braking && vt > 0.05f -> -minOf(BRAKE * car.totalMass * share, grip, vt / wt)
@@ -705,7 +705,7 @@ class HillRiderState : SavableGame {
                 else -> -vt * ROLLING / wt
             }
             push(tx, ty, j)
-            val drag = map.dragAt(t.at, car.hasChains)
+            val drag = map.dragAt(t.at, hubs[t.hub].chained)
             if (drag > 0f) {
                 // Mud and deep snow: wheels plough through, losing speed the harder they press down.
                 val v = velocity().let { it.first * tx + it.second * ty }
