@@ -66,7 +66,7 @@ private fun liquid(color: Int) = liquidColors[color.mod(liquidColors.size)]
  * Where everything sits on the play area, shared by drawing and tap handling.
  * Rows are stacked top to bottom, each with its pipe above its tubes.
  */
-private class Layout(width: Float, height: Float, state: OverflowState) {
+private class Layout(private val width: Float, height: Float, state: OverflowState) {
     private val rows = state.rows
     val members = (0 until rows).map { state.tubesInRow(it) }
     private val rowOf = state.rowOf.toList()
