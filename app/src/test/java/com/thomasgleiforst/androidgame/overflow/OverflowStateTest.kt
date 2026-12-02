@@ -36,12 +36,12 @@ class OverflowStateTest {
     }
 
     @Test
-    fun poursTopRunOntoSameColourOnly() {
+    fun poursTopRunOntoAnyColour() {
         val game = emptyGame()
         game.fill(0, 1, 2, 2)
         game.fill(1, 2)
-        game.fill(2, 3)
-        assertEquals(0, game.pourAmount(0, 2))
+        game.fill(2, 3, 3, 3)
+        assertEquals(1, game.pourAmount(0, 2)) // a different colour is fine, as far as there's room
         assertEquals(2, game.pourAmount(0, 1))
         game.tap(0); game.tap(1)
         game.finishPours()
@@ -106,17 +106,45 @@ class OverflowStateTest {
     }
 
     @Test
-    fun dripOnTheTargetStopsThePour() {
+    fun dripOnTheSourceStopsThePour() {
         val game = emptyGame()
         game.fill(0, 2, 2, 2)
         game.fill(1, 2)
         game.tap(0); game.tap(1)
-        game.aimDrip(1, 3)
+        game.aimDrip(0, 3)
         game.dripNow()
-        game.landDrip() // lands on the target before the pour moves anything
+        game.landDrip() // lands on the source before the pour moves anything
         game.finishPours()
-        assertEquals(listOf(2, 3), game.tubes[1])
-        assertEquals(listOf(2, 2, 2), game.tubes[0])
+        assertEquals(listOf(2), game.tubes[1])
+        assertEquals(listOf(2, 2, 2, 3), game.tubes[0])
+    }
+
+    @Test
+    fun everyTenthLevelResetsThePaceAndAddsARowWithItsOwnPipe() {
+        val game = emptyGame()
+        val before = game.tubes.size
+        repeat(OverflowState.CLEARS_PER_LEVEL * (OverflowState.LEVELS_PER_ROW - 1)) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        assertEquals(OverflowState.LEVELS_PER_ROW, game.level)
+        assertEquals(2, game.rows)
+        assertEquals(OverflowState.START_INTERVAL, game.interval, 0.001f)
+        val newRow = game.tubesInRow(1)
+        assertEquals(OverflowState.NEW_ROW_TUBES, newRow.size)
+        assertEquals(before + (OverflowState.MAX_COLORS - OverflowState.START_COLORS) + OverflowState.NEW_ROW_TUBES, game.tubes.size)
+        assertTrue(game.nozzles[1].tube in newRow)
+        // Pouring between rows works.
+        game.fill(0, 5)
+        game.tap(0); game.tap(newRow[0])
+        game.finishPours()
+        assertEquals(listOf(5), game.tubes[newRow[0]])
+        // Both pipes drip, each into its own row.
+        val countBefore = game.tubes.sumOf { it.size }
+        repeat(100) { game.update(0.05f) }
+        assertTrue(game.tubesInRow(1).sumOf { game.tubes[it].size } > 1 || game.lives < OverflowState.START_LIVES)
+        assertTrue(game.tubes.sumOf { it.size } > countBefore)
     }
 
     @Test
@@ -126,7 +154,7 @@ class OverflowStateTest {
         game.aimDrip(2, 4)
         game.landDrip()
         assertEquals(listOf(4), game.tubes[2])
-        assertTrue(game.dripTube != 2)
+        assertTrue(game.nozzles[0].tube != 2)
     }
 
     @Test
@@ -176,7 +204,8 @@ class OverflowStateTest {
         val copy = OverflowState(Random(9))
         assertTrue(copy.loadFromString(saved))
         assertEquals(game.tubes, copy.tubes)
-        assertEquals(game.dripTube, copy.dripTube)
+        assertEquals(game.nozzles, copy.nozzles)
+        assertEquals(game.rowOf, copy.rowOf)
         assertEquals(game.score, copy.score)
         assertEquals(saved, copy.saveToString())
         assertFalse(OverflowState().loadFromString("garbage"))
@@ -202,10 +231,11 @@ class OverflowStateTest {
         val moves = (0 until n).flatMap { a -> (0 until n).map { b -> a to b } }.filter { (a, b) -> game.pourAmount(a, b) > 0 }
         fun value(a: Int, b: Int): Int {
             var v = 0
-            if (game.tubes[b].isNotEmpty()) v += 10 // stacking on the same colour
+            val dst = game.tubes[b]
+            if (dst.isNotEmpty()) v += if (dst.last() == game.tubes[a].last()) 10 else -15 // same colour, not a mix
             if (game.tubes[a].all { it == game.tubes[a].last() }) v -= 8 // don't split a pure tube
-            if (a == game.dripTube && game.isFull(a)) v += 30 // make room under the spout
-            if (b == game.dripTube && game.tubes[b].size + game.pourAmount(a, b) >= OverflowState.CAPACITY) v -= 20
+            if (game.nozzles.any { it.tube == a } && game.isFull(a)) v += 30 // make room under the spout
+            if (game.nozzles.any { it.tube == b } && game.tubes[b].size + game.pourAmount(a, b) >= OverflowState.CAPACITY) v -= 20
             return v
         }
         val best = moves.maxByOrNull { (a, b) -> value(a, b) } ?: return

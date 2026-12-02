@@ -9,15 +9,16 @@ import kotlin.random.Random
  * Overflow: colour sorting against the clock.
  *
  * Tubes hold up to [CAPACITY] blobs of colour, listed bottom to top. Tap a tube, then
- * another, to pour its top run of one colour onto an empty tube or the same colour.
- * A tube filled with one colour corks itself and empties for points.
+ * another, to pour its top run of one colour onto any tube with room, whatever colour
+ * is on top, in any row. A tube filled with one colour corks itself and empties for points.
  *
- * The twist: a pipe above the tubes keeps dripping. It shows which tube it's over and
- * which colour comes next, then drops it in. A drip into a full tube spills and costs a
- * life. Drips get much faster each level, and new colours (each with a new tube) join.
+ * The twist: each row of tubes has a pipe above it that keeps dripping. It shows which
+ * tube it's over and which colour comes next, then drops it in. A drip into a full tube
+ * spills and costs a life. Drips get much faster each level, and new colours (each with
+ * a new tube) join. Every 10th level the pace resets but a new row arrives, with its own pipe.
  *
  * Pouring takes time, longer the more it pours, and both tubes are busy until it ends.
- * A pour moves one blob at a time and stops early if a drip lands on either tube and
+ * A pour moves one blob at a time and stops early if a drip lands on the source and
  * changes its top colour, or the target fills up.
  */
 class OverflowState(private val random: Random = Random.Default) : SavableGame {
@@ -41,6 +42,10 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val MAX_COMBO = 5
         /** Clears needed per level. */
         const val CLEARS_PER_LEVEL = 4
+        /** Every this many levels, the pace resets and a new row of tubes arrives. */
+        const val LEVELS_PER_ROW = 10
+        /** Tubes in each row after the first. */
+        const val NEW_ROW_TUBES = 5
         /** How long the screen shows an effect, in seconds. */
         const val EFFECT_TIME = 0.6f
     }
@@ -61,7 +66,18 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     /** True while a pour is using [tube]: as its source until it's back upright, or as its target. */
     fun isBusy(tube: Int) = pours.any { it.from == tube || (it.to == tube && it.back < 0f) }
 
+    /**
+     * A pipe over one row: it drips [color] into [tube] once [timer] runs out.
+     * [fall] is how far the falling drip has got, 0 to 1, or -1 when nothing is falling.
+     */
+    data class Nozzle(val row: Int, var tube: Int, var color: Int, var timer: Float, var fall: Float = -1f)
+
     val tubes = mutableListOf<MutableList<Int>>()
+    /** Which row each tube is in. Tubes of a row aren't necessarily next to each other in [tubes]. */
+    val rowOf = mutableListOf<Int>()
+    val nozzles = mutableListOf<Nozzle>()
+    val rows get() = nozzles.size
+    fun tubesInRow(row: Int) = tubes.indices.filter { rowOf[it] == row }
     var colors = START_COLORS
         private set
     var score = 0
@@ -80,17 +96,6 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     var selected = -1
         private set
 
-    /** Which tube the pipe is over, and the colour it will drop next. */
-    var dripTube = 0
-        private set
-    var dripColor = 0
-        private set
-    /** Seconds until the next drip starts to fall. */
-    var dripTimer = 0f
-        private set
-    /** How far the falling drip has got, 0 to 1, or -1 when nothing is falling. */
-    var dripFall = -1f
-        private set
     var interval = START_INTERVAL
         private set
 
@@ -109,8 +114,10 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
 
     override fun reset() {
         tubes.clear()
+        rowOf.clear()
+        nozzles.clear()
         colors = START_COLORS
-        repeat(colors + 2) { tubes.add(mutableListOf()) }
+        repeat(colors + 2) { tubes.add(mutableListOf()); rowOf.add(0) }
         // A few blobs to sort from the start, never enough to clear a tube by themselves.
         repeat(colors * 2) {
             val open = tubes.indices.filter { tubes[it].size < 2 }
@@ -123,14 +130,12 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         comboTimer = 0f
         selected = -1
         interval = START_INTERVAL
-        dripTimer = interval
-        dripFall = -1f
         started = false
         isGameOver = false
         paused = false
         effects.clear()
         pours.clear()
-        aimNextDrip()
+        nozzles.add(Nozzle(0, -1, 0, interval).also { aim(it) })
     }
 
     fun isFull(tube: Int) = tubes[tube].size >= CAPACITY
@@ -143,7 +148,6 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         val dst = tubes[to]
         if (src.isEmpty() || dst.size >= CAPACITY) return 0
         val color = src.last()
-        if (dst.isNotEmpty() && dst.last() != color) return 0
         val run = src.takeLastWhile { it == color }.size
         return minOf(run, CAPACITY - dst.size)
     }
@@ -186,8 +190,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             while (p.left > 0 && p.timer <= 0f) {
                 val src = tubes[p.from]
                 val dst = tubes[p.to]
-                // A drip may have landed on either tube: then the flow stops.
-                if (src.lastOrNull() != p.color || dst.size >= CAPACITY || (dst.isNotEmpty() && dst.last() != p.color)) {
+                // A drip may have landed on the source or filled the target: then the flow stops.
+                if (src.lastOrNull() != p.color || dst.size >= CAPACITY) {
                     p.left = 0
                     break
                 }
@@ -210,47 +214,51 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             comboTimer -= dt
             if (comboTimer <= 0f) { comboTimer = 0f; combo = 0 }
         }
-        if (dripFall >= 0f) {
-            dripFall += dt / FALL_TIME
-            if (dripFall >= 1f) land()
-        } else {
-            dripTimer -= dt
-            if (dripTimer <= 0f) dripFall = 0f
+        for (n in nozzles.toList()) {
+            if (isGameOver) break
+            if (n.fall >= 0f) {
+                n.fall += dt / FALL_TIME
+                if (n.fall >= 1f) land(n)
+            } else {
+                n.timer -= dt
+                if (n.timer <= 0f) n.fall = 0f
+            }
         }
     }
 
-    /** Drops the next blob now, skipping the wait (for impatient players: a small bonus). */
-    fun dripNow() {
-        if (isGameOver || paused || dripFall >= 0f) return
+    /** Drops [row]'s next blob now, skipping the wait (for impatient players: a small bonus). */
+    fun dripNow(row: Int = 0) {
+        val n = nozzles.getOrNull(row) ?: return
+        if (isGameOver || paused || n.fall >= 0f) return
         started = true
         score += level
-        dripFall = 0f
+        n.fall = 0f
     }
 
-    private fun land() {
-        dripFall = -1f
-        val tube = tubes[dripTube]
+    private fun land(n: Nozzle) {
+        n.fall = -1f
+        val tube = tubes[n.tube]
         if (tube.size >= CAPACITY) {
             lives--
-            effects.add(Effect(Effect.Kind.SPILL, dripTube, dripColor))
+            effects.add(Effect(Effect.Kind.SPILL, n.tube, n.color))
             if (lives <= 0) {
                 isGameOver = true
                 selected = -1
                 return
             }
         } else {
-            tube.add(dripColor)
-            checkClear(dripTube)
+            tube.add(n.color)
+            checkClear(n.tube)
         }
-        aimNextDrip()
-        dripTimer = interval
+        aim(n)
+        n.timer = interval
     }
 
-    private fun aimNextDrip() {
+    private fun aim(n: Nozzle) {
         // Never the same tube twice in a row, so a spill can't repeat straight away.
-        val choices = tubes.indices.filter { it != dripTube }
-        dripTube = choices.random(random)
-        dripColor = random.nextInt(colors)
+        val choices = tubesInRow(n.row).filter { it != n.tube }
+        n.tube = choices.random(random)
+        n.color = random.nextInt(colors)
     }
 
     /** Clears tube [index] if it's full of one colour. Returns whether it did. */
@@ -272,43 +280,57 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     }
 
     private fun levelUp() {
+        if (level % LEVELS_PER_ROW == 0) {
+            // Back to a calm pace, but with a whole new row and pipe to look after.
+            interval = START_INTERVAL
+            val row = rows
+            repeat(NEW_ROW_TUBES) { tubes.add(mutableListOf()); rowOf.add(row) }
+            // Its first drip comes half a beat after the others, so they don't land together.
+            nozzles.add(Nozzle(row, -1, 0, interval * 1.5f).also { aim(it) })
+            return
+        }
         interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
-        // Every other level brings a new colour and a tube to sort it in.
+        // Every other level brings a new colour and a tube to sort it in, in the smallest row.
         if (level % 2 == 1 && colors < MAX_COLORS) {
             colors++
+            val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
             tubes.add(mutableListOf())
+            rowOf.add(row)
         }
     }
 
     override fun save(out: SaveWriter) {
-        out.int(3) // save version
+        out.int(4) // save version
         out.int(tubes.size)
-        tubes.forEach { t -> out.int(t.size); t.forEach { out.int(it) } }
+        tubes.forEachIndexed { i, t -> out.int(rowOf[i]); out.int(t.size); t.forEach { out.int(it) } }
+        out.int(nozzles.size)
+        nozzles.forEach { out.int(it.tube); out.int(it.color); out.float(it.timer); out.float(it.fall) }
         out.int(colors); out.int(score); out.int(lives); out.int(clears)
         out.int(combo); out.float(comboTimer)
-        out.int(dripTube); out.int(dripColor); out.float(dripTimer); out.float(dripFall)
         out.float(interval); out.bool(started); out.bool(isGameOver)
         out.int(pours.size)
         pours.forEach { out.int(it.from); out.int(it.to); out.int(it.color); out.int(it.left); out.float(it.timer); out.float(it.age); out.float(it.back) }
     }
 
     override fun load(input: SaveReader) {
-        val version = input.int()
-        check(version in 1..3) { "Unknown save version" }
+        check(input.int() == 4) { "Unknown save version" }
         val n = input.int()
-        require(n in 2..MAX_COLORS + 2)
-        val loaded = List(n) { MutableList(input.int()) { input.int() } }
-        tubes.clear()
-        tubes.addAll(loaded)
+        require(n in 2..200)
+        val rowList = mutableListOf<Int>()
+        val loaded = List(n) { rowList.add(input.int()); MutableList(input.int()) { input.int() } }
+        val nozzleList = List(input.int()) { r -> Nozzle(r, input.int(), input.int(), input.float(), input.float()) }
+        tubes.clear(); tubes.addAll(loaded)
+        rowOf.clear(); rowOf.addAll(rowList)
+        nozzles.clear(); nozzles.addAll(nozzleList)
         colors = input.int(); score = input.int(); lives = input.int(); clears = input.int()
         combo = input.int(); comboTimer = input.float()
-        dripTube = input.int(); dripColor = input.int(); dripTimer = input.float(); dripFall = input.float()
         interval = input.float(); started = input.bool(); isGameOver = input.bool()
-        require(dripTube in tubes.indices && colors in 1..MAX_COLORS)
+        require(colors in 1..MAX_COLORS && nozzles.isNotEmpty())
+        require(rowOf.all { it in nozzles.indices } && nozzles.all { it.tube in tubes.indices && rowOf[it.tube] == it.row })
         require(tubes.all { t -> t.size <= CAPACITY && t.all { it in 0 until colors } })
         pours.clear()
-        if (version >= 2) repeat(input.int()) {
-            pours.add(Pour(input.int(), input.int(), input.int(), input.int(), input.float(), input.float(), if (version >= 3) input.float() else -1f))
+        repeat(input.int()) {
+            pours.add(Pour(input.int(), input.int(), input.int(), input.int(), input.float(), input.float(), input.float()))
         }
         require(pours.all { it.from in tubes.indices && it.to in tubes.indices })
         selected = -1
@@ -320,9 +342,10 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         while (pours.isNotEmpty()) updatePours(POUR_PER_BLOB)
     }
 
-    /** For tests: puts the next drip over [tube] with [color]. */
+    /** For tests: puts the next drip of [tube]'s row over [tube] with [color]. */
     internal fun aimDrip(tube: Int, color: Int) {
-        dripTube = tube
-        dripColor = color
+        val n = nozzles[rowOf[tube]]
+        n.tube = tube
+        n.color = color
     }
 }
