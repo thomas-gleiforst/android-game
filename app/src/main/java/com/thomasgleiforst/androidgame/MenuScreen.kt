@@ -49,6 +49,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Falling blocks with colours. Clear full rows or groups of 6 matching blocks. Pieces stay stuck together, so only what loses its support falls, and it can set off chain reactions.",
         "pts", Color(0xFFAB47BC),
     ),
+    OVERFLOW(
+        "Overflow",
+        "Colour sorting against a dripping pipe. Pour to fill tubes with one colour, and never let a drip land in a full tube.",
+        "pts", Color(0xFF26C6DA),
+    ),
     DODGE(
         "Dodge",
         "Drag to dodge falling blocks. They keep getting faster.",
