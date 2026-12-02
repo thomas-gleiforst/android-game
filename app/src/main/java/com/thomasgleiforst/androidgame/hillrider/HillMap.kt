@@ -59,8 +59,7 @@ enum class HillMap(
 
     /** Ground height at [x]. */
     fun height(x: Float): Float = when (this) {
-        MEADOW -> hills(x)
-        ICE -> hills(x) * 0.7f
+        MEADOW, ICE -> hills(x)
         MUD -> hills(x) * 0.8f
         POTHOLES -> hills(x) * 0.5f - pothole(x)
         RAMPS -> hills(x) * 0.4f + ramp(x)
@@ -90,8 +89,10 @@ enum class HillMap(
         }
     }
 
-    fun gripAt(x: Float) = mix(grip, ICE_GRIP, iciness(x))
-    fun dragAt(x: Float) = mix(drag, 0f, iciness(x))
+    /** Tyre grip at [x]; snow [chains] bite into ice. */
+    fun gripAt(x: Float, chains: Boolean = false) = mix(grip, if (chains) CHAINS_ICE_GRIP else ICE_GRIP, iciness(x))
+    /** Mud and deep snow drag at [x]; [chains] cut through some of it. */
+    fun dragAt(x: Float, chains: Boolean = false) = mix(drag, 0f, iciness(x)) * (if (chains) CHAINS_DRAG else 1f)
     fun scrapeAt(x: Float) = mix(scrape, ICE_SCRAPE, iciness(x))
     /** The colour of the ground's surface at [x]. */
     fun topAt(x: Float): Long = if (icy(x)) ICE_COLOUR else top
@@ -120,6 +121,8 @@ enum class HillMap(
         private const val EDGE = 1.5f
         private const val ICE_GRIP = 0.18f
         private const val ICE_SCRAPE = 0.12f
+        private const val CHAINS_ICE_GRIP = 0.8f
+        private const val CHAINS_DRAG = 0.5f
         const val ICE_COLOUR = 0xFF4FC3F7
 
         private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)

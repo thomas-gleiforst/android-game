@@ -391,24 +391,42 @@ class HillRiderStateTest {
     }
 
     @Test
-    fun aStrongCarCanReachTheEndOfTheSnowMap() {
-        // The snow map used to have climbs that one car couldn't all get over. A monster-wheel
-        // turbo car, just holding the gas with its tank kept full, must make it past 1000 m.
-        val strong = Design.of(
+    fun aChainedMonsterCarClimbsTheHardSnowHillsFromAStandstill() {
+        // The icy climbs at about 485, 620 and 700 m and the deep-snow climb out of the dip at
+        // 755 m. A monster-wheel turbo car with chains, starting at the bottom of each, gets up.
+        val car = Design.of(
             listOf(Placed(0, 0, Part.MONSTER_WHEEL), Placed(6, 0, Part.MONSTER_WHEEL)) +
                 listOf(Part.BLOCK, Part.TANK, Part.ENGINE, Part.TURBO, Part.TURBO, Part.ENGINE, Part.BLOCK)
                     .mapIndexed { c, p -> Placed(c, 1, p) } +
-                Placed(3, 2, Part.SEAT)
+                Placed(3, 2, Part.SEAT) + Placed(4, 2, Part.SNOW_CHAINS)
         )
-        val s = HillRiderState().apply { nextMap = HillMap.ICE; nextDesign = strong; reset() }
-        s.gas = true
-        var t = 0f
-        while (t < 400f && s.end == HillRiderState.End.NONE && s.distance < HillMap.UNLOCK_DISTANCE) {
-            s.update(1f / 60f)
-            s.fuel = 1f
-            t += 1f / 60f
+        for ((from, to) in listOf(480f to 492f, 614f to 632f, 696f to 714f, 754f to 768f)) {
+            val s = HillRiderState().apply { nextMap = HillMap.ICE; nextDesign = car; reset() }
+            run(s, 1f)
+            s.placeAt(from)
+            run(s, 1f)
+            s.gas = true
+            var best = s.carX
+            var t = 0f
+            while (t < 30f && s.end == HillRiderState.End.NONE && best < to) {
+                s.update(1f / 60f)
+                s.fuel = 1f
+                t += 1f / 60f
+                best = maxOf(best, s.carX)
+            }
+            assertTrue("from $from only reached $best: ${s.end}", best >= to)
         }
-        assertTrue("stopped at ${s.distance} m: ${s.end}", s.distance >= HillMap.UNLOCK_DISTANCE)
+    }
+
+    @Test
+    fun snowChainsGripOnIceAndCostTopSpeed() {
+        val plain = Blueprint(Design.STARTER)
+        val chained = Blueprint(Design.STARTER.with(Placed(1, 2, Part.SNOW_CHAINS)))
+        assertEquals(plain.topSpeed * Blueprint.CHAINS_SPEED, chained.topSpeed, 0.01f)
+        val ice = (0 until 2000).map { it.toFloat() }.first { HillMap.ICE.iciness(it) == 1f }
+        assertTrue(HillMap.ICE.gripAt(ice, chains = true) > 3 * HillMap.ICE.gripAt(ice))
+        val snow = (0 until 2000).map { it.toFloat() }.first { it > 30f && HillMap.ICE.iciness(it) == 0f }
+        assertTrue(HillMap.ICE.dragAt(snow, chains = true) < HillMap.ICE.dragAt(snow))
     }
 
     @Test

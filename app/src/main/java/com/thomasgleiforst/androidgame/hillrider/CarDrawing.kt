@@ -87,6 +87,17 @@ fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
             drawLine(Color.White, c + Offset(0f, h * 0.2f), c + Offset(h * 0.4f, -h * 0.35f), s * 0.07f)
             drawCircle(color, s * 0.08f, c + Offset(0f, h * 0.2f))
         }
+        Part.SNOW_CHAINS -> {
+            // A coil of chain links.
+            drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
+            for (i in 0 until 3) for (j in 0 until 2) {
+                val o = c + Offset((j - 0.5f) * s * 0.36f, (i - 1) * s * 0.26f)
+                val turned = (i + j) % 2 == 0
+                val w = if (turned) s * 0.3f else s * 0.16f
+                val hh = if (turned) s * 0.16f else s * 0.24f
+                drawOval(color, Offset(o.x - w / 2f, o.y - hh / 2f), Size(w, hh), style = Stroke(s * 0.06f))
+            }
+        }
         Part.REVERSE_GEAR -> {
             // A gearbox: a cog with an R on it.
             drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))

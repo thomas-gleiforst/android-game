@@ -7,7 +7,7 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 data class P(val x: Float, val y: Float)
 
 /** What a part does once the car is built. */
-enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX, CONTROL }
+enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX, CONTROL, CHAINS }
 
 /**
  * Everything you can put on the build grid. Each part fills one [CELL]-sized square; wheels
@@ -56,7 +56,8 @@ enum class Part(
     MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f),
     FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right so the car can bend. Tap to set how stiff", turns = true),
     REVERSE_GEAR("Reverse gear", 120, 3, 15f, Role.GEARBOX, 0xFF00897B, "Stronger, faster reversing. Up to 3 help"),
-    THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power slider: ease off to save fuel");
+    THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power slider: ease off to save fuel"),
+    SNOW_CHAINS("Snow chains", 400, 4, 18f, Role.CHAINS, 0xFF90A4AE, "Grip on ice, bite through snow and mud. Slower top speed");
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -238,6 +239,8 @@ class Blueprint(val design: Design) {
     val airTorque: Float
     /** True if the car has a throttle, so the driver can turn the power down. */
     val hasThrottle: Boolean
+    /** True with snow chains on: grip on ice, less drag in snow and mud, lower top speed. */
+    val hasChains: Boolean
     /** Force (N) and top speed (m/s) going backwards. */
     val reverseForce: Float
     val reverseSpeed: Float
@@ -351,7 +354,9 @@ class Blueprint(val design: Design) {
 
         val engines = attached.filter { it.part.role == Role.ENGINE }
         engineForce = engines.sumOf { it.part.force.toDouble() }.toFloat()
-        topSpeed = (engines.maxOfOrNull { it.part.topSpeed } ?: 0f) + 1.5f * (engines.size - 1).coerceIn(0, 4)
+        hasChains = attached.any { it.part == Part.SNOW_CHAINS }
+        topSpeed = ((engines.maxOfOrNull { it.part.topSpeed } ?: 0f) + 1.5f * (engines.size - 1).coerceIn(0, 4)) *
+            (if (hasChains) CHAINS_SPEED else 1f)
         burnRate = engines.sumOf { it.part.burn.toDouble() }.toFloat()
         fuelCapacity = 8f + 20f * attached.count { it.part == Part.TANK }
         airTorque = 800f + 1400f * attached.count { it.part == Part.GYRO }
@@ -408,6 +413,8 @@ class Blueprint(val design: Design) {
         const val BASE_REVERSE = 0.6f
         const val REVERSE_PER_GEAR = 0.25f
         const val MAX_REVERSE_GEARS = 3
+        /** Snow chains cut top speed to this share. */
+        const val CHAINS_SPEED = 0.8f
 
         fun contactRadius(part: Part) = when (part) {
             Part.WEDGE -> 0.17f
