@@ -391,6 +391,27 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun aStrongCarCanReachTheEndOfTheSnowMap() {
+        // The snow map used to have climbs that one car couldn't all get over. A monster-wheel
+        // turbo car, just holding the gas with its tank kept full, must make it past 1000 m.
+        val strong = Design.of(
+            listOf(Placed(0, 0, Part.MONSTER_WHEEL), Placed(6, 0, Part.MONSTER_WHEEL)) +
+                listOf(Part.BLOCK, Part.TANK, Part.ENGINE, Part.TURBO, Part.TURBO, Part.ENGINE, Part.BLOCK)
+                    .mapIndexed { c, p -> Placed(c, 1, p) } +
+                Placed(3, 2, Part.SEAT)
+        )
+        val s = HillRiderState().apply { nextMap = HillMap.ICE; nextDesign = strong; reset() }
+        s.gas = true
+        var t = 0f
+        while (t < 400f && s.end == HillRiderState.End.NONE && s.distance < HillMap.UNLOCK_DISTANCE) {
+            s.update(1f / 60f)
+            s.fuel = 1f
+            t += 1f / 60f
+        }
+        assertTrue("stopped at ${s.distance} m: ${s.end}", s.distance >= HillMap.UNLOCK_DISTANCE)
+    }
+
+    @Test
     fun everyMapStaysUnderSixtyDegrees() {
         for (m in HillMap.entries) {
             var x = 0f

@@ -59,7 +59,8 @@ enum class HillMap(
 
     /** Ground height at [x]. */
     fun height(x: Float): Float = when (this) {
-        MEADOW, ICE -> hills(x)
+        MEADOW -> hills(x)
+        ICE -> hills(x) * 0.7f
         MUD -> hills(x) * 0.8f
         POTHOLES -> hills(x) * 0.5f - pothole(x)
         RAMPS -> hills(x) * 0.4f + ramp(x)
