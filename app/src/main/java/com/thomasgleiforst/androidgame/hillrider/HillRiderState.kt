@@ -34,19 +34,13 @@ class HillRiderState : SavableGame {
     var brake = false
 
     /**
-     * Engine power, from 0.3 to 1, set with a throttle part's button. Less power burns
-     * less fuel. Without a throttle the engines always run flat out.
+     * Engine power, from [MIN_THROTTLE] to 1, set with a throttle part's slider. Less power
+     * burns less fuel. Without a throttle the engines always run flat out.
      */
     var throttle = 1f
-        set(value) { field = value.coerceIn(THROTTLE_LEVELS.min(), 1f) }
+        set(value) { field = value.coerceIn(MIN_THROTTLE, 1f) }
     /** The power the engines actually give this run. */
     val power get() = if (car.hasThrottle) throttle else 1f
-
-    /** Steps the throttle down a level, wrapping back to full. */
-    fun nextThrottle() {
-        val i = THROTTLE_LEVELS.indexOfFirst { it <= throttle + 0.001f }
-        throttle = THROTTLE_LEVELS[(i + 1) % THROTTLE_LEVELS.size]
-    }
 
     /** 0..1 */
     var fuel = 1f
@@ -776,8 +770,8 @@ class HillRiderState : SavableGame {
         private const val MAX_STEPS = 24
         /** Seconds off the pedals before offering to end the run. */
         private const val IDLE_HINT = 3f
-        /** Throttle settings, from full power down. */
-        val THROTTLE_LEVELS = listOf(1f, 0.6f, 0.3f)
+        /** The lowest power a throttle can be turned down to. */
+        const val MIN_THROTTLE = 0.2f
         private const val GRAVITY = 9.8f
         private const val MAX_SPIN = 7f
         private const val BRAKE = 12f

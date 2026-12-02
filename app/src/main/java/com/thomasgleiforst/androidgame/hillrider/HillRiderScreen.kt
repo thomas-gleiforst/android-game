@@ -3,7 +3,10 @@ package com.thomasgleiforst.androidgame.hillrider
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
@@ -191,12 +194,23 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             }
         }
 
-        // The throttle part's power button, above the gas side.
+        // The throttle part's power slider, standing above the brake pedal.
         if (state.car.hasThrottle && !state.isGameOver.also { frame }) {
-            Button(
-                onClick = { state.nextThrottle() },
-                modifier = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = 16.dp),
-            ) { Text("Power ${(state.throttle * 100).toInt()}%", fontSize = 15.sp) }
+            BoxWithConstraints(Modifier.matchParentSize()) {
+                val pedalWidth = maxWidth * 0.18f
+                val sliderWidth = 56.dp
+                Column(
+                    Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 24.dp + (pedalWidth - sliderWidth) / 2, bottom = maxHeight * 0.14f + 24.dp + 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("Power", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("${(state.throttle * 100).toInt()}%".also { frame }, color = Color.White, fontSize = 13.sp)
+                    Spacer(Modifier.height(4.dp))
+                    PowerSlider(state, frame, Modifier.size(sliderWidth, maxHeight * 0.3f))
+                }
+            }
         }
 
         if (state.isGameOver.also { frame }) {
@@ -319,6 +333,45 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         }
 
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }
+    }
+}
+
+/** A vertical slider: drag up for more engine power, down to save fuel. */
+@Composable
+private fun PowerSlider(state: HillRiderState, frame: Any?, modifier: Modifier) {
+    val low = HillRiderState.MIN_THROTTLE
+    Canvas(
+        modifier.pointerInput(Unit) {
+            fun set(y: Float) {
+                val t = 1f - (y / size.height).coerceIn(0f, 1f)
+                state.throttle = low + (1f - low) * t
+            }
+            awaitEachGesture {
+                val down = awaitFirstDown()
+                set(down.position.y)
+                down.consume()
+                while (true) {
+                    val e = awaitPointerEvent()
+                    val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!c.pressed) break
+                    set(c.position.y)
+                    c.consume()
+                }
+            }
+        }
+    ) {
+        frame // Redraw every frame, as the throttle isn't Compose state.
+        val r = size.width / 2f
+        val t = (state.throttle - low) / (1f - low)
+        drawRoundRect(Color(0x44FFFFFF), cornerRadius = CornerRadius(r))
+        val top = size.height - (size.height - size.width) * t - size.width
+        drawRoundRect(
+            Color(0x88FFB300),
+            topLeft = Offset(0f, top),
+            size = Size(size.width, size.height - top),
+            cornerRadius = CornerRadius(r),
+        )
+        drawCircle(Color.White, r * 0.8f, Offset(r, top + r))
     }
 }
 

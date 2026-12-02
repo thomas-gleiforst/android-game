@@ -384,9 +384,10 @@ class HillRiderStateTest {
 
         val s = HillRiderState()
         assertEquals(1f, s.throttle, 0f)
-        s.nextThrottle(); assertEquals(0.6f, s.throttle, 0.001f)
-        s.nextThrottle(); assertEquals(0.3f, s.throttle, 0.001f)
-        s.nextThrottle(); assertEquals(1f, s.throttle, 0.001f)
+        s.throttle = 0f
+        assertEquals(HillRiderState.MIN_THROTTLE, s.throttle, 0f)
+        s.throttle = 2f
+        assertEquals(1f, s.throttle, 0f)
     }
 
     @Test

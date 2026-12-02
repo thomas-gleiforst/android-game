@@ -56,7 +56,7 @@ enum class Part(
     MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f),
     FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right so the car can bend. Tap to set how stiff", turns = true),
     REVERSE_GEAR("Reverse gear", 120, 3, 15f, Role.GEARBOX, 0xFF00897B, "Stronger, faster reversing. Up to 3 help"),
-    THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power button: ease off to save fuel");
+    THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power slider: ease off to save fuel");
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
