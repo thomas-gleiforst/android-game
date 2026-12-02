@@ -198,18 +198,17 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         if (state.car.hasThrottle && !state.isGameOver.also { frame }) {
             BoxWithConstraints(Modifier.matchParentSize()) {
                 val pedalWidth = maxWidth * 0.18f
-                val sliderWidth = 56.dp
-                val sliderHeight = maxHeight * 0.3f
-                val above = maxHeight * 0.14f + 24.dp + 12.dp
+                val sliderWidth = 28.dp
+                val sliderHeight = minOf(110.dp, maxHeight * 0.14f)
+                val above = maxHeight * 0.14f + 24.dp + 10.dp
                 Column(
                     Modifier
                         .align(Alignment.BottomStart)
                         .padding(start = 24.dp + (pedalWidth - sliderWidth) / 2, bottom = above),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text("Power", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("${(state.throttle * 100).toInt()}%".also { frame }, color = Color.White, fontSize = 13.sp)
-                    Spacer(Modifier.height(4.dp))
+                    Text("${(state.throttle * 100).toInt()}%".also { frame }, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(2.dp))
                     PowerSlider(state, frame, Modifier.size(sliderWidth, sliderHeight))
                 }
             }
@@ -363,17 +362,25 @@ private fun PowerSlider(state: HillRiderState, frame: Any?, modifier: Modifier) 
         }
     ) {
         frame // Redraw every frame, as the throttle isn't Compose state.
+        // A thin track with a small knob, so it stays out of the way of the car.
         val r = size.width / 2f
         val t = (state.throttle - low) / (1f - low)
-        drawRoundRect(Color(0x44FFFFFF), cornerRadius = CornerRadius(r))
-        val top = size.height - (size.height - size.width) * t - size.width
+        val track = size.width * 0.3f
+        val trackX = (size.width - track) / 2f
         drawRoundRect(
-            Color(0x88FFB300),
-            topLeft = Offset(0f, top),
-            size = Size(size.width, size.height - top),
-            cornerRadius = CornerRadius(r),
+            Color(0x55FFFFFF),
+            topLeft = Offset(trackX, r),
+            size = Size(track, size.height - 2 * r),
+            cornerRadius = CornerRadius(track / 2f),
         )
-        drawCircle(Color.White, r * 0.8f, Offset(r, top + r))
+        val knobY = size.height - r - (size.height - 2 * r) * t
+        drawRoundRect(
+            Color(0xCCFFB300),
+            topLeft = Offset(trackX, knobY),
+            size = Size(track, size.height - r - knobY),
+            cornerRadius = CornerRadius(track / 2f),
+        )
+        drawCircle(Color.White, r * 0.75f, Offset(r, knobY))
     }
 }
 
