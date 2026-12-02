@@ -7,7 +7,7 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 data class P(val x: Float, val y: Float)
 
 /** What a part does once the car is built. */
-enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX }
+enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX, CONTROL }
 
 /**
  * Everything you can put on the build grid. Each part fills one [CELL]-sized square; wheels
@@ -55,7 +55,8 @@ enum class Part(
     TREAD("Tank tread", 650, 3, 22f, Role.TREAD, 0xFF37474F, "Lay in a row. Huge grip, slow", radius = 0.27f, grip = 1.7f, gearing = 0.7f),
     MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f),
     FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right so the car can bend. Tap to set how stiff", turns = true),
-    REVERSE_GEAR("Reverse gear", 120, 3, 15f, Role.GEARBOX, 0xFF00897B, "Stronger, faster reversing. Up to 3 help");
+    REVERSE_GEAR("Reverse gear", 120, 3, 15f, Role.GEARBOX, 0xFF00897B, "Stronger, faster reversing. Up to 3 help"),
+    THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power button: ease off to save fuel");
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -235,6 +236,8 @@ class Blueprint(val design: Design) {
     val burnRate: Float
     /** N·m available to tilt the car in the air. */
     val airTorque: Float
+    /** True if the car has a throttle, so the driver can turn the power down. */
+    val hasThrottle: Boolean
     /** Force (N) and top speed (m/s) going backwards. */
     val reverseForce: Float
     val reverseSpeed: Float
@@ -352,6 +355,7 @@ class Blueprint(val design: Design) {
         burnRate = engines.sumOf { it.part.burn.toDouble() }.toFloat()
         fuelCapacity = 8f + 20f * attached.count { it.part == Part.TANK }
         airTorque = 800f + 1400f * attached.count { it.part == Part.GYRO }
+        hasThrottle = attached.any { it.part == Part.THROTTLE }
         val gears = attached.count { it.part == Part.REVERSE_GEAR }.coerceAtMost(MAX_REVERSE_GEARS)
         reverseForce = engineForce * (BASE_REVERSE + REVERSE_PER_GEAR * gears)
         reverseSpeed = 5f + 2.5f * gears

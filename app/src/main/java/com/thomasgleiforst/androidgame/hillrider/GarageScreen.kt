@@ -370,6 +370,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Drag parts onto the grid, or pick one and tap squares. Drag a part off the grid to remove it.")
                     Text("Tap a wedge to turn it, or a flex joint to choose floppy, soft, medium or stiff.")
+                    Text("Add a Throttle to get a Power button while driving: turn the engines down to save fuel.")
                     Text("Each part uses build points (the number on its tile). Spend coins on a higher build limit or on new parts.")
                     Text("Parts and the build limit are unlocked separately on each map. You're building for ${garage.map.title}.")
                     Text("Tap the Car button at the top to switch between up to ${Garage.SLOTS} cars. Each remembers its own best.")

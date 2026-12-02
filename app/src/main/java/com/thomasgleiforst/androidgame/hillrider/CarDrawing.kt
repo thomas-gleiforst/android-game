@@ -80,6 +80,13 @@ fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
             drawRect(Color(0xFFE65100), Offset(c.x - h * 0.9f, c.y - h * 0.1f), Size(s * 0.9f, s * 0.12f))
             drawRect(Color(0xFF424242), Offset(c.x + h * 0.25f, c.y - h * 0.98f), Size(s * 0.2f, s * 0.14f))
         }
+        Part.THROTTLE -> {
+            // A dial with a needle.
+            drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
+            drawArc(color, 180f, 180f, false, Offset(c.x - h * 0.7f, c.y - h * 0.5f), Size(s * 0.7f, s * 0.7f), style = Stroke(s * 0.1f))
+            drawLine(Color.White, c + Offset(0f, h * 0.2f), c + Offset(h * 0.4f, -h * 0.35f), s * 0.07f)
+            drawCircle(color, s * 0.08f, c + Offset(0f, h * 0.2f))
+        }
         Part.REVERSE_GEAR -> {
             // A gearbox: a cog with an R on it.
             drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))

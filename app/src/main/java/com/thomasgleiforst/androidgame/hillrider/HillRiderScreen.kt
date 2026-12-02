@@ -191,6 +191,14 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             }
         }
 
+        // The throttle part's power button, above the gas side.
+        if (state.car.hasThrottle && !state.isGameOver.also { frame }) {
+            Button(
+                onClick = { state.nextThrottle() },
+                modifier = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(end = 16.dp),
+            ) { Text("Power ${(state.throttle * 100).toInt()}%", fontSize = 15.sp) }
+        }
+
         if (state.isGameOver.also { frame }) {
             Column(
                 Modifier
