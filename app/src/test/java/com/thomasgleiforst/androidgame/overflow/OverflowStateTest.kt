@@ -231,6 +231,31 @@ class OverflowStateTest {
         assertFalse("bot lost at level ${game.level}", game.isGameOver)
     }
 
+    @Test
+    fun zenModeCantBeLostAndDoesNotSpeedUp() {
+        val game = emptyGame()
+        game.zen = true
+        for (t in game.tubes.indices) game.fill(t, 0, 1, 0, 1)
+        game.tap(0)
+        game.zen = false // can't switch once started
+        assertTrue(game.zen)
+        repeat(OverflowState.START_LIVES + 2) { game.landDrip() }
+        assertFalse(game.isGameOver)
+        assertEquals(OverflowState.START_LIVES, game.lives)
+        for (t in game.tubes.indices) game.tubes[t].clear()
+        repeat(OverflowState.CLEARS_PER_LEVEL * 2) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        assertEquals(OverflowState.START_INTERVAL, game.interval, 0.001f)
+        val copy = OverflowState()
+        assertTrue(copy.loadFromString(game.saveToString()))
+        assertTrue(copy.zen)
+        game.reset()
+        assertTrue(game.zen) // the mode sticks for the next game
+    }
+
     private fun botMove(game: OverflowState) {
         val n = game.tubes.size
         val moves = (0 until n).flatMap { a -> (0 until n).map { b -> a to b } }.filter { (a, b) -> game.pourAmount(a, b) > 0 }

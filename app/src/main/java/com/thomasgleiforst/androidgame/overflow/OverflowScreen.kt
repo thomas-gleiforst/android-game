@@ -1,6 +1,9 @@
 package com.thomasgleiforst.androidgame.overflow
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -121,9 +124,13 @@ private fun pourMouth(l: Layout, p: OverflowState.Pour): Offset {
 }
 
 /** A tube with its liquid, bottom to top. */
+/** The outline of a tube: square-ish mouth, round bottom. */
+private fun tubePath(l: Layout, x: Float, top: Float) = Path().apply {
+    addRoundRect(RoundRect(x, top, x + l.tubeW, top + l.tubeH, CornerRadius(l.tubeW * 0.12f), CornerRadius(l.tubeW * 0.12f), CornerRadius(l.tubeW / 2f), CornerRadius(l.tubeW / 2f)))
+}
+
 private fun DrawScope.drawTube(l: Layout, tube: List<Int>, x: Float, top: Float, outline: Color, stroke: Float) {
-    val shape = RoundRect(x, top, x + l.tubeW, top + l.tubeH, CornerRadius(l.tubeW * 0.12f), CornerRadius(l.tubeW * 0.12f), CornerRadius(l.tubeW / 2f), CornerRadius(l.tubeW / 2f))
-    val path = Path().apply { addRoundRect(shape) }
+    val path = tubePath(l, x, top)
     drawPath(path, Color(0x22FFFFFF))
     clipPath(path) {
         tube.forEachIndexed { k, c ->
@@ -157,6 +164,8 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
         }
     }
     val measurer = rememberTextMeasurer()
+    // Bumped when the mode changes, so the header redraws before the game loop starts.
+    var modeTaps by remember { mutableIntStateOf(0) }
 
     GameFrame(onExit, background = Color(0xFF12161F)) {
         Column(
@@ -167,22 +176,37 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             frame
+            modeTaps
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("${state.score}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                    Text(if (state.zen) "Zen mode" else "Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(20.dp))
                 Column {
-                    Text(
-                        "♥".repeat(state.lives) + "♡".repeat((OverflowState.START_LIVES - state.lives).coerceAtLeast(0)),
-                        color = Color(0xFFEF5350), fontSize = 22.sp,
-                    )
+                    if (state.zen) {
+                        Text("∞", color = Color(0xFF26C6DA), fontSize = 22.sp)
+                    } else {
+                        Text(
+                            "♥".repeat(state.lives) + "♡".repeat((OverflowState.START_LIVES - state.lives).coerceAtLeast(0)),
+                            color = Color(0xFFEF5350), fontSize = 22.sp,
+                        )
+                    }
                     Text("Level ${state.level}", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                }
+            }
+            if (!state.started) {
+                // Pick a mode before the first pour.
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ModeChip("Classic", !state.zen) { state.zen = false; modeTaps++ }
+                    Spacer(Modifier.width(8.dp))
+                    ModeChip("Zen", state.zen) { state.zen = true; modeTaps++ }
                 }
             }
             Spacer(Modifier.height(4.dp))
             val hint = when {
+                !state.started && state.zen -> "Zen: no lives and no speed-up, so you can't lose.\nTap a tube, then another to pour. Fill a tube with one colour."
                 !state.started -> "Tap a tube, then another to pour onto any colour.\nFill a tube with one colour to clear it."
                 state.combo > 1 -> "Combo x${state.combo}!"
                 state.rows > 1 && state.level % OverflowState.LEVELS_PER_ROW == 0 -> "A new row with its own pipe!\nThe pace starts over. Pour between rows freely."
@@ -298,9 +322,12 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                     val cx = l.centerX(e.tube)
                     when (e.kind) {
                         OverflowState.Effect.Kind.CLEAR -> {
+                            // The liquid drains away inside the tube's own shape.
                             val x = cx - l.tubeW / 2f
                             val h = l.unitH * OverflowState.CAPACITY * (1f - ease(u))
-                            drawRect(liquid(e.color).copy(alpha = 1f - u), Offset(x, l.bottom(e.tube) - h), Size(l.tubeW, h))
+                            clipPath(tubePath(l, x, l.top(e.tube))) {
+                                drawRect(liquid(e.color), Offset(x, l.bottom(e.tube) - h), Size(l.tubeW, h + 1f))
+                            }
                             val layout = measurer.measure(
                                 "+${e.points}",
                                 TextStyle(color = Color(0xFFFFF59D).copy(alpha = 1f - u * 0.7f), fontSize = (l.tubeW * 0.5f / density / fontScale).sp, fontWeight = FontWeight.Bold),
@@ -333,4 +360,18 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
 
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }
     }
+}
+
+@Composable
+private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Color(0xFF12161F) else Color(0xFFCFD8DC),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .background(if (selected) Color(0xFF26C6DA) else Color(0xFF263238), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
