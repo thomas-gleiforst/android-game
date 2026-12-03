@@ -46,6 +46,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val LEVELS_PER_ROW = 10
         /** Tubes in each row after the first. */
         const val NEW_ROW_TUBES = 5
+        /** Where Zen mode's best score is kept, apart from Classic's. */
+        const val ZEN_BEST_KEY = "OVERFLOW_ZEN"
         /** Blobs a new tube arrives with. */
         const val SPAWN_BLOBS = 2
         /** How long the screen shows an effect, in seconds. */
@@ -102,7 +104,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         private set
 
     /**
-     * Zen mode: no lives and no speed-up, so you can't lose. Spills just splash.
+     * Zen mode: no lives and no speed-up. Spills just splash, and the game only ends
+     * when a drip finds every tube full.
      * It can only be switched before the game has started.
      */
     var zen = false
@@ -250,7 +253,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         if (tube.size >= CAPACITY) {
             if (!zen) lives--
             effects.add(Effect(Effect.Kind.SPILL, n.tube, n.color))
-            if (lives <= 0) {
+            if (lives <= 0 || (zen && tubes.all { it.size >= CAPACITY })) {
                 isGameOver = true
                 selected = -1
                 return

@@ -145,7 +145,9 @@ private fun DrawScope.drawTube(l: Layout, tube: List<Int>, x: Float, top: Float,
 @Composable
 fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
     val scores = rememberHighScores()
-    var best by remember { mutableIntStateOf(scores.best(Game.OVERFLOW.name)) }
+    // Classic and Zen keep separate best scores.
+    fun bestKey() = if (state.zen) OverflowState.ZEN_BEST_KEY else Game.OVERFLOW.name
+    var best by remember { mutableIntStateOf(scores.best(bestKey())) }
     var newBest by remember { mutableStateOf(false) }
     // Each spout glides between tubes rather than jumping: its column in its row.
     val spouts = remember { mutableListOf<Float>() }
@@ -159,7 +161,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
         }
         if (!wasOver && state.isGameOver) {
             val previous = best
-            best = scores.submit(Game.OVERFLOW.name, state.score)
+            best = scores.submit(bestKey(), state.score)
             newBest = best > previous
         }
     }
@@ -180,7 +182,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("${state.score}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(if (state.zen) "Zen mode" else "Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                    Text(if (state.zen) "Zen best $best" else "Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(20.dp))
                 Column {
@@ -199,17 +201,18 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                 // Pick a mode before the first pour.
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ModeChip("Classic", !state.zen) { state.zen = false; modeTaps++ }
+                    ModeChip("Classic", !state.zen) { state.zen = false; best = scores.best(bestKey()); modeTaps++ }
                     Spacer(Modifier.width(8.dp))
-                    ModeChip("Zen", state.zen) { state.zen = true; modeTaps++ }
+                    ModeChip("Zen", state.zen) { state.zen = true; best = scores.best(bestKey()); modeTaps++ }
                 }
             }
             Spacer(Modifier.height(4.dp))
             val hint = when {
-                !state.started && state.zen -> "Zen: no lives and no speed-up, so you can't lose.\nTap a tube, then another to pour. Fill a tube with one colour."
+                !state.started && state.zen -> "Zen: no lives and no speed-up.\nIt only ends when a drip finds every tube full."
                 !state.started -> "Tap a tube, then another to pour onto any colour.\nFill a tube with one colour to clear it."
                 state.combo > 1 -> "Combo x${state.combo}!"
                 state.rows > 1 && state.level % OverflowState.LEVELS_PER_ROW == 0 -> "A new row with its own pipe!\nThe pace starts over. Pour between rows freely."
+                state.zen -> "Zen: spills don't hurt, but it ends\nwhen a drip finds every tube full."
                 else -> "Don't let the pipe drip into a full tube.\nTap the pipe to drip early for bonus points."
             }
             Text(
@@ -349,7 +352,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
 
         if (state.isGameOver.also { frame }) {
             Text(
-                "Overflow!\n${state.score} points" + (if (newBest) "  New best!" else "") + "\nTap to play again",
+                (if (state.zen) "All full!" else "Overflow!") + "\n${state.score} points" + (if (newBest) "  New best!" else "") + "\nTap to play again",
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
