@@ -22,6 +22,7 @@ import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.GarageScreen
 import com.thomasgleiforst.androidgame.hillrider.HillRiderScreen
 import com.thomasgleiforst.androidgame.merge.MergeScreen
+import com.thomasgleiforst.androidgame.overflow.OverflowScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
 
 class MainActivity : ComponentActivity() {
@@ -68,6 +69,7 @@ class MainActivity : ComponentActivity() {
                         Game.TINY_TOWERS -> TowersScreen(sessions.towers, onExit = exit)
                         Game.DODGE -> DodgeScreen(sessions.dodge, onExit = exit)
                         Game.CASCADE -> CascadeScreen(sessions.cascade, onExit = exit)
+                        Game.OVERFLOW -> OverflowScreen(sessions.overflow, onExit = exit)
                     }
                 }
             }
