@@ -114,6 +114,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             fun sy(y: Float) = size.height * 0.55f - (y - camera[1]) * ppm
 
             if (state.map == HillMap.ICE) drawSnowfall(camera[0], ppm)
+            if (state.map == HillMap.POTHOLES) drawSkyline(camera[0], ppm)
             drawTerrain(state.map, ppm, camera[0], ::sx, ::sy)
             if (state.map == HillMap.MUD) drawBogBubbles(state.map, ppm, camera[0], ::sx, ::sy)
 
@@ -360,7 +361,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 title = { Text("Maps") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        for (m in HillMap.entries) {
+                        for (m in HillMap.ORDER) {
                             val open = garage.unlocked(m)
                             val shape = RoundedCornerShape(10.dp)
                             Column(
@@ -391,7 +392,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                                 }
                                 Text(
                                     if (open) m.blurb + if (m.reward > 1) ". Coins ×${m.reward}" else ""
-                                    else "Reach ${HillMap.UNLOCK_DISTANCE} m on ${HillMap.entries[m.ordinal - 1].title} to unlock",
+                                    else "Reach ${HillMap.UNLOCK_DISTANCE} m on ${m.previous?.title} to unlock",
                                     color = Color(0xFFB0BEC5), fontSize = 12.sp,
                                 )
                             }
@@ -522,6 +523,43 @@ private fun DrawScope.drawBogBubbles(map: HillMap, ppm: Float, camX: Float, sx: 
             drawCircle(Color(0x66BCAAA4), r, Offset(sx(bx), sy(map.height(bx) + 0.15f) - r), style = Stroke(ppm * 0.03f))
         }
         x += 1f
+    }
+}
+
+/** City blocks on the horizon, in two layers that drift slower than the road. */
+private fun DrawScope.drawSkyline(camX: Float, ppm: Float) {
+    val base = size.height * 0.62f
+    for ((layer, drift) in listOf(0 to 0.1f, 1 to 0.25f)) {
+        val unit = ppm * (if (layer == 0) 1.6f else 2.2f)
+        val body = Color(if (layer == 0) 0xFF34415E else 0xFF263048)
+        val shift = camX * ppm * drift
+        val first = floor(shift / unit).toInt() - 1
+        val count = (size.width / unit).toInt() + 3
+        for (i in first until first + count) {
+            val seed = ((i * 2654435761L) ushr 7).toInt() and 0x7FFF
+            val blocks = 1 + seed % 2
+            val height = unit * (2f + (seed % 23) / 4f) * (if (layer == 0) 1.2f else 0.8f)
+            val left = i * unit - shift
+            val width = unit * blocks * 0.92f
+            val top = base - height
+            drawRect(body, Offset(left, top), Size(width, size.height - top))
+            if (seed % 5 == 0) drawRect(body, Offset(left + width * 0.45f, top - unit * 0.6f), Size(unit * 0.08f, unit * 0.6f))
+            // A few lit windows; dim so they never look like coins.
+            val win = unit * 0.14f
+            var wy = top + win
+            var row = 0
+            while (wy < base - win) {
+                var wx = left + win
+                var col = 0
+                while (wx < left + width - win) {
+                    if ((seed + row * 7 + col * 13) % 5 == 0) drawRect(Color(0x55FFE9A8), Offset(wx, wy), Size(win, win))
+                    wx += win * 2.2f
+                    col++
+                }
+                wy += win * 2.4f
+                row++
+            }
+        }
     }
 }
 

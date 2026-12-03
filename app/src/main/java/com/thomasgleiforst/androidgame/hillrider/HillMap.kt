@@ -45,9 +45,9 @@ enum class HillMap(
         sky = 0xFF4A5560, horizon = 0xFF9AA5A8, ground = 0xFF3B2A22, top = 0xFF5D4A36,
     ),
     POTHOLES(
-        "Potholes", "Holes that swallow small wheels",
+        "Potholes", "Broken city roads. Holes swallow small wheels",
         reward = 3,
-        sky = 0xFFFFB74D, horizon = 0xFFFFE0B2, ground = 0xFF616161, top = 0xFF424242,
+        sky = 0xFF1F2A44, horizon = 0xFF6A7BA2, ground = 0xFF616161, top = 0xFF424242,
     ),
     RAMPS(
         "Ramps", "Big jumps. Land on your wheels",
@@ -56,7 +56,13 @@ enum class HillMap(
     );
 
     /** The map reaching [UNLOCK_DISTANCE] here unlocks, if any. */
-    val next: HillMap? get() = entries.getOrNull(ordinal + 1)
+    val next: HillMap? get() = ORDER.getOrNull(rank + 1)
+
+    /** The map reaching [UNLOCK_DISTANCE] on unlocks this one, if any. */
+    val previous: HillMap? get() = ORDER.getOrNull(rank - 1)
+
+    /** Place in the order maps unlock in. (The enum's own order is kept for saves.) */
+    val rank: Int get() = ORDER.indexOf(this)
 
     /** Ground height at [x]. */
     fun height(x: Float): Float = when (this) {
@@ -137,6 +143,9 @@ enum class HillMap(
     companion object {
         /** Distance on a map that unlocks the next one. */
         const val UNLOCK_DISTANCE = 1000
+
+        /** The order maps unlock in, easiest first. */
+        val ORDER: List<HillMap> by lazy { listOf(MEADOW, MUD, ICE, POTHOLES, RAMPS) }
 
         /** Flat start, then hills that grow with distance. */
         fun hills(x: Float): Float {
