@@ -3,6 +3,8 @@ package com.thomasgleiforst.androidgame.hillrider
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -61,6 +63,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
     remember { garage.importOldBest(scores.best(Game.HILL_RIDER.name)) }
     var result by remember { mutableStateOf<Garage.RunResult?>(null) }
     var pickingMap by remember { mutableStateOf(false) }
+    var pickingStart by remember { mutableStateOf(false) }
     var wallet by remember { mutableIntStateOf(garage.coins) }
     // Camera, smoothed so bumps don't shake the view.
     val camera = remember { floatArrayOf(state.carX, state.carY) }
@@ -69,8 +72,9 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         val wasOver = state.isGameOver
         state.update(dt)
         if (!wasOver && state.isGameOver) {
-            scores.submit(Game.HILL_RIDER.name, state.distance)
-            result = garage.recordRun(state.map, state.slot, state.distance)
+            // Practice runs from a checkpoint don't count for bests or unlocking maps.
+            if (!state.practice) scores.submit(Game.HILL_RIDER.name, state.distance)
+            result = if (state.practice) null else garage.recordRun(state.map, state.slot, state.distance)
             garage.addCoins(state.runEarnings)
             wallet = garage.coins
         }
@@ -170,6 +174,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 color = Color.White, fontSize = 14.sp,
             )
             Text("${state.map.title} best ${garage.mapBest(state.map)} m", color = Color.White, fontSize = 14.sp)
+            if (state.practice) Text("Practice from ${state.checkpoint} m", color = Color(0xFFFFE082), fontSize = 14.sp)
             Canvas(Modifier.padding(top = 8.dp).size(140.dp, 14.dp)) {
                 frame
                 drawRoundRect(Color(0x55000000), cornerRadius = CornerRadius(size.height / 2))
@@ -238,6 +243,12 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     },
                     color = Color.White, fontSize = 20.sp,
                 )
+                if (state.practice) {
+                    Text(
+                        "Practice from ${state.checkpoint} m: doesn't count for bests or unlocks",
+                        color = Color(0xFFB0BEC5), fontSize = 13.sp, textAlign = TextAlign.Center,
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "+${state.runEarnings} coins  (${state.coinsThisRun} picked up, ${state.distance / 10} distance bonus)",
@@ -283,6 +294,59 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 Spacer(Modifier.width(8.dp))
                 Button(onClick = { pickingMap = true }) { Text("Map: ${state.map.title}") }
             }
+            Button(
+                onClick = { pickingStart = true },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 64.dp),
+            ) { Text(if (state.practice) "Start: ${state.checkpoint} m (practice)" else "Start: 0 m") }
+        }
+
+        if (pickingStart) {
+            val reached = garage.mapBest(state.map) / HillRiderState.CHECKPOINT * HillRiderState.CHECKPOINT
+            AlertDialog(
+                onDismissRequest = { pickingStart = false },
+                title = { Text("Start from") },
+                text = {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            "Practice from any checkpoint you've reached on ${state.map.title} to try out a build. " +
+                                "Practice runs don't count for bests, and unlocking the next map takes one run from the start.",
+                            color = Color(0xFFB0BEC5), fontSize = 13.sp,
+                        )
+                        (0..reached step HillRiderState.CHECKPOINT).chunked(4).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                row.forEach { m ->
+                                    val chosen = m == state.checkpoint
+                                    val shape = RoundedCornerShape(10.dp)
+                                    Text(
+                                        if (m == 0) "Start" else "$m m",
+                                        color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .background(Color(if (chosen) 0xFF37474F else 0xFF263238), shape)
+                                            .border(2.dp, if (chosen) Color(0xFFFFE082) else Color.Transparent, shape)
+                                            .clickable {
+                                                pickingStart = false
+                                                state.nextCheckpoint = m
+                                                garage.sendTo(state)
+                                                state.reset()
+                                                camera[0] = state.carX
+                                                camera[1] = state.carY
+                                            }
+                                            .padding(vertical = 10.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { pickingStart = false }) { Text("Close") } },
+            )
         }
 
         if (pickingMap) {
@@ -302,6 +366,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                                     .clickable(enabled = open) {
                                         pickingMap = false
                                         garage.selectMap(m)
+                                        state.nextCheckpoint = 0
                                         val ownCar = garage.sendTo(state)
                                         state.reset()
                                         camera[0] = state.carX

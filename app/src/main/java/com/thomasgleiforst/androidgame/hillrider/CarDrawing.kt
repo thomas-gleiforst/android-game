@@ -87,6 +87,17 @@ fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
             drawLine(Color.White, c + Offset(0f, h * 0.2f), c + Offset(h * 0.4f, -h * 0.35f), s * 0.07f)
             drawCircle(color, s * 0.08f, c + Offset(0f, h * 0.2f))
         }
+        Part.SNOW_CHAINS -> {
+            // A coil of chain links.
+            drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
+            for (i in 0 until 3) for (j in 0 until 2) {
+                val o = c + Offset((j - 0.5f) * s * 0.36f, (i - 1) * s * 0.26f)
+                val turned = (i + j) % 2 == 0
+                val w = if (turned) s * 0.3f else s * 0.16f
+                val hh = if (turned) s * 0.16f else s * 0.24f
+                drawOval(color, Offset(o.x - w / 2f, o.y - hh / 2f), Size(w, hh), style = Stroke(s * 0.06f))
+            }
+        }
         Part.REVERSE_GEAR -> {
             // A gearbox: a cog with an R on it.
             drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
@@ -147,7 +158,7 @@ fun DrawScope.drawCoil(a: Offset, b: Offset, width: Float) {
 }
 
 /** A wheel of [part] at [c], [r] pixels in radius, turned by [angle] radians. */
-fun DrawScope.drawWheel(part: Part, c: Offset, r: Float, angle: Float) {
+fun DrawScope.drawWheel(part: Part, c: Offset, r: Float, angle: Float, chained: Boolean = false) {
     val rubber = Color(part.color)
     if (part == Part.OFFROAD_WHEEL || part == Part.MONSTER_WHEEL) {
         // Chunky tread blocks around the rim.
@@ -166,6 +177,16 @@ fun DrawScope.drawWheel(part: Part, c: Offset, r: Float, angle: Float) {
         drawLine(hub, c - spoke, c + spoke, strokeWidth = r * 0.14f)
     }
     drawCircle(Color(0xFF37474F), radius = r * 0.12f, center = c)
+    if (chained) {
+        // Chain links across the tyre.
+        val links = 8
+        for (i in 0 until links) {
+            val a = -angle + i * (2 * PI.toFloat() / links)
+            val dir = Offset(cos(a), sin(a))
+            drawLine(Color(Part.SNOW_CHAINS.color), c + dir * (r * 0.7f), c + dir * (r * 1.02f), r * 0.1f, cap = StrokeCap.Round)
+        }
+        drawCircle(Color(Part.SNOW_CHAINS.color), radius = r * 0.98f, center = c, style = Stroke(r * 0.06f))
+    }
 }
 
 /** A run of tread squares: a belt around road wheels at [centres]. */
@@ -262,7 +283,7 @@ fun DrawScope.drawCar(state: HillRiderState, sx: (Float) -> Float, sy: (Float) -
         drawTread(idx.map(::hubAt), Part.TREAD.radius * ppm, idx.firstOrNull()?.let { state.hubSpin[it] } ?: 0f)
     }
     car.hubs.forEachIndexed { i, hub ->
-        if (hub.part.isWheel) drawWheel(hub.part, hubAt(i), hub.radius * ppm, state.hubSpin[i])
+        if (hub.part.isWheel) drawWheel(hub.part, hubAt(i), hub.radius * ppm, state.hubSpin[i], hub.chained)
     }
 }
 
@@ -274,7 +295,7 @@ fun DrawScope.drawDesign(design: Design, origin: Offset, s: Float, loose: Set<Pl
     fun centre(p: Placed) = Offset(origin.x + (p.col + 0.5f) * s, origin.y - (p.row + 0.5f) * s)
     for (p in design.parts) if (!p.part.rolls) drawPart(p, centre(p), s)
     for (run in treadRuns(design.parts)) drawTread(run.map(::centre), Part.TREAD.radius / Part.CELL * s, 0f)
-    for (p in design.parts) if (p.part.isWheel) drawWheel(p.part, centre(p), p.part.radius / Part.CELL * s, 0f)
+    for (p in design.parts) if (p.part.isWheel) drawWheel(p.part, centre(p), p.part.radius / Part.CELL * s, 0f, p.chained)
     for (p in loose) {
         val c = centre(p)
         drawRect(Color(0x88FF1744), Offset(c.x - s / 2f, c.y - s / 2f), Size(s, s))

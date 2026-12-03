@@ -285,6 +285,37 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun practiceRunsStartAtACheckpoint() {
+        // On every map, the starter car lands safely at each checkpoint up to unlock distance.
+        for (m in HillMap.entries) for (cp in HillRiderState.CHECKPOINT..HillMap.UNLOCK_DISTANCE step HillRiderState.CHECKPOINT) {
+            val s = HillRiderState().apply { nextMap = m; nextCheckpoint = cp; reset() }
+            assertTrue(s.practice)
+            assertEquals(cp, s.checkpoint)
+            // Dropped just before the checkpoint, with no progress yet.
+            assertTrue("${m.title} $cp: ${s.distance}", s.distance in cp - 27..cp)
+            assertFalse(s.hasProgress)
+            run(s, 2f)
+            assertEquals("${m.title} $cp settling", HillRiderState.End.NONE, s.end)
+        }
+        val meadow = HillRiderState().apply { nextCheckpoint = 300; reset() }
+        meadow.gas = true
+        run(meadow, 3f)
+        assertTrue(meadow.distance > 300)
+        // Checkpoints snap to 50 m, and a save keeps the practice run.
+        val s = HillRiderState().apply { nextCheckpoint = 120; reset() }
+        assertEquals(100, s.checkpoint)
+        val copy = HillRiderState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(100, copy.checkpoint)
+        assertEquals(s.distance, copy.distance)
+        // Back to the start for a run that counts.
+        s.nextCheckpoint = 0
+        s.reset()
+        assertFalse(s.practice)
+        assertEquals(0, s.distance)
+    }
+
+    @Test
     fun oldSavesStartFresh() {
         val s = HillRiderState()
         assertFalse(s.loadFromString("2 0 0 0.45 10.0"))
@@ -388,6 +419,71 @@ class HillRiderStateTest {
         assertEquals(HillRiderState.MIN_THROTTLE, s.throttle, 0f)
         s.throttle = 2f
         assertEquals(1f, s.throttle, 0f)
+    }
+
+    /** How far [design] gets past [from] on the snow map, holding the gas, before [to]. */
+    private fun snowClimb(design: Design, from: Float, to: Float): Float {
+        val s = HillRiderState().apply { nextMap = HillMap.ICE; nextDesign = design; reset() }
+        run(s, 1f)
+        s.placeAt(from)
+        run(s, 1f)
+        s.gas = true
+        var best = s.carX
+        var t = 0f
+        while (t < 30f && s.end == HillRiderState.End.NONE && best < to) {
+            s.update(1f / 60f)
+            s.fuel = 1f
+            t += 1f / 60f
+            best = maxOf(best, s.carX)
+        }
+        return best
+    }
+
+    @Test
+    fun snowChainsHelpOneCarOverTheHardSnowHills() {
+        // The icy climbs at about 620 and 700 m and the deep-snow climb out of the dip at 755 m.
+        // A monster-wheel turbo car with chains gets over each one from just before it; without
+        // chains it can't get up the 700 m one from a short run-up.
+        val bare = Design.of(
+            listOf(Placed(0, 0, Part.MONSTER_WHEEL), Placed(6, 0, Part.MONSTER_WHEEL)) +
+                listOf(Part.BLOCK, Part.TANK, Part.ENGINE, Part.TURBO, Part.TURBO, Part.ENGINE, Part.BLOCK)
+                    .mapIndexed { c, p -> Placed(c, 1, p) } +
+                Placed(3, 2, Part.SEAT)
+        )
+        val chained = bare.with(Placed(0, 0, Part.SNOW_CHAINS)).with(Placed(6, 0, Part.SNOW_CHAINS))
+        assertEquals(2, chained.parts.count { it.chained })
+        for ((from, to) in listOf(614f to 632f, 686f to 714f, 696f to 714f, 739f to 768f, 754f to 768f)) {
+            val got = snowClimb(chained, from, to)
+            assertTrue("from $from only reached $got", got >= to)
+        }
+        assertTrue(snowClimb(bare, 686f, 714f) < 714f)
+    }
+
+    @Test
+    fun snowChainsGoOnWheelsOnly() {
+        val wheel = Design.STARTER.at(0, 0)!!
+        val one = Design.STARTER.with(Placed(0, 0, Part.SNOW_CHAINS))
+        assertTrue(one.at(0, 0)!!.chained)
+        assertEquals(wheel.part, one.at(0, 0)!!.part)
+        assertEquals(Design.STARTER.cost + Part.SNOW_CHAINS.cost, one.cost)
+        // Not on a block or an empty square, and again on the same wheel takes them off.
+        assertEquals(Design.STARTER, Design.STARTER.with(Placed(0, 1, Part.SNOW_CHAINS)))
+        assertEquals(Design.STARTER, Design.STARTER.with(Placed(8, 4, Part.SNOW_CHAINS)))
+        assertFalse(one.with(Placed(0, 0, Part.SNOW_CHAINS)).at(0, 0)!!.chained)
+        // A chain block left over from an earlier test build is dropped.
+        assertEquals(Design.STARTER, Design.decode(Design.STARTER.encode() + Placed(1, 2, Part.SNOW_CHAINS).let { listOf(it.col or (it.row shl 5) or (it.part.ordinal shl 10)) }))
+        // Chains survive a save.
+        assertTrue(Design.decode(one.encode()).at(0, 0)!!.chained)
+    }
+
+    @Test
+    fun snowChainsGripALittleOnIce() {
+        val ice = (0 until 2000).map { it.toFloat() }.first { HillMap.ICE.iciness(it) == 1f }
+        val bare = HillMap.ICE.gripAt(ice)
+        val chained = HillMap.ICE.gripAt(ice, chains = true)
+        assertTrue("$bare -> $chained", chained > 1.5f * bare && chained < HillMap.ICE.grip / 2f)
+        val snow = (0 until 2000).map { it.toFloat() }.first { it > 30f && HillMap.ICE.iciness(it) == 0f }
+        assertTrue(HillMap.ICE.dragAt(snow, chains = true) < HillMap.ICE.dragAt(snow))
     }
 
     @Test

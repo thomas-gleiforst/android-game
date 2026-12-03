@@ -7,7 +7,7 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 data class P(val x: Float, val y: Float)
 
 /** What a part does once the car is built. */
-enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX, CONTROL }
+enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX, CONTROL, CHAINS }
 
 /**
  * Everything you can put on the build grid. Each part fills one [CELL]-sized square; wheels
@@ -56,7 +56,9 @@ enum class Part(
     MONSTER_WHEEL("Monster wheel", 1000, 12, 60f, Role.WHEEL, 0xFF212121, "Enormous", radius = 0.95f, grip = 1.2f, gearing = 1.05f),
     FLEX("Flex joint", 250, 4, 12f, Role.HINGE, 0xFFFFB74D, "Links left and right so the car can bend. Tap to set how stiff", turns = true),
     REVERSE_GEAR("Reverse gear", 120, 3, 15f, Role.GEARBOX, 0xFF00897B, "Stronger, faster reversing. Up to 3 help"),
-    THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power slider: ease off to save fuel");
+    THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power slider: ease off to save fuel"),
+    /** Not placed on its own: put on a wheel, which then has [Placed.chained] set. */
+    SNOW_CHAINS("Snow chains", 400, 2, 0f, Role.CHAINS, 0xFF90A4AE, "Drop on a wheel to fit. Some grip on ice, less drag in snow and mud, a bit slower");
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -69,6 +71,9 @@ enum class Part(
 
 /** A part on the build grid. Column 0 is the back of the car, row 0 the bottom. */
 data class Placed(val col: Int, val row: Int, val part: Part, val turn: Int = 0) {
+    /** A wheel with snow chains on (kept in its [turn], which wheels don't otherwise use). */
+    val chained get() = part.isWheel && turn == 1
+
     /** Centre in metres from the grid's bottom-left corner. */
     val center get() = P((col + 0.5f) * Part.CELL, (row + 0.5f) * Part.CELL)
 
@@ -87,8 +92,15 @@ data class Design(val parts: List<Placed>) {
 
     fun at(col: Int, row: Int): Placed? = byCell[col to row]
 
-    /** Returns a copy with [placed] put down, replacing what was there. Only one driver. */
+    /**
+     * Returns a copy with [placed] put down, replacing what was there. Only one driver.
+     * Snow chains only go on a wheel, and putting them on a chained wheel takes them off.
+     */
     fun with(placed: Placed): Design {
+        if (placed.part == Part.SNOW_CHAINS) {
+            val wheel = at(placed.col, placed.row)?.takeIf { it.part.isWheel } ?: return this
+            return with(wheel.copy(turn = if (wheel.chained) 0 else 1))
+        }
         val rest = parts.filter {
             !(it.col == placed.col && it.row == placed.row) && !(placed.part == Part.SEAT && it.part == Part.SEAT)
         }
@@ -96,7 +108,7 @@ data class Design(val parts: List<Placed>) {
     }
 
     /** Build points used. */
-    val cost get() = parts.sumOf { it.part.cost }
+    val cost get() = parts.sumOf { it.part.cost + if (it.chained) Part.SNOW_CHAINS.cost else 0 }
 
     fun without(col: Int, row: Int) = Design(parts.filter { it.col != col || it.row != row })
 
@@ -157,7 +169,7 @@ data class Design(val parts: List<Placed>) {
 
         private fun sorted(list: List<Placed>) = list.sortedWith(compareBy({ it.row }, { it.col }))
 
-        fun of(parts: List<Placed>) = Design(sorted(parts))
+        fun of(parts: List<Placed>) = Design(sorted(parts.filter { it.part != Part.SNOW_CHAINS }))
 
         fun load(input: SaveReader) = of(List(input.int()) {
             Placed(input.int(), input.int(), Part.entries[input.int()], input.int())
@@ -213,6 +225,7 @@ class Blueprint(val design: Design) {
         val part get() = placed.part
         val radius get() = part.radius
         val sprung get() = axis != null
+        val chained get() = placed.chained
     }
 
     /** A flex joint pinning segments [a] and [b] together; pins in each one's own frame. */
@@ -408,6 +421,8 @@ class Blueprint(val design: Design) {
         const val BASE_REVERSE = 0.6f
         const val REVERSE_PER_GEAR = 0.25f
         const val MAX_REVERSE_GEARS = 3
+        /** A chained wheel's top speed, as a share of a bare one's. */
+        const val CHAINS_SPEED = 0.85f
 
         fun contactRadius(part: Part) = when (part) {
             Part.WEDGE -> 0.17f

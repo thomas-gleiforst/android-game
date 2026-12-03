@@ -49,7 +49,7 @@ class HillRiderState : SavableGame {
         private set
     override val isGameOver get() = end != End.NONE
     override var paused = false
-    override val hasProgress get() = distance > 0 || fuel < 1f
+    override val hasProgress get() = maxX - dropX >= 1f || fuel < 1f
     var timeSinceEnd = 0f
         private set
 
@@ -66,6 +66,18 @@ class HillRiderState : SavableGame {
     var map = HillMap.MEADOW
         private set
     var nextMap = HillMap.MEADOW
+    /**
+     * The checkpoint (metres from the map's start, a multiple of [CHECKPOINT]) this run started
+     * from. Above 0 it's a practice run for trying out a build: it doesn't count for bests or
+     * unlocking maps.
+     */
+    var checkpoint = 0
+        private set
+    var nextCheckpoint = 0
+        set(value) { field = (value / CHECKPOINT * CHECKPOINT).coerceAtLeast(0) }
+    val practice get() = checkpoint > 0
+    /** Where the car was dropped at the start of this run. */
+    private var dropX = 0f
     var car = Blueprint(design)
         private set
 
@@ -165,9 +177,12 @@ class HillRiderState : SavableGame {
         design = nextDesign
         slot = nextSlot
         map = nextMap
+        checkpoint = nextCheckpoint
         car = Blueprint(design)
         levelFlexJoints()
         placeCar()
+        if (checkpoint > 0) dropAt(checkpointSpot(map, checkpoint))
+        dropX = x
         fuel = 1f
         end = End.NONE
         timeSinceEnd = 0f
@@ -183,8 +198,10 @@ class HillRiderState : SavableGame {
         brake = false
         fuelCans.clear()
         nextCanX = FIRST_CAN
+        while (nextCanX < x) nextCanX += CAN_SPACING
         coins.clear()
         nextCoinX = FIRST_COIN
+        while (nextCoinX < x) nextCoinX += COIN_SPACING
         coinsThisRun = 0
         spawnPickups()
     }
@@ -252,11 +269,39 @@ class HillRiderState : SavableGame {
     }
 
     /** Lifts the whole car to stand at [newX] at rest, for tests. */
-    internal fun placeAt(newX: Float) {
+    internal fun placeAt(newX: Float) = dropAt(newX, tilt = false)
+
+    /** Moves the car, at rest and level, to just above the ground at [newX]. */
+    private fun dropAt(newX: Float, tilt: Boolean = true) {
         val dx = (newX - x).toDouble()
         val dy = (map.height(newX) - map.height(x)).toDouble()
         for (b in bx.indices) { bx[b] += dx; by[b] += dy + 0.05; bvx[b] = 0f; bvy[b] = 0f; bw[b] = 0f }
         for (i in hx.indices) { hx[i] += dx; hy[i] += dy + 0.05; hvx[i] = 0f; hvy[i] = 0f }
+        if (tilt) {
+            // Lean the car to sit along the slope, then lift it so nothing starts in the ground.
+            val a = kotlin.math.atan(map.slope(newX))
+            val cx = x.toDouble()
+            val cy = average(by)
+            val c = cos(a).toDouble()
+            val sn = sin(a).toDouble()
+            fun turn(px: Double, py: Double) = Pair(cx + (px - cx) * c - (py - cy) * sn, cy + (px - cx) * sn + (py - cy) * c)
+            for (b in bx.indices) { val (nx, ny) = turn(bx[b], by[b]); bx[b] = nx; by[b] = ny; ba[b] += a }
+            for (i in hx.indices) { val (nx, ny) = turn(hx[i], hy[i]); hx[i] = nx; hy[i] = ny }
+            var sink = 0.0
+            car.segments.forEachIndexed { b, seg ->
+                for (k in seg.body) {
+                    val px = wx(b, k.at); val py = wy(b, k.at)
+                    sink = max(sink, map.height(px.toFloat()) + k.radius - py)
+                }
+            }
+            car.hubs.forEachIndexed { i, h ->
+                val px = if (h.sprung) hx[i] else wx(h.seg, h.rest)
+                val py = if (h.sprung) hy[i] else wy(h.seg, h.rest)
+                sink = max(sink, map.height(px.toFloat()) + h.radius - py)
+            }
+            for (b in by.indices) by[b] += sink + 0.03
+            for (i in hy.indices) hy[i] += sink + 0.03
+        }
         furthestX = x
     }
 
@@ -383,7 +428,7 @@ class HillRiderState : SavableGame {
 
     override fun save(out: SaveWriter) {
         out.int(SAVE_VERSION)
-        out.int(nextSlot).int(slot).int(nextMap.ordinal).int(map.ordinal)
+        out.int(nextSlot).int(slot).int(nextMap.ordinal).int(map.ordinal).int(nextCheckpoint).int(checkpoint)
         nextDesign.save(out)
         design.save(out)
         for (b in car.segments.indices) out.float(bx[b].toFloat()).float(by[b].toFloat()).float(ba[b]).float(bvx[b]).float(bvy[b]).float(bw[b])
@@ -402,12 +447,15 @@ class HillRiderState : SavableGame {
         nextSlot = input.int()
         val savedNextMap = HillMap.entries[input.int()]
         nextMap = HillMap.entries[input.int()]
+        val savedNextCheckpoint = input.int()
+        nextCheckpoint = input.int()
         val savedNext = Design.load(input)
         nextDesign = Design.load(input)
         reset()
         nextDesign = savedNext
         nextSlot = savedNextSlot
         nextMap = savedNextMap
+        nextCheckpoint = savedNextCheckpoint
         for (b in car.segments.indices) {
             bx[b] = input.float().toDouble(); by[b] = input.float().toDouble(); ba[b] = input.float()
             bvx[b] = input.float(); bvy[b] = input.float(); bw[b] = input.float()
@@ -691,11 +739,11 @@ class HillRiderState : SavableGame {
                 continue
             }
             val part = hubs[t.hub].part
-            val grip = part.grip * map.gripAt(t.at) * normal
+            val grip = part.grip * map.gripAt(t.at, hubs[t.hub].chained) * normal
             val share = h / rolling
             val j = when {
                 driving -> {
-                    val top = car.topSpeed * part.gearing
+                    val top = car.topSpeed * part.gearing * (if (hubs[t.hub].chained) Blueprint.CHAINS_SPEED else 1f)
                     if (vt < top) minOf(car.engineForce * power * share, grip, (top - vt) / wt) else 0f
                 }
                 braking && vt > 0.05f -> -minOf(BRAKE * car.totalMass * share, grip, vt / wt)
@@ -705,7 +753,7 @@ class HillRiderState : SavableGame {
                 else -> -vt * ROLLING / wt
             }
             push(tx, ty, j)
-            val drag = map.dragAt(t.at)
+            val drag = map.dragAt(t.at, hubs[t.hub].chained)
             if (drag > 0f) {
                 // Mud and deep snow: wheels plough through, losing speed the harder they press down.
                 val v = velocity().let { it.first * tx + it.second * ty }
@@ -761,7 +809,21 @@ class HillRiderState : SavableGame {
     }
 
     companion object {
-        private const val SAVE_VERSION = 8
+        private const val SAVE_VERSION = 9
+        /** Practice runs can start every this many metres. */
+        const val CHECKPOINT = 50
+
+        /**
+         * Where to drop a car for the checkpoint at [metres]: the flattest spot up to 25 m before
+         * it, so the car lands steady.
+         */
+        fun checkpointSpot(map: HillMap, metres: Int): Float {
+            val at = START_X + metres
+            // Flat matters most; among flat enough spots, the nearest wins.
+            return (0..100).map { at - it * 0.25f }.minBy { x ->
+                (-12..12).maxOf { abs(map.slope(x + it * 0.25f)) } + (at - x) * 0.01f
+            }
+        }
         private const val STALL_LIMIT = 6f
         private const val SETTLE_STEPS = 720
         const val START_X = 0f
