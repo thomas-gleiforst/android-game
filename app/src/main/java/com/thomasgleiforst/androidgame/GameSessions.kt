@@ -56,7 +56,15 @@ class GameSessions(context: Context) {
     fun leave(game: Game) {
         val state = live[game] ?: return
         GameLog.log("Left ${game.title}" + if (state.isGameOver) " (game over)" else "")
-        if (state.isGameOver) state.reset() else if (state.hasProgress) state.paused = true
+        if (state.isGameOver) {
+            // Forget the finished game so the next visit starts from a fresh state. The old
+            // screen's game loop can still tick once before it's torn down, and a reset game
+            // that starts by itself (Dodge) would pick up progress and show as resumable.
+            live.remove(game)
+            prefs.edit().remove(game.name).apply()
+            return
+        }
+        if (state.hasProgress) state.paused = true
         save(game, state)
     }
 
