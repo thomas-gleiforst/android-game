@@ -38,10 +38,11 @@ enum class HillMap(
         grip = 0.85f, scrape = 0.6f, drag = 0.28f, reward = 2,
         sky = 0xFF5C6B7A, horizon = 0xFFDDE6EE, ground = 0xFF3E5566, top = 0xFFFFFFFF,
     ),
+    /** Rain-soaked dirt track broken up by bogs of deep, sticky mud. */
     MUD(
-        "Mud", "Thick mud drags at your wheels",
-        grip = 0.7f, drag = 0.3f, reward = 2,
-        sky = 0xFF8D9DA6, horizon = 0xFFCFD8DC, ground = 0xFF4E342E, top = 0xFF6D4C41,
+        "Mud", "Pouring rain. Bogs of deep mud suck your wheels down",
+        grip = 0.8f, drag = 0.06f, reward = 2,
+        sky = 0xFF4A5560, horizon = 0xFF9AA5A8, ground = 0xFF3B2A22, top = 0xFF5D4A36,
     ),
     POTHOLES(
         "Potholes", "Holes that swallow small wheels",
@@ -60,7 +61,7 @@ enum class HillMap(
     /** Ground height at [x]. */
     fun height(x: Float): Float = when (this) {
         MEADOW, ICE -> hills(x)
-        MUD -> hills(x) * 0.8f
+        MUD -> hills(x) * 0.9f
         POTHOLES -> hills(x) * 0.5f - pothole(x)
         RAMPS -> hills(x) * 0.4f + ramp(x)
     }
@@ -71,29 +72,65 @@ enum class HillMap(
     fun icy(x: Float): Boolean = icyPatch(floor(x / ICE_PATCH).toInt())
 
     /** Whether ice patch [k] (from k × [ICE_PATCH] to the next) is ice rather than snow. */
-    fun icyPatch(k: Int): Boolean = this == ICE && k * ICE_PATCH >= 25f && noise(k * 3 + 1) < 0.5f
+    fun icyPatch(k: Int): Boolean = this == ICE && specialPatch(k)
+
+    /** On [MUD], whether stretch k (from k × [patchLength] to the next) is a bog of deep mud. */
+    fun boggyPatch(k: Int): Boolean = this == MUD && specialPatch(k)
+
+    /** Length of each stretch on maps whose ground comes in patches (ice, bogs), else 0. */
+    val patchLength: Float get() = when (this) {
+        ICE -> ICE_PATCH
+        MUD -> BOG_PATCH
+        else -> 0f
+    }
+
+    /** Whether stretch [k] has this map's special ground: ice on [ICE], a bog on [MUD]. */
+    fun specialPatch(k: Int): Boolean = when (this) {
+        ICE -> k * ICE_PATCH >= 25f && noise(k * 3 + 1) < 0.5f
+        MUD -> k * BOG_PATCH >= 25f && noise(k * 5 + 2) < 0.45f
+        else -> false
+    }
 
     /**
-     * How icy the ground is at [x], from 0 (snow) to 1 (ice). It changes over a short stretch
-     * at each edge, so wheels don't lurch as grip and drag jump.
+     * How much of this map's special ground (ice, bog) is at [x], from 0 to 1. It changes over
+     * a short stretch at each edge, so wheels don't lurch as grip and drag jump.
      */
-    fun iciness(x: Float): Float {
-        if (this != ICE) return 0f
-        val k = floor(x / ICE_PATCH).toInt()
-        val here = if (icyPatch(k)) 1f else 0f
-        val u = x - k * ICE_PATCH
+    fun special(x: Float): Float {
+        val len = patchLength
+        if (len == 0f) return 0f
+        val k = floor(x / len).toInt()
+        val here = if (specialPatch(k)) 1f else 0f
+        val u = x - k * len
         return when {
-            u < EDGE / 2f -> mix(if (icyPatch(k - 1)) 1f else 0f, here, 0.5f + u / EDGE)
-            u > ICE_PATCH - EDGE / 2f -> mix(here, if (icyPatch(k + 1)) 1f else 0f, (u - ICE_PATCH + EDGE / 2f) / EDGE)
+            u < EDGE / 2f -> mix(if (specialPatch(k - 1)) 1f else 0f, here, 0.5f + u / EDGE)
+            u > len - EDGE / 2f -> mix(here, if (specialPatch(k + 1)) 1f else 0f, (u - len + EDGE / 2f) / EDGE)
             else -> here
         }
     }
 
-    /** Tyre grip at [x]; snow [chains] bite a little into ice. */
-    fun gripAt(x: Float, chains: Boolean = false) = mix(grip, if (chains) CHAINS_ICE_GRIP else ICE_GRIP, iciness(x))
+    /** How icy the ground is at [x], from 0 (snow) to 1 (ice). */
+    fun iciness(x: Float): Float = if (this == ICE) special(x) else 0f
+
+    /** How deep in a bog [x] is, from 0 (track) to 1 (deep mud). */
+    fun bogginess(x: Float): Float = if (this == MUD) special(x) else 0f
+
+    /** Tyre grip at [x]; snow [chains] bite a little into ice and bogs. */
+    fun gripAt(x: Float, chains: Boolean = false) = when (this) {
+        ICE -> mix(grip, if (chains) CHAINS_ICE_GRIP else ICE_GRIP, special(x))
+        MUD -> mix(grip, if (chains) CHAINS_BOG_GRIP else BOG_GRIP, special(x))
+        else -> grip
+    }
     /** Mud and deep snow drag at [x]; [chains] cut through some of it. */
-    fun dragAt(x: Float, chains: Boolean = false) = mix(drag, 0f, iciness(x)) * (if (chains) CHAINS_DRAG else 1f)
-    fun scrapeAt(x: Float) = mix(scrape, ICE_SCRAPE, iciness(x))
+    fun dragAt(x: Float, chains: Boolean = false) = when (this) {
+        ICE -> mix(drag, 0f, special(x))
+        MUD -> mix(drag, BOG_DRAG, special(x))
+        else -> drag
+    } * (if (chains) CHAINS_DRAG else 1f)
+    fun scrapeAt(x: Float) = when (this) {
+        ICE -> mix(scrape, ICE_SCRAPE, special(x))
+        MUD -> mix(scrape, BOG_SCRAPE, special(x))
+        else -> scrape
+    }
     /** The colour of the ground's surface at [x]. */
     fun topAt(x: Float): Long = if (icy(x)) ICE_COLOUR else top
 
@@ -122,6 +159,14 @@ enum class HillMap(
         private const val ICE_GRIP = 0.18f
         private const val ICE_SCRAPE = 0.12f
         private const val CHAINS_ICE_GRIP = 0.4f
+        /** Length of each stretch of track or bog on the mud map. */
+        const val BOG_PATCH = 16f
+        private const val BOG_GRIP = 0.6f
+        private const val CHAINS_BOG_GRIP = 0.7f
+        private const val BOG_DRAG = 0.35f
+        /** A body dragging through a bog sticks rather than slides. */
+        private const val BOG_SCRAPE = 1.8f
+        const val BOG_COLOUR = 0xFF2E1F17
         private const val CHAINS_DRAG = 0.75f
         const val ICE_COLOUR = 0xFF4FC3F7
 

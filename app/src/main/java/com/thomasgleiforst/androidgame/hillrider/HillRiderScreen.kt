@@ -67,6 +67,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
     var wallet by remember { mutableIntStateOf(garage.coins) }
     // Camera, smoothed so bumps don't shake the view.
     val camera = remember { floatArrayOf(state.carX, state.carY) }
+    val splashes = remember { Splashes() }
 
     val frame by rememberGameLoop { dt ->
         val wasOver = state.isGameOver
@@ -81,6 +82,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         val k = min(1f, dt * 4f)
         camera[0] += (state.carX + 3f - camera[0]) * k
         camera[1] += (state.carY - camera[1]) * k
+        splashes.update(state, dt)
     }
 
     GameFrame(onExit, background = Color(0xFF4FC3F7)) {
@@ -113,6 +115,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 
             if (state.map == HillMap.ICE) drawSnowfall(camera[0], ppm)
             drawTerrain(state.map, ppm, camera[0], ::sx, ::sy)
+            if (state.map == HillMap.MUD) drawBogBubbles(state.map, ppm, camera[0], ::sx, ::sy)
 
             // Distance posts every 50 m.
             val left = camera[0] - size.width * 0.45f / ppm
@@ -147,6 +150,8 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             }
 
             drawCar(state, ::sx, ::sy, ppm)
+            splashes.draw(this, ::sx, ::sy, ppm)
+            if (state.map == HillMap.MUD) drawRain(camera[0], ppm)
 
             // Pedal hints.
             val pedal = Size(size.width * 0.18f, size.height * 0.14f)
@@ -479,17 +484,105 @@ private fun DrawScope.drawTerrain(
     drawPath(ground, Color(map.ground))
     val thick = if (map == HillMap.ICE) 0.55f else 0.35f
     drawPath(outline(left, right), Color(map.top), style = Stroke(width = ppm * thick))
-    if (map != HillMap.ICE) return
-    // Sheets of ice over the snow, cut exactly at each patch's edges.
-    val first = floor(left / HillMap.ICE_PATCH).toInt()
-    val last = floor(right / HillMap.ICE_PATCH).toInt()
+    val len = map.patchLength
+    if (len == 0f) return
+    // Sheets of ice over the snow, or bogs of deep mud on the track, cut exactly at each
+    // patch's edges.
+    val first = floor(left / len).toInt()
+    val last = floor(right / len).toInt()
     for (k in first..last) {
-        if (!map.icyPatch(k)) continue
-        val from = maxOf(left, k * HillMap.ICE_PATCH)
-        val to = minOf(right, (k + 1) * HillMap.ICE_PATCH)
+        if (!map.specialPatch(k)) continue
+        val from = maxOf(left, k * len)
+        val to = minOf(right, (k + 1) * len)
         val sheet = outline(from, to)
-        drawPath(sheet, Color(HillMap.ICE_COLOUR), style = Stroke(width = ppm * thick))
-        drawPath(sheet, Color(0x99FFFFFF), style = Stroke(width = ppm * 0.06f))
+        if (map == HillMap.ICE) {
+            drawPath(sheet, Color(HillMap.ICE_COLOUR), style = Stroke(width = ppm * thick))
+            drawPath(sheet, Color(0x99FFFFFF), style = Stroke(width = ppm * 0.06f))
+        } else {
+            // Deep, wet mud: thick and dark, with a sheen of rainwater on top.
+            drawPath(sheet, Color(HillMap.BOG_COLOUR), style = Stroke(width = ppm * 0.8f))
+            drawPath(sheet, Color(0x558FA3AD), style = Stroke(width = ppm * 0.07f))
+        }
+    }
+}
+
+/** Bubbles that swell and pop on the bogs. */
+private fun DrawScope.drawBogBubbles(map: HillMap, ppm: Float, camX: Float, sx: (Float) -> Float, sy: (Float) -> Float) {
+    val t = (System.nanoTime() / 1_000_000L % 100_000L) / 1000f
+    val left = camX - size.width * 0.45f / ppm - 1f
+    val right = left + size.width / ppm + 2f
+    var x = floor(left)
+    while (x < right) {
+        val seed = (x.toInt() * 7349) and 0xFFFF
+        if (map.bogginess(x) > 0.9f && seed % 3 == 0) {
+            val phase = ((t * (0.3f + (seed % 7) / 20f) + seed / 97f) % 1f)
+            val r = ppm * 0.18f * phase
+            val bx = x + (seed % 10) / 10f
+            drawCircle(Color(0xAA5D4037), r, Offset(sx(bx), sy(map.height(bx) + 0.15f) - r))
+            drawCircle(Color(0x66BCAAA4), r, Offset(sx(bx), sy(map.height(bx) + 0.15f) - r), style = Stroke(ppm * 0.03f))
+        }
+        x += 1f
+    }
+}
+
+/** Rain slanting down across the screen. */
+private fun DrawScope.drawRain(camX: Float, ppm: Float) {
+    val t = (System.nanoTime() / 1_000_000L % 100_000L) / 1000f
+    for (i in 0 until 110) {
+        val seed = i * 7919
+        val speed = 0.9f + (seed % 11) / 20f
+        val fx = ((seed % 997) / 997f * size.width - camX * ppm * 0.6f - t * speed * size.height * 0.25f).mod(size.width)
+        val fy = ((seed % 787) / 787f + t * speed).mod(1f) * size.height
+        val len = size.height * 0.035f
+        drawLine(Color(0x66D0DCE4), Offset(fx, fy), Offset(fx - len * 0.25f, fy + len), strokeWidth = 2f + (seed % 3))
+    }
+}
+
+/** Mud flung up by wheels spinning in a bog. World positions and velocities in metres. */
+private class Splashes {
+    private val max = 120
+    private val x = FloatArray(max)
+    private val y = FloatArray(max)
+    private val vx = FloatArray(max)
+    private val vy = FloatArray(max)
+    private val life = FloatArray(max)
+    private var next = 0
+    private var seed = 1
+
+    private fun rand(): Float {
+        seed = seed * 1103515245 + 12345
+        return ((seed ushr 8) and 0xFFFF) / 65535f
+    }
+
+    fun update(state: HillRiderState, dt: Float) {
+        for (i in 0 until max) if (life[i] > 0f) {
+            vy[i] -= 9.8f * dt
+            x[i] += vx[i] * dt
+            y[i] += vy[i] * dt
+            life[i] -= dt
+            if (y[i] < state.map.height(x[i])) life[i] = 0f
+        }
+        if (state.map != HillMap.MUD || state.isGameOver || !(state.gas || state.brake)) return
+        val dir = if (state.gas) -1f else 1f
+        state.car.hubs.forEachIndexed { h, hub ->
+            val hx = state.hubX(h)
+            val bottom = state.hubY(h) - hub.radius
+            if (state.map.bogginess(hx) < 0.5f || bottom - state.map.height(hx) > 0.15f) return@forEachIndexed
+            if (rand() > dt * 25f) return@forEachIndexed
+            val i = next
+            next = (next + 1) % max
+            x[i] = hx + dir * hub.radius * 0.6f
+            y[i] = bottom + 0.1f
+            vx[i] = dir * (1.5f + rand() * 3f)
+            vy[i] = 2f + rand() * 3f
+            life[i] = 1.2f
+        }
+    }
+
+    fun draw(scope: DrawScope, sx: (Float) -> Float, sy: (Float) -> Float, ppm: Float) {
+        for (i in 0 until max) if (life[i] > 0f) {
+            scope.drawCircle(Color(0xFF4E342E), ppm * (0.06f + 0.04f * (i % 3)), Offset(sx(x[i]), sy(y[i])))
+        }
     }
 }
 

@@ -522,6 +522,25 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun theMudMapHasBogsThatHoldYouBack() {
+        val m = HillMap.MUD
+        val xs = (0 until 2000).map { it.toFloat() }
+        val boggy = xs.count { m.bogginess(it) == 1f }
+        assertTrue("bog metres: $boggy", boggy in 500..1300)
+        val bog = xs.first { m.bogginess(it) == 1f }
+        val track = xs.first { it > 30f && m.bogginess(it) == 0f }
+        assertTrue(m.gripAt(bog) < m.gripAt(track) && m.dragAt(bog) > 3 * m.dragAt(track))
+        // The starter car used to get about 700 m just holding the gas; bogs stop it far sooner.
+        val s = HillRiderState().apply { nextMap = m; reset(); gas = true }
+        var t = 0f
+        while (t < 300f && s.end == HillRiderState.End.NONE) {
+            s.update(1f / 60f)
+            t += 1f / 60f
+        }
+        assertTrue("starter got ${s.distance} m", s.distance < 400)
+    }
+
+    @Test
     fun theSnowMapMixesDeepSnowAndIce() {
         val m = HillMap.ICE
         val xs = (0 until 2000).map { it.toFloat() }
