@@ -336,6 +336,29 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
 
     fun mergeCost(tower: Tower): Int = MERGE_BASE_COST * 3f.pow(tower.stars).toInt()
 
+    /**
+     * What one more star does for [tower], as short "before → after" lines, most important first.
+     * Shown on the merge button so the player can see why merging is worth it.
+     */
+    fun mergeGains(tower: Tower): List<String> {
+        if (!tower.canMerge) return emptyList()
+        fun snapshot() = listOf(tower.damage, tower.range, tower.coinValue.toFloat(), tower.freezeTime, tower.splash, tower.chain.toFloat())
+        val before = snapshot()
+        tower.stars++
+        val after = try { snapshot() } finally { tower.stars-- }
+        fun line(label: String, i: Int, unit: String = "") = "$label ${fmtStat(before[i])}$unit → ${fmtStat(after[i])}$unit"
+        val gains = mutableListOf<String>()
+        if (tower.type == TowerType.MINT) gains += line("Coins", 2)
+        else gains += line("Damage", 0) + " (×${fmtStat(after[0] / before[0])})"
+        when {
+            tower.type == TowerType.ZAP -> gains += line("Chain", 5)
+            tower.type == TowerType.CANNON -> gains += line("Blast", 4)
+            tower.type == TowerType.FROST && tower.spec == 1 -> gains += line("Freeze", 3, "s")
+            tower.type != TowerType.MINT -> gains += line("Range", 1)
+        }
+        return gains
+    }
+
     /** Towers that [tower] could absorb: same type, specialised, same star rank. */
     fun mergeCandidates(tower: Tower): List<Tower> =
         if (!tower.canMerge) emptyList()
@@ -950,6 +973,12 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         message = ""; messageTime = 0f; banner = ""; bannerTime = 0f; shake = 0f
         selected = null
         mergeFrom = null
+    }
+
+    /** Whole numbers stay whole; small numbers keep one decimal (2.5, 0.85 → 0.9). */
+    private fun fmtStat(v: Float): String {
+        val r = (v * 10f).roundToInt() / 10f
+        return if (r == r.toInt().toFloat()) r.toInt().toString() else r.toString()
     }
 
     companion object {
