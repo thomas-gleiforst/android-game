@@ -18,7 +18,19 @@ class Garage(private val store: KeyValueStore) {
     /** The map you're driving and building for. */
     val map: HillMap get() = HillMap.entries.getOrElse(store.getInt(MAP, 0)) { HillMap.MEADOW }.takeIf { unlocked(it) } ?: HillMap.MEADOW
 
-    fun unlocked(m: HillMap) = m.ordinal <= store.getInt(MAPS_UNLOCKED, 0)
+    fun unlocked(m: HillMap) = m.rank <= reachedRank
+
+    /** How far along [HillMap.ORDER] the player has unlocked. */
+    private val reachedRank: Int
+        get() {
+            if (store.getInt(MAPS_REACHED, -1) < 0) {
+                // Older saves kept the highest unlocked enum position, from before Mud moved
+                // ahead of Snow & ice: keep every map that was open then.
+                val old = store.getInt(MAPS_UNLOCKED, 0)
+                store.putInt(MAPS_REACHED, HillMap.entries.filter { it.ordinal <= old }.maxOf { it.rank })
+            }
+            return store.getInt(MAPS_REACHED, 0)
+        }
 
     fun selectMap(m: HillMap) {
         if (unlocked(m)) store.putInt(MAP, m.ordinal)
@@ -131,7 +143,7 @@ class Garage(private val store: KeyValueStore) {
         val mapBest = distance > mapBest(m)
         if (mapBest) store.putInt("map_best_${m.name}", distance)
         val next = m.next?.takeIf { distance >= HillMap.UNLOCK_DISTANCE && !unlocked(it) }
-        if (next != null) store.putInt(MAPS_UNLOCKED, next.ordinal)
+        if (next != null) store.putInt(MAPS_REACHED, next.rank)
         return RunResult(carBest, mapBest, next)
     }
 
@@ -202,6 +214,7 @@ class Garage(private val store: KeyValueStore) {
         private const val SLOT = "car_slot"
         private const val MAP = "map"
         private const val MAPS_UNLOCKED = "maps_unlocked"
+        private const val MAPS_REACHED = "maps_reached"
         private const val IMPORTED_BEST = "imported_old_best"
         private const val REFUNDED = "refunded_v1_garage"
 

@@ -187,25 +187,40 @@ class GarageTest {
 
     @Test
     fun reachingTheDistanceUnlocksTheNextMap() {
+        // Meadow, then Mud, then Snow & ice.
         val g = Garage(MapStore())
         assertTrue(g.unlocked(HillMap.MEADOW))
-        assertFalse(g.unlocked(HillMap.ICE))
-        g.selectMap(HillMap.ICE)
+        assertFalse(g.unlocked(HillMap.MUD))
+        g.selectMap(HillMap.MUD)
         assertEquals(HillMap.MEADOW, g.map)
         assertNull(g.recordRun(HillMap.MEADOW, 0, 999).unlockedMap)
-        assertEquals(HillMap.ICE, g.recordRun(HillMap.MEADOW, 0, 1000).unlockedMap)
+        assertEquals(HillMap.MUD, g.recordRun(HillMap.MEADOW, 0, 1000).unlockedMap)
         assertNull(g.recordRun(HillMap.MEADOW, 0, 1200).unlockedMap)
-        assertFalse(g.unlocked(HillMap.MUD))
-        assertEquals(HillMap.MUD, g.recordRun(HillMap.ICE, 0, 1001).unlockedMap)
-        g.selectMap(HillMap.MUD)
-        assertEquals(HillMap.MUD, g.map)
+        assertFalse(g.unlocked(HillMap.ICE))
+        assertEquals(HillMap.ICE, g.recordRun(HillMap.MUD, 0, 1001).unlockedMap)
+        g.selectMap(HillMap.ICE)
+        assertEquals(HillMap.ICE, g.map)
+        assertEquals(HillMap.POTHOLES, HillMap.ICE.next)
+    }
+
+    @Test
+    fun mapsOpenBeforeMudMovedStayOpen() {
+        // Saves from when Snow & ice came before Mud kept the highest open map's enum position.
+        val onlyIce = MapStore().apply { putInt("maps_unlocked", HillMap.ICE.ordinal) }
+        val g = Garage(onlyIce)
+        assertTrue(g.unlocked(HillMap.ICE))
+        assertTrue(g.unlocked(HillMap.MUD))
+        assertFalse(g.unlocked(HillMap.POTHOLES))
+        val both = Garage(MapStore().apply { putInt("maps_unlocked", HillMap.MUD.ordinal) })
+        assertTrue(both.unlocked(HillMap.ICE) && both.unlocked(HillMap.MUD))
+        assertFalse(Garage(MapStore()).unlocked(HillMap.MUD))
     }
 
     @Test
     fun oldBestsCountForTheMeadowOnce() {
         val g = Garage(MapStore())
         g.importOldBest(1500)
-        assertTrue(g.unlocked(HillMap.ICE))
+        assertTrue(g.unlocked(HillMap.MUD))
         assertEquals(1500, g.mapBest(HillMap.MEADOW))
         g.importOldBest(3000)
         assertEquals(1500, g.mapBest(HillMap.MEADOW))
@@ -220,17 +235,17 @@ class GarageTest {
         val sprung = Design.STARTER.with(Placed(0, 3, Part.SPRING))
         g.saveDesign(sprung)
         g.recordRun(HillMap.MEADOW, 0, 1000)
-        g.selectMap(HillMap.ICE)
+        g.selectMap(HillMap.MUD)
         assertFalse(g.owns(Part.SPRING))
         assertEquals(0, g.limitLevel)
-        // The car is kept, but can't go on the ice until its parts are bought there too.
+        // The car is kept, but can't go in the mud until its parts are bought there too.
         assertEquals(sprung, g.design)
         assertTrue(g.problems(sprung).any { "Spring" in it })
         val rider = HillRiderState()
         assertFalse(g.sendTo(rider))
         assertEquals(Design.STARTER, rider.nextDesign)
         assertEquals(Garage.NO_SLOT, rider.nextSlot)
-        assertEquals(HillMap.ICE, rider.nextMap)
+        assertEquals(HillMap.MUD, rider.nextMap)
         assertTrue(g.unlock(Part.SPRING))
         assertTrue(g.problems(sprung).none { "Not unlocked" in it })
         g.selectMap(HillMap.MEADOW)

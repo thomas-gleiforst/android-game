@@ -386,7 +386,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
             onDismissRequest = { pickingCar = false },
             title = { Text("Your cars") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     version
                     for (slot in 0 until Garage.SLOTS) {
                         SlotTile(
