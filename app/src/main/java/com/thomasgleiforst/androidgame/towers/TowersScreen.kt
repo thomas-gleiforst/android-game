@@ -65,6 +65,7 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private val GrassA = Color(0xFF558B2F)
@@ -636,7 +637,9 @@ private fun BuildBar(state: TowersState, frame: Long) {
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TowerType.shop.forEach { type ->
                 val chosen = state.buildType == type
-                val affordable = state.gold >= type.cost
+                val copying = chosen && state.buildSpec > 0
+                val price = if (copying) state.maxedCost(type) else type.cost
+                val affordable = state.gold >= price
                 Column(
                     Modifier
                         .weight(1f)
@@ -650,18 +653,42 @@ private fun BuildBar(state: TowersState, frame: Long) {
                     verticalArrangement = Arrangement.SpaceEvenly,
                 ) {
                     Canvas(Modifier.weight(1f).aspectRatio(1f, matchHeightConstraintsFirst = true).widthIn(max = 44.dp)) {
-                        drawTower(type, 1, 0, center, size.minDimension, -PI.toFloat() / 2f, 0f)
+                        drawTower(type, if (copying) 4 else 1, if (copying) state.buildSpec else 0, center, size.minDimension, -PI.toFloat() / 2f, 0f)
                     }
-                    FitText(type.title, Color.White, 12.sp, Modifier.fillMaxWidth(), bold = true)
-                    FitText("${type.cost}", Gold, 13.sp, Modifier.fillMaxWidth(), bold = true)
+                    FitText(if (copying) state.buildName() ?: type.title else type.title, Color.White, 12.sp, Modifier.fillMaxWidth(), bold = true)
+                    FitText("$price", Gold, 13.sp, Modifier.fillMaxWidth(), bold = true)
                 }
             }
         }
-        FitText(
-            state.buildType?.let { "${it.title}: ${it.blurb}" } ?: "Tap a tower card, then tap grass to build",
-            Muted, 12.sp, Modifier.fillMaxWidth().height(34.dp).padding(top = 4.dp, start = 2.dp, end = 2.dp),
-            maxLines = 2, align = TextAlign.Start,
-        )
+        val type = state.buildType
+        if (type != null && state.buildSpec > 0) {
+            // Copy mode: say so plainly, with a way back to plain building.
+            Row(
+                Modifier.fillMaxWidth().height(34.dp).padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FitText(
+                    "Building max-level ${state.buildName()}s. Tap grass to place one.",
+                    Gold, 12.sp, Modifier.weight(1f).padding(horizontal = 2.dp), maxLines = 2, align = TextAlign.Start,
+                )
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .background(ButtonBg, RoundedCornerShape(8.dp))
+                        .clickable { state.chooseBuild(type) }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("Stop", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            FitText(
+                type?.let { "${it.title}: ${it.blurb}" } ?: "Tap a tower card, then tap grass to build",
+                Muted, 12.sp, Modifier.fillMaxWidth().height(34.dp).padding(top = 4.dp, start = 2.dp, end = 2.dp),
+                maxLines = 2, align = TextAlign.Start,
+            )
+        }
     }
 }
 
@@ -685,7 +712,11 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
                 FitText(tower.name, Color.White, 15.sp, Modifier.fillMaxWidth(), bold = true, align = TextAlign.Start)
                 FitText(
                     (if (tower.spec > 0) "Max level" else "Level ${tower.level}") + "  ·  " +
-                        (if (tower.type == TowerType.MINT) "coins worth ${tower.coinValue}" else "${tower.kills} pops"),
+                        when {
+                            tower.type != TowerType.MINT -> "${tower.kills} pops"
+                            tower.spec == 1 -> "${fmtPercent(tower.interestRate)} interest  ·  made ${tower.earned} gold"
+                            else -> "coins ${tower.coinValue}  ·  made ${tower.earned} gold"
+                        },
                     Muted, 12.sp, Modifier.fillMaxWidth(), align = TextAlign.Start,
                 )
             }
@@ -713,25 +744,49 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
                 }
                 state.mergeFrom == cell -> PanelButton("Cancel merge", "Tap a glowing tower to merge it in", "", true) { state.clearSelection() }
                 tower.canMerge -> {
-                    val cost = state.mergeCost(tower)
-                    val ready = state.mergeCandidates(tower).size
-                    val stars = if (tower.stars > 0) " " + "★".repeat(tower.stars) else ""
-                    // Lead with what the merge gives, so the player knows why they'd want it.
-                    val gains = state.mergeGains(tower).joinToString("  ·  ")
-                    val how = if (ready > 0) "Absorb 1 of $ready matching tower${if (ready > 1) "s" else ""} and free its space"
-                    else "Needs a 2nd maxed ${tower.type.title}$stars to absorb"
-                    PanelButton(
-                        "Merge → " + "★".repeat(tower.stars + 1),
-                        "$gains\n$how",
-                        "$cost gold",
-                        ready > 0 && state.gold >= cost,
-                        detailLines = 3,
-                    ) { state.startMerge(cell) }
+                    MergeButton(state, tower)
+                    CopyButton(state, tower)
                 }
-                else -> PanelButton("Max stars", "This tower can't grow any further", "", false) {}
+                else -> {
+                    PanelButton("Max stars", "This tower can't grow any further", "", false) {}
+                    CopyButton(state, tower)
+                }
             }
         }
     }
+}
+
+/** Starts placing ready-made copies of a specialised tower, for stacking up merges. */
+@Composable
+private fun RowScope.CopyButton(state: TowersState, tower: TowersState.Tower) {
+    val cost = state.maxedCost(tower.type)
+    PanelButton("Build more", "Place max-level copies", "$cost gold", state.gold >= cost, weight = 0.6f) {
+        state.startCopying(tower.cell)
+    }
+}
+
+@Composable
+private fun RowScope.MergeButton(state: TowersState, tower: TowersState.Tower) {
+    val cell = tower.cell
+    val cost = state.mergeCost(tower)
+    val ready = state.mergeCandidates(tower).size
+    val stars = if (tower.stars > 0) " " + "★".repeat(tower.stars) else ""
+    // Lead with what the merge gives, so the player knows why they'd want it.
+    val gains = state.mergeGains(tower).joinToString("  ·  ")
+    val how = if (ready > 0) "Absorb 1 of $ready matching tower${if (ready > 1) "s" else ""} and free its space"
+        else "Needs a 2nd maxed ${tower.type.title}$stars to absorb"
+    PanelButton(
+        "Merge → " + "★".repeat(tower.stars + 1),
+        "$gains\n$how",
+        "$cost gold",
+        ready > 0 && state.gold >= cost,
+        detailLines = 3,
+    ) { state.startMerge(cell) }
+}
+
+private fun fmtPercent(rate: Float): String {
+    val pct = (rate * 1000f).roundToInt() / 10f
+    return (if (pct == pct.toInt().toFloat()) pct.toInt().toString() else pct.toString()) + "%"
 }
 
 /** A small two-line button for the tower panel header. */
@@ -760,11 +815,12 @@ private fun RowScope.PanelButton(
     price: String,
     enabled: Boolean,
     detailLines: Int = 2,
+    weight: Float = 1f,
     onClick: () -> Unit,
 ) {
     Column(
         Modifier
-            .weight(1f)
+            .weight(weight)
             .fillMaxHeight()
             .background(ButtonBg, RoundedCornerShape(10.dp))
             .clickable(enabled = enabled, onClick = onClick)

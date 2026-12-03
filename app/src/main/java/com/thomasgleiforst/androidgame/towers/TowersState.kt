@@ -138,6 +138,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         var aim = (Math.PI / 2).toFloat()
         var flash = 0f
         var kills = 0
+        /** Mints: all the gold this tower has made so far, from coins and (for banks) interest. */
+        var earned = 0
         /** Merge rank, 0..MAX_STARS. Each star multiplies damage. */
         var stars = 0
         /** Beam towers: current targets and how hot the beam is (0..1). */
@@ -180,6 +182,14 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         val chain: Int get() = if (type != TowerType.ZAP) 0 else stars + if (spec == 1) 8 else if (spec == 2) 1 else 3 + tier
         val ignoresArmor: Boolean
             get() = type == TowerType.ZAP || type == TowerType.BEAM || (type == TowerType.DART && spec == 2) || (type == TowerType.CANNON && spec == 2)
+        /**
+         * Banks: how many plain banks this one is worth. A merge doubles it and adds a 10% bonus per
+         * star, so merging two banks always pays a little more interest than keeping both.
+         */
+        val bankPower: Float get() = if (type == TowerType.MINT && spec == 1) 2f.pow(stars) * (1f + 0.1f * stars) else 0f
+        /** Banks: share of your gold paid as interest after each wave, and the most one wave can pay. */
+        val interestRate: Float get() = BANK_RATE * bankPower
+        val interestCap: Int get() = (BANK_CAP * bankPower).roundToInt()
         val coinValue: Int get() = (listOf(6, 10, 15)[tier] * (1 + stars)).let { if (spec == 2) (it * 1.5f).roundToInt() else it }
         /** Frost: how long a pulse freezes (Deep Freeze) and how much it slows. */
         val freezeTime: Float get() = 0.7f + 0.15f * stars
@@ -199,7 +209,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         var progress = 0f
     }
 
-    class Coin(val x: Float, val y: Float, val value: Int) {
+    class Coin(val x: Float, val y: Float, val value: Int, val source: Tower? = null) {
         var age = 0f
         var collected = false
     }
@@ -271,6 +281,9 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     /** UI selection: the tower type chosen in the build bar, or a tower tapped on the board. */
     var buildType: TowerType? = TowerType.DART
         private set
+    /** Non-zero while placing ready-made specialised copies of [buildType] (1 = spec A, 2 = spec B). */
+    var buildSpec = 0
+        private set
     var selected: Cell? = null
         private set
     /** While set, the next tap on a matching tower merges it into this one. */
@@ -305,6 +318,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         totalKills = 0
         seen.clear()
         buildType = TowerType.DART
+        buildSpec = 0
         selected = null
         mergeFrom = null
         banner = ""
@@ -314,19 +328,45 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
 
     // ---- Player actions ----
 
-    fun upgradeCost(tower: Tower): Int? = when {
-        tower.level == 1 -> roundTo5(tower.type.cost * 0.7f)
-        tower.level == 2 -> roundTo5(tower.type.cost * 1.1f)
+    fun upgradeCost(tower: Tower): Int? = upgradeCost(tower.type, tower.level)
+    private fun upgradeCost(type: TowerType, level: Int): Int? = when (level) {
+        1 -> roundTo5(type.cost * 0.7f)
+        2 -> roundTo5(type.cost * 1.1f)
         else -> null
     }
 
-    fun specCost(tower: Tower): Int? = if (tower.level == 3) roundTo5(tower.type.cost * 2.2f) else null
+    fun specCost(tower: Tower): Int? = if (tower.level == 3) specCost(tower.type) else null
+    private fun specCost(type: TowerType) = roundTo5(type.cost * 2.2f)
     fun sellValue(tower: Tower) = (tower.spent * SELL_RATE).toInt()
+
+    /** Price of a ready-made specialised tower: the same as building, upgrading twice and specialising. */
+    fun maxedCost(type: TowerType): Int = type.cost + upgradeCost(type, 1)!! + upgradeCost(type, 2)!! + specCost(type)
+
+    /** What a tap on grass costs right now. */
+    fun buildCost(): Int? = buildType?.let { if (buildSpec > 0) maxedCost(it) else it.cost }
+
+    /** Name of what a tap on grass builds, e.g. "Dart" or "Siege Gun". */
+    fun buildName(): String? = buildType?.let { if (buildSpec == 1) it.specA else if (buildSpec == 2) it.specB else it.title }
 
     fun chooseBuild(type: TowerType) {
         selected = null
         mergeFrom = null
-        buildType = if (buildType == type) null else type
+        buildType = if (buildType == type && buildSpec == 0) null else type
+        buildSpec = 0
+    }
+
+    /**
+     * Switches building to ready-made copies of the specialised tower at [cell], so each tap on grass
+     * places one at max level. Handy late on, when you're stacking towers up to merge.
+     */
+    fun startCopying(cell: Cell) {
+        val t = towers[cell] ?: return
+        if (t.spec == 0) return
+        buildType = t.type
+        buildSpec = t.spec
+        selected = null
+        mergeFrom = null
+        say("Tap grass to build ${buildName()}s for ${maxedCost(t.type)} gold each", 4f)
     }
 
     fun clearSelection() {
@@ -342,12 +382,19 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
      */
     fun mergeGains(tower: Tower): List<String> {
         if (!tower.canMerge) return emptyList()
-        fun snapshot() = listOf(tower.damage, tower.range, tower.coinValue.toFloat(), tower.freezeTime, tower.splash, tower.chain.toFloat())
+        fun snapshot() = listOf(
+            tower.damage, tower.range, tower.coinValue.toFloat(), tower.freezeTime, tower.splash, tower.chain.toFloat(),
+            tower.interestRate * 100f, tower.interestCap.toFloat(),
+        )
         val before = snapshot()
         tower.stars++
         val after = try { snapshot() } finally { tower.stars-- }
         fun line(label: String, i: Int, unit: String = "") = "$label ${fmtStat(before[i])}$unit → ${fmtStat(after[i])}$unit"
         val gains = mutableListOf<String>()
+        if (tower.type == TowerType.MINT && tower.spec == 1) {
+            gains += line("Interest", 6, "%")
+            gains += line("Max", 7)
+        }
         if (tower.type == TowerType.MINT) gains += line("Coins", 2)
         else gains += line("Damage", 0) + " (×${fmtStat(after[0] / before[0])})"
         when {
@@ -387,6 +434,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         into.stars++
         into.spent += other.spent + cost
         into.kills += other.kills
+        into.earned += other.earned
         into.cooldown = 0f
         selected = into.cell
         val cx = into.cell.col + 0.5f
@@ -395,7 +443,12 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         effects += Fx(FxType.PULSE, cx, cy, 0.7f).also { it.radius = 2f; it.tint = TINT_GOLD }
         fxText(cx, cy - 0.3f, "★".repeat(into.stars) + " Merged!", TINT_GOLD)
         shake = min(1f, shake + 0.2f)
-        say("Merged! Your ${into.type.title} now hits ${STAR_DAMAGE[into.stars].toInt()}× harder and the space is free", 3f)
+        say(
+            if (into.type == TowerType.MINT && into.spec == 1) "Merged! This bank now pays ${fmtStat(into.interestRate * 100f)}% interest, up to ${into.interestCap}"
+            else if (into.type == TowerType.MINT) "Merged! Its coins are now worth ${into.coinValue} and the space is free"
+            else "Merged! Your ${into.type.title} now hits ${STAR_DAMAGE[into.stars].toInt()}× harder and the space is free",
+            3f,
+        )
     }
 
     /** A tap on the board, in cell coordinates. Collects coins, selects towers, or builds. */
@@ -428,13 +481,22 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         selected = null
         if (cell in pathCells) return
         val type = buildType ?: run { say("Pick a tower below first"); return }
-        if (gold < type.cost) {
-            say("${type.title} costs ${type.cost} gold")
+        val cost = buildCost()!!
+        if (gold < cost) {
+            say("${buildName()} costs $cost gold")
             return
         }
-        gold -= type.cost
-        towers[cell] = Tower(cell, type)
-        if (type == TowerType.MINT) say("Mints make coins during waves. Tap the coins!", 3f)
+        gold -= cost
+        val t = Tower(cell, type)
+        towers[cell] = t
+        if (buildSpec > 0) {
+            t.level = 4
+            t.spec = buildSpec
+            t.spent = cost
+            effects += Fx(FxType.PULSE, cell.col + 0.5f, cell.row + 0.5f, 0.4f).also { it.radius = 1f; it.tint = TINT_GOLD }
+        } else if (type == TowerType.MINT) {
+            say("Mints make coins during waves. Tap the coins!", 3f)
+        }
     }
 
     fun upgrade(cell: Cell) {
@@ -547,8 +609,12 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     private fun waveCleared() {
         var bonus = 20 + wave * 3
         var interest = 0
-        val banks = towers.values.count { it.type == TowerType.MINT && it.spec == 1 }
-        if (banks > 0) interest = min(40 * banks, (gold * 0.1f * banks).toInt())
+        for (bank in towers.values) {
+            if (bank.bankPower <= 0f) continue
+            val paid = min(bank.interestCap, (gold * bank.interestRate).toInt())
+            bank.earned += paid
+            interest += paid
+        }
         bonus += interest
         gold += bonus
         say(if (interest > 0) "Wave $wave cleared! +$bonus gold (incl. $interest interest)" else "Wave $wave cleared! +$bonus gold", 3f)
@@ -807,7 +873,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         val r = 0.45f + random.nextFloat() * 0.3f
         val x = (t.cell.col + 0.5f + cos(angle) * r).coerceIn(0.3f, columns - 0.3f)
         val y = (t.cell.row + 0.5f + sin(angle) * r).coerceIn(0.3f, rows - 0.3f)
-        coins += Coin(x, y, t.coinValue)
+        coins += Coin(x, y, t.coinValue, t)
         t.flash = 0.3f
     }
 
@@ -815,6 +881,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         if (c.collected) return
         c.collected = true
         gold += c.value
+        c.source?.let { it.earned += c.value }
         fxText(c.x, c.y, "+${c.value}", TINT_GOLD)
     }
 
@@ -931,14 +998,15 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         out.int(towers.size)
         towers.values.forEach {
             out.int(it.cell.col).int(it.cell.row).int(it.type.ordinal).int(it.level).int(it.spec)
-                .int(it.targeting.ordinal).float(it.cooldown).int(it.spent).int(it.kills).int(it.stars)
+                .int(it.targeting.ordinal).float(it.cooldown).int(it.spent).int(it.kills).int(it.stars).int(it.earned)
         }
         out.int(enemies.size)
         enemies.forEach {
             out.int(it.kind.ordinal).float(it.maxHp).int(it.reward).float(it.hp).float(it.distance)
                 .float(it.slowTime).float(it.slowFactor).float(it.freezeTime).float(it.brittleTime)
         }
-        out.int(coins.size); coins.forEach { out.float(it.x).float(it.y).int(it.value).float(it.age) }
+        out.int(coins.size)
+        coins.forEach { out.float(it.x).float(it.y).int(it.value).float(it.age).int(it.source?.cell?.col ?: -1).int(it.source?.cell?.row ?: -1) }
         // Shots in flight are dropped; it's a fraction of a second of shooting.
     }
 
@@ -956,6 +1024,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             t.level = input.int(); t.spec = input.int(); t.targeting = Targeting.entries[input.int()]
             t.cooldown = input.float(); t.spent = input.int(); t.kills = input.int()
             if (version >= 3) t.stars = input.int()
+            if (version >= 4) t.earned = input.int()
             towers[t.cell] = t
         }
         enemies.clear()
@@ -967,7 +1036,11 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             enemies += e
         }
         coins.clear()
-        repeat(input.int()) { coins += Coin(input.float(), input.float(), input.int()).also { c -> c.age = input.float() } }
+        repeat(input.int()) {
+            val x = input.float(); val y = input.float(); val value = input.int(); val age = input.float()
+            val source = if (version >= 4) towers[Cell(input.int(), input.int())] else null
+            coins += Coin(x, y, value, source).also { c -> c.age = age }
+        }
         shots.clear(); effects.clear()
         isGameOver = lives <= 0
         message = ""; messageTime = 0f; banner = ""; bannerTime = 0f; shake = 0f
@@ -982,9 +1055,11 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     }
 
     companion object {
-        private const val SAVE_VERSION = 3
+        private const val SAVE_VERSION = 4
         const val MAX_STARS = 5
         const val MERGE_BASE_COST = 300
+        const val BANK_RATE = 0.1f
+        const val BANK_CAP = 40f
         private const val BEAM_HEAT_TIME = 3.5f
         private const val BEAM_HEAT_TIME_PRISM = 2f
         private const val BEAM_MAX_HOT = 2f
