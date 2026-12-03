@@ -285,6 +285,37 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun practiceRunsStartAtACheckpoint() {
+        // On every map, the starter car lands safely at each checkpoint up to unlock distance.
+        for (m in HillMap.entries) for (cp in HillRiderState.CHECKPOINT..HillMap.UNLOCK_DISTANCE step HillRiderState.CHECKPOINT) {
+            val s = HillRiderState().apply { nextMap = m; nextCheckpoint = cp; reset() }
+            assertTrue(s.practice)
+            assertEquals(cp, s.checkpoint)
+            // Dropped just before the checkpoint, with no progress yet.
+            assertTrue("${m.title} $cp: ${s.distance}", s.distance in cp - 27..cp)
+            assertFalse(s.hasProgress)
+            run(s, 2f)
+            assertEquals("${m.title} $cp settling", HillRiderState.End.NONE, s.end)
+        }
+        val meadow = HillRiderState().apply { nextCheckpoint = 300; reset() }
+        meadow.gas = true
+        run(meadow, 3f)
+        assertTrue(meadow.distance > 300)
+        // Checkpoints snap to 50 m, and a save keeps the practice run.
+        val s = HillRiderState().apply { nextCheckpoint = 120; reset() }
+        assertEquals(100, s.checkpoint)
+        val copy = HillRiderState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(100, copy.checkpoint)
+        assertEquals(s.distance, copy.distance)
+        // Back to the start for a run that counts.
+        s.nextCheckpoint = 0
+        s.reset()
+        assertFalse(s.practice)
+        assertEquals(0, s.distance)
+    }
+
+    @Test
     fun oldSavesStartFresh() {
         val s = HillRiderState()
         assertFalse(s.loadFromString("2 0 0 0.45 10.0"))
