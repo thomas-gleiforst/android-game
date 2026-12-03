@@ -284,7 +284,8 @@ class TowersStateTest {
         assertTrue(gains.toString(), gains[1].startsWith("Chain 8 → 9"))
         assertEquals(0, zap.stars) // Previewing doesn't change the tower.
         val mint = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 4))
-        assertTrue(s.mergeGains(mint).single().startsWith("Coins 15 → 30"))
+        val bankGains = s.mergeGains(mint)
+        assertEquals(bankGains.toString(), listOf("Interest 10% → 22%", "Max 40 → 88", "Coins 15 → 30"), bankGains)
         val dart = maxedTower(s, TowerType.DART, TowersState.Cell(2, 3))
         assertTrue(s.mergeGains(dart)[1].startsWith("Range "))
         val young = TowersState().also { it.build(TowerType.DART, TowersState.Cell(3, 3)) }
@@ -331,5 +332,68 @@ class TowersStateTest {
         val big = TowersState.Enemy(EnemyKind.BOSS, 1_000_000f, 1).also { it.distance = 3.5f; melter.enemies += it }
         melter.update(0.5f)
         assertTrue(big.maxHp - big.hp >= big.maxHp * 0.0099f)
+    }
+
+    @Test
+    fun mintsCountTheGoldTheyMake() {
+        val s = TowersState()
+        val mint = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 4), spec = 2)
+        s.sendWave()
+        s.run(12f)
+        assertTrue(mint.earned > 0)
+        assertEquals(mint.earned % mint.coinValue, 0)
+        val bank = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 3), spec = 1)
+        val before = bank.earned
+        s.startWaveForTest(1)
+        repeat(25) { s.enemies.clear(); s.run(1f) } // Clear the wave by hand so it pays interest.
+        assertTrue("bank earned ${bank.earned - before}", bank.earned - before >= bank.interestCap)
+
+        // Totals survive a save, and coins on the ground still credit their mint.
+        val copy = TowersState()
+        assertTrue(copy.loadFromString(s.saveToString()))
+        assertEquals(mint.earned, copy.towers[mint.cell]!!.earned)
+        assertEquals(bank.earned, copy.towers[bank.cell]!!.earned)
+    }
+
+    @Test
+    fun mergedBanksPaySlightlyMoreThanTwo() {
+        val s = TowersState()
+        val a = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 3), spec = 1)
+        val b = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 4), spec = 1)
+        val twoRate = a.interestRate + b.interestRate
+        val twoCap = a.interestCap + b.interestCap
+        a.earned = 100; b.earned = 50
+        s.startMerge(a.cell)
+        s.tap(b.cell)
+        assertEquals(1, a.stars)
+        assertTrue(a.interestRate > twoRate && a.interestRate < twoRate * 1.2f)
+        assertTrue(a.interestCap > twoCap && a.interestCap < twoCap * 1.2f)
+        assertEquals(150, a.earned)
+    }
+
+    @Test
+    fun buildMorePlacesMaxLevelCopies() {
+        val s = TowersState()
+        val original = maxedTower(s, TowerType.CANNON, TowersState.Cell(3, 3), spec = 2)
+        assertEquals(original.spent, s.maxedCost(TowerType.CANNON))
+        s.tap(original.cell)
+        s.startCopying(original.cell)
+        assertNull(s.selected)
+        assertEquals(2, s.buildSpec)
+        assertEquals("Siege Gun", s.buildName())
+        val gold = s.gold
+        s.tap(TowersState.Cell(3, 4))
+        s.tap(TowersState.Cell(2, 3))
+        val copies = listOf(TowersState.Cell(3, 4), TowersState.Cell(2, 3)).map { s.towers[it]!! }
+        copies.forEach {
+            assertEquals(4, it.level); assertEquals(2, it.spec); assertEquals(s.maxedCost(TowerType.CANNON), it.spent)
+        }
+        assertEquals(gold - 2 * s.maxedCost(TowerType.CANNON), s.gold)
+        assertEquals(2, s.mergeCandidates(original).size)
+        // Picking the card again goes back to plain towers.
+        s.chooseBuild(TowerType.CANNON)
+        assertEquals(0, s.buildSpec)
+        assertEquals(TowerType.CANNON, s.buildType)
+        assertEquals(TowerType.CANNON.cost, s.buildCost())
     }
 }
