@@ -354,7 +354,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 onDismissRequest = { pickingMap = false },
                 title = { Text("Maps") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         for (m in HillMap.entries) {
                             val open = garage.unlocked(m)
                             val shape = RoundedCornerShape(10.dp)
