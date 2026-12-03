@@ -715,12 +715,17 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
                 tower.canMerge -> {
                     val cost = state.mergeCost(tower)
                     val ready = state.mergeCandidates(tower).size
+                    val stars = if (tower.stars > 0) " " + "★".repeat(tower.stars) else ""
+                    // Lead with what the merge gives, so the player knows why they'd want it.
+                    val gains = state.mergeGains(tower).joinToString("  ·  ")
+                    val how = if (ready > 0) "Absorb 1 of $ready matching tower${if (ready > 1) "s" else ""} and free its space"
+                    else "Needs a 2nd maxed ${tower.type.title}$stars to absorb"
                     PanelButton(
                         "Merge → " + "★".repeat(tower.stars + 1),
-                        if (ready > 0) "$ready matching tower${if (ready > 1) "s" else ""} ready" else "Needs another maxed ${tower.type.title}" +
-                            (if (tower.stars > 0) " with " + "★".repeat(tower.stars) else ""),
+                        "$gains\n$how",
                         "$cost gold",
                         ready > 0 && state.gold >= cost,
+                        detailLines = 3,
                     ) { state.startMerge(cell) }
                 }
                 else -> PanelButton("Max stars", "This tower can't grow any further", "", false) {}
@@ -754,6 +759,7 @@ private fun RowScope.PanelButton(
     detail: String,
     price: String,
     enabled: Boolean,
+    detailLines: Int = 2,
     onClick: () -> Unit,
 ) {
     Column(
@@ -769,7 +775,7 @@ private fun RowScope.PanelButton(
     ) {
         FitText(title, Color.White, 15.sp, Modifier.fillMaxWidth(), bold = true)
         if (detail.isNotEmpty()) {
-            FitText(detail, Color(0xFFDCE775), 12.sp, Modifier.fillMaxWidth().weight(1f, fill = false), maxLines = 2)
+            FitText(detail, Color(0xFFDCE775), 12.sp, Modifier.fillMaxWidth().weight(1f, fill = false), maxLines = detailLines)
         }
         if (price.isNotEmpty()) FitText(price, Gold, 15.sp, Modifier.fillMaxWidth(), bold = true)
     }

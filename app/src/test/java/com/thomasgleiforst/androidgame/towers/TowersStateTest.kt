@@ -276,6 +276,22 @@ class TowersStateTest {
     }
 
     @Test
+    fun mergeGainsShowWhatTheNextStarGives() {
+        val s = TowersState()
+        val zap = maxedTower(s, TowerType.ZAP, TowersState.Cell(3, 3))
+        val gains = s.mergeGains(zap)
+        assertTrue(gains.toString(), gains[0].startsWith("Damage ") && "×2.5" in gains[0])
+        assertTrue(gains.toString(), gains[1].startsWith("Chain 8 → 9"))
+        assertEquals(0, zap.stars) // Previewing doesn't change the tower.
+        val mint = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 4))
+        assertTrue(s.mergeGains(mint).single().startsWith("Coins 15 → 30"))
+        val dart = maxedTower(s, TowerType.DART, TowersState.Cell(2, 3))
+        assertTrue(s.mergeGains(dart)[1].startsWith("Range "))
+        val young = TowersState().also { it.build(TowerType.DART, TowersState.Cell(3, 3)) }
+        assertTrue(young.mergeGains(young.towers.values.first()).isEmpty())
+    }
+
+    @Test
     fun mergeCancelsOnTapElsewhere() {
         val s = TowersState()
         val a = maxedTower(s, TowerType.ZAP, TowersState.Cell(3, 3))
