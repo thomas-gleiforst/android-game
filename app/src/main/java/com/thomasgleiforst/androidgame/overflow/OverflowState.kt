@@ -46,6 +46,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val LEVELS_PER_ROW = 10
         /** Tubes in each row after the first. */
         const val NEW_ROW_TUBES = 5
+        /** Blobs a new tube arrives with. */
+        const val SPAWN_BLOBS = 2
         /** How long the screen shows an effect, in seconds. */
         const val EFFECT_TIME = 0.6f
     }
@@ -284,7 +286,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             // Back to a calm pace, but with a whole new row and pipe to look after.
             interval = START_INTERVAL
             val row = rows
-            repeat(NEW_ROW_TUBES) { tubes.add(mutableListOf()); rowOf.add(row) }
+            repeat(NEW_ROW_TUBES) { spawnTube(row) }
             // Its first drip comes half a beat after the others, so they don't land together.
             nozzles.add(Nozzle(row, -1, 0, interval * 1.5f).also { aim(it) })
             return
@@ -294,9 +296,14 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         if (level % 2 == 1 && colors < MAX_COLORS) {
             colors++
             val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
-            tubes.add(mutableListOf())
-            rowOf.add(row)
+            spawnTube(row)
         }
+    }
+
+    /** Adds a tube to [row] that arrives with a couple of random blobs already in it. */
+    private fun spawnTube(row: Int) {
+        tubes.add(MutableList(SPAWN_BLOBS) { random.nextInt(colors) })
+        rowOf.add(row)
     }
 
     override fun save(out: SaveWriter) {

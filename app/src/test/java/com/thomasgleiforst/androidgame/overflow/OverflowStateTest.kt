@@ -135,15 +135,19 @@ class OverflowStateTest {
         assertEquals(OverflowState.NEW_ROW_TUBES, newRow.size)
         assertEquals(before + (OverflowState.MAX_COLORS - OverflowState.START_COLORS) + OverflowState.NEW_ROW_TUBES, game.tubes.size)
         assertTrue(game.nozzles[1].tube in newRow)
+        // New tubes arrive with a little in them.
+        assertTrue(newRow.all { game.tubes[it].size == OverflowState.SPAWN_BLOBS })
         // Pouring between rows works.
         game.fill(0, 5)
         game.tap(0); game.tap(newRow[0])
         game.finishPours()
-        assertEquals(listOf(5), game.tubes[newRow[0]])
+        assertEquals(OverflowState.SPAWN_BLOBS + 1, game.tubes[newRow[0]].size)
+        assertEquals(5, game.tubes[newRow[0]].last())
         // Both pipes drip, each into its own row.
         val countBefore = game.tubes.sumOf { it.size }
+        val rowBefore = game.tubesInRow(1).sumOf { game.tubes[it].size }
         repeat(100) { game.update(0.05f) }
-        assertTrue(game.tubesInRow(1).sumOf { game.tubes[it].size } > 1 || game.lives < OverflowState.START_LIVES)
+        assertTrue(game.tubesInRow(1).sumOf { game.tubes[it].size } > rowBefore || game.lives < OverflowState.START_LIVES)
         assertTrue(game.tubes.sumOf { it.size } > countBefore)
     }
 
