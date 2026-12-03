@@ -169,7 +169,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
     // Bumped when the mode changes, so the header redraws before the game loop starts.
     var modeTaps by remember { mutableIntStateOf(0) }
 
-    GameFrame(onExit, background = Color(0xFF12161F)) {
+    GameFrame(onExit, background = Color(0xFF12161F), game = state) {
         Column(
             Modifier
                 .fillMaxSize()

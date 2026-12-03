@@ -81,7 +81,7 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
         }
     }
 
-    GameFrame(onExit) {
+    GameFrame(onExit, game = state) {
         Column(
             Modifier
                 .fillMaxSize()

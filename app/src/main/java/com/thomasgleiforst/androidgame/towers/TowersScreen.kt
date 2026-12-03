@@ -120,7 +120,7 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
         }
     }
 
-    GameFrame(onExit, background = Color(0xFF1B2A12)) {
+    GameFrame(onExit, background = Color(0xFF1B2A12), game = state) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -841,6 +841,7 @@ private fun RowScope.PanelButton(
 private fun WaveControls(state: TowersState, speed: Int, frame: Long, onSpeed: () -> Unit) {
     frame
     val preview = remember(state.wave) { state.nextWavePreview() }
+    val bossNext = preview.any { it.first == EnemyKind.BOSS }
     Row(
         Modifier.widthIn(max = 640.dp).fillMaxWidth().height(56.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -859,7 +860,7 @@ private fun WaveControls(state: TowersState, speed: Int, frame: Long, onSpeed: (
             if (canSend) {
                 val bonus = state.earlyBonus()
                 FitText(
-                    "Send wave ${state.wave + 1}" + (if (bonus > 0) "  +$bonus gold" else ""),
+                    "Send wave ${state.wave + 1}" + (if (bossNext) " · Boss!" else "") + (if (bonus > 0) "  +$bonus gold" else ""),
                     Color.White, 15.sp, Modifier.fillMaxWidth(), bold = true, align = TextAlign.Start,
                 )
             } else {

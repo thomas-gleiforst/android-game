@@ -154,7 +154,7 @@ class TowersStateTest {
             TowerType.BEAM, TowerType.ZAP, TowerType.DART)
         var step = 0
         val mergeBot = true
-        while (!s.isGameOver && s.wave < 60) {
+        while (!s.isGameOver && s.wave < 90) {
             s.run(0.5f)
             s.coins.toList().forEach { s.tap(it.x, it.y) }
             val next = plan.getOrNull(s.towers.size)
@@ -181,6 +181,36 @@ class TowersStateTest {
         println("Bot reached wave ${s.wave}, kills ${s.totalKills}, towers ${s.towers.values.map { it.name + it.level }}")
         assertTrue("reached ${s.wave}", s.wave >= 12)
         assertTrue("reached ${s.wave}", s.isGameOver)
+    }
+
+    /** Boss waves should be a step up from the waves around them, not a wall. */
+    @Test
+    fun bossWavesAreCloseToNormalWaves() {
+        val s = TowersState(Random(1))
+        fun health(n: Int): Float {
+            s.startWaveForTest(n - 1)
+            return s.nextWavePreview().sumOf { (kind, count) -> (kind.hp * count).toDouble() }.toFloat()
+        }
+        for (n in 20..90 step 10) {
+            val normal = (n - 4 until n).map { health(it) }.average().toFloat()
+            val boss = health(n)
+            assertTrue("wave $n has ${boss / normal}x the health of the waves before", boss <= 1.5f * normal)
+            assertEquals(TowersState.bossCount(n), s.nextWavePreview().first { it.first == EnemyKind.BOSS }.second)
+        }
+    }
+
+    @Test
+    fun deepFreezeSlowsBossesHard() {
+        fun slowest(spec: Int): Float {
+            val s = TowersState()
+            s.startWaveForTest(1); s.run(30f); s.enemies.clear()
+            maxedTower(s, TowerType.FROST, TowersState.Cell(0, 3), spec = spec)
+            val boss = TowersState.Enemy(EnemyKind.BOSS, 1_000_000f, 1).also { it.distance = 3.5f; s.enemies += it }
+            s.run(1.5f)
+            return boss.speed / EnemyKind.BOSS.speed
+        }
+        assertEquals(BOSS_DEEP_CHILL, slowest(1), 0.01f)
+        assertEquals(BOSS_CHILL, slowest(2), 0.01f)
     }
 
     @Test

@@ -39,11 +39,13 @@ private const val AWAKE_WITHOUT_TOUCH_MS = 5 * 60_000L
  * It keeps the screen awake while you play, and lets the phone sleep as usual once nothing
  * has touched the screen for a few minutes. When a score sharer or bug reporter is provided,
  * the Menu button opens a small menu with "Share best score" and "Report a bug".
+ * When [game] is given, tapping Menu pauses it straight away, so nothing happens behind the menu.
  */
 @Composable
 fun GameFrame(
     onExit: () -> Unit,
     background: Color = Color(0xFF101418),
+    game: SavableGame? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     BackHandler(onBack = onExit)
@@ -76,7 +78,10 @@ fun GameFrame(
                 .padding(8.dp)
         ) {
             TextButton(
-                onClick = { if (hasMenu) menuOpen = true else onExit() },
+                onClick = {
+                    game?.let { if (it.hasProgress && !it.isGameOver) it.paused = true }
+                    if (hasMenu) menuOpen = true else onExit()
+                },
                 modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(50)),
             ) {
                 Text("Menu", color = Color.White)

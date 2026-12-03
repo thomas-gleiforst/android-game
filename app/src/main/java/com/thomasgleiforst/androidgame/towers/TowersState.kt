@@ -38,12 +38,12 @@ enum class TowerType(
     ),
     CANNON(
         "Cannon", "Slow shells that splash a crowd.", 65, 2.1f, 2.5f, 1.5f,
-        "Shockwave", "Bigger blasts that stun",
+        "Shockwave", "Bigger blasts that stun, and stagger bosses",
         "Siege Gun", "Triple damage, cracks armour",
     ),
     FROST(
         "Frost", "Pulses cold that slows everything nearby.", 45, 1.7f, 0.4f, 1.3f,
-        "Deep Freeze", "Freezes enemies solid",
+        "Deep Freeze", "Freezes enemies solid. Bosses slow to a crawl",
         "Brittle Ice", "Chilled enemies take +60% damage",
     ),
     ZAP(
@@ -88,8 +88,18 @@ enum class EnemyKind(
     TANK("Tanks", "Armour blocks weak hits. Use cannons or zaps", 11f, 0.7f, 8, 1.5f, 3, 3.5f, 0.3f),
     SPLITTER("Splitters", "Burst into two runners when popped", 7f, 1.0f, 5, 0f, 1, 3f, 0.26f),
     HEALER("Healers", "Heal nearby enemies. Freeze or pop them first", 6f, 1.0f, 6, 0f, 1, 3f, 0.24f),
-    BOSS("Boss", "Huge, armoured, and costs 10 lives", 140f, 0.45f, 60, 2.5f, 10, 40f, 0.42f),
+    BOSS("Boss", "Huge and armoured. Melter beams, Brittle Ice and Deep Freeze help", BOSS_HP, 0.45f, 60, 2.5f, BOSS_LIVES, 40f, 0.42f),
 }
+
+/** Boss tuning, kept together so the gap between boss and normal waves is easy to adjust. */
+const val BOSS_HP = 70f
+const val BOSS_LIVES = 5
+/** How fast bosses walk while chilled by any frost tower, and by Deep Freeze (they can't be frozen solid). */
+const val BOSS_CHILL = 0.65f
+const val BOSS_DEEP_CHILL = 0.4f
+/** Shockwave shells slow a boss this much for a moment instead of stunning it. */
+const val BOSS_STAGGER = 0.5f
+const val BOSS_STAGGER_TIME = 0.6f
 
 enum class Targeting(val label: String) { FIRST("First"), LAST("Last"), STRONG("Strong"), CLOSE("Close") }
 
@@ -634,7 +644,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             val k = fresh.last()
             announce("Wave $wave: ${k.title}!", k.hint)
         } else if (wave % 10 == 0) {
-            announce("Wave $wave", "Boss wave")
+            announce("Boss wave $wave!", "Melter beams and Brittle Ice melt bosses")
         } else {
             announce("Wave $wave", "")
         }
@@ -723,7 +733,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                             e.freezeTime = max(e.freezeTime, t.freezeTime)
                         }
                         e.slowTime = 1.6f
-                        e.slowFactor = if (e.kind == EnemyKind.BOSS) 0.75f else if (t.spec > 0) 0.4f else 0.55f - 0.05f * min(t.level - 1, 2)
+                        e.slowFactor = if (e.kind == EnemyKind.BOSS) (if (t.spec == 1) BOSS_DEEP_CHILL else BOSS_CHILL) else if (t.spec > 0) 0.4f else 0.55f - 0.05f * min(t.level - 1, 2)
                         if (t.spec == 2) e.brittleTime = 1.8f
                     }
                     effects += Fx(FxType.PULSE, cx, cy, 0.45f).also { it.radius = t.range; it.tint = TINT_FROST }
@@ -851,6 +861,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         for (e in enemies.toList()) {
             if (hypot(e.x - s.tx, e.y - s.ty) > t.splash + e.kind.size) continue
             if (t.spec == 1 && e.kind != EnemyKind.BOSS) e.freezeTime = max(e.freezeTime, 0.35f)
+            if (t.spec == 1 && e.kind == EnemyKind.BOSS) stagger(e)
             hit(e, s.damage, t)
         }
     }
@@ -911,6 +922,12 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             shake = 1f
             announce("Boss down!", "+${e.reward} gold")
         }
+    }
+
+    /** Shockwave can't stun a boss, but knocks it down to half speed for a moment. */
+    private fun stagger(e: Enemy) {
+        if (e.slowTime <= 0f || e.slowFactor > BOSS_STAGGER) e.slowFactor = BOSS_STAGGER
+        e.slowTime = max(e.slowTime, BOSS_STAGGER_TIME)
     }
 
     private fun sortFor(list: List<Enemy>, t: Tower, cx: Float, cy: Float): List<Enemy> = when (t.targeting) {
@@ -1083,7 +1100,9 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
 
         private fun roundTo5(v: Float) = ((v / 5f).roundToInt() * 5).coerceAtLeast(5)
 
-        fun hpScale(wave: Int): Float = 1.13f.pow(wave - 1) * (1f + (wave - 1) * 0.04f)
+        fun hpScale(wave: Int): Float = 1.14f.pow(wave - 1) * (1f + (wave - 1) * 0.04f)
+
+        fun bossCount(wave: Int): Int = if (wave % 10 != 0) 0 else 1 + wave / 25
 
         /** A deterministic wave plan: hand-made for the first ten, then budget-built mixes. */
         private fun planWave(n: Int): List<Pending> {
@@ -1104,11 +1123,13 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                 10 -> { group(EnemyKind.GRUNT, 10, 0.5f); group(EnemyKind.BOSS, 1, 1f, 2f); group(EnemyKind.HEALER, 2, 0.8f) }
                 else -> {
                     val rnd = Random(n * 7919L)
-                    var budget = 14f + n * 2.4f
+                    var budget = 14f + n * 3f
                     val kinds = listOf(EnemyKind.GRUNT, EnemyKind.RUNNER, EnemyKind.SWARM, EnemyKind.TANK, EnemyKind.SPLITTER, EnemyKind.HEALER)
                     if (n % 10 == 0) {
-                        group(EnemyKind.BOSS, n / 10, 3f, 2f)
-                        budget *= 0.6f
+                        // A boss wave should feel like a step up, not a wall: a few bosses
+                        // (one more every 25 waves) and a smaller escort.
+                        group(EnemyKind.BOSS, bossCount(n), 3f, 2f)
+                        budget *= 0.7f
                     }
                     val groups = 3 + rnd.nextInt(2)
                     repeat(groups) {
