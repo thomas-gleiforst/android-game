@@ -46,6 +46,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val LEVELS_PER_ROW = 10
         /** Tubes in each row after the first. */
         const val NEW_ROW_TUBES = 5
+        /** Where Zen mode's best score is kept, apart from Classic's. */
+        const val ZEN_BEST_KEY = "OVERFLOW_ZEN"
         /** Blobs a new tube arrives with. */
         const val SPAWN_BLOBS = 2
         /** How long the screen shows an effect, in seconds. */
@@ -100,6 +102,14 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
 
     var interval = START_INTERVAL
         private set
+
+    /**
+     * Zen mode: no lives and no speed-up. Spills just splash, and the game only ends
+     * when a drip finds every tube full.
+     * It can only be switched before the game has started.
+     */
+    var zen = false
+        set(value) { if (!started) field = value }
 
     /** Nothing drips until the first tap. */
     var started = false
@@ -241,9 +251,9 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         n.fall = -1f
         val tube = tubes[n.tube]
         if (tube.size >= CAPACITY) {
-            lives--
+            if (!zen) lives--
             effects.add(Effect(Effect.Kind.SPILL, n.tube, n.color))
-            if (lives <= 0) {
+            if (lives <= 0 || (zen && tubes.all { it.size >= CAPACITY })) {
                 isGameOver = true
                 selected = -1
                 return
@@ -294,7 +304,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         // Every other level brings a new colour and a tube to sort it in, in the smallest row.
         // That's enough to get used to, so those levels keep the drip speed as it was.
         if (level % 2 == 0 || colors >= MAX_COLORS) {
-            interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
+            if (!zen) interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
         } else {
             colors++
             val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
@@ -309,7 +319,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     }
 
     override fun save(out: SaveWriter) {
-        out.int(4) // save version
+        out.int(5) // save version
         out.int(tubes.size)
         tubes.forEachIndexed { i, t -> out.int(rowOf[i]); out.int(t.size); t.forEach { out.int(it) } }
         out.int(nozzles.size)
@@ -319,10 +329,12 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         out.float(interval); out.bool(started); out.bool(isGameOver)
         out.int(pours.size)
         pours.forEach { out.int(it.from); out.int(it.to); out.int(it.color); out.int(it.left); out.float(it.timer); out.float(it.age); out.float(it.back) }
+        out.bool(zen)
     }
 
     override fun load(input: SaveReader) {
-        check(input.int() == 4) { "Unknown save version" }
+        val version = input.int()
+        check(version in 4..5) { "Unknown save version" }
         val n = input.int()
         require(n in 2..200)
         val rowList = mutableListOf<Int>()
@@ -342,6 +354,10 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             pours.add(Pour(input.int(), input.int(), input.int(), input.int(), input.float(), input.float(), input.float()))
         }
         require(pours.all { it.from in tubes.indices && it.to in tubes.indices })
+        val wasStarted = started
+        started = false
+        zen = version >= 5 && input.bool()
+        started = wasStarted
         selected = -1
         effects.clear()
     }

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.common.rememberHighScores
+import com.thomasgleiforst.androidgame.overflow.OverflowState
 
 enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
     HILL_RIDER(
@@ -116,6 +117,10 @@ fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit, onShareAll
                         if (best > 0) {
                             Spacer(Modifier.height(8.dp))
                             Text("Best: $best ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
+                        }
+                        if (game == Game.OVERFLOW) {
+                            val zen = scores.best(OverflowState.ZEN_BEST_KEY)
+                            if (zen > 0) Text("Zen best: $zen ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
                         }
                     }
                 }

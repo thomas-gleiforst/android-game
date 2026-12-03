@@ -231,6 +231,44 @@ class OverflowStateTest {
         assertFalse("bot lost at level ${game.level}", game.isGameOver)
     }
 
+    @Test
+    fun zenModeOnlyEndsWhenEveryTubeIsFullAndDoesNotSpeedUp() {
+        val game = emptyGame()
+        game.zen = true
+        val last = game.tubes.lastIndex
+        for (t in 0 until last) game.fill(t, 0, 1, 0, 1)
+        game.tap(last)
+        game.zen = false // can't switch once started
+        assertTrue(game.zen)
+        repeat(OverflowState.START_LIVES + 2) {
+            game.aimDrip(it % last, 2)
+            game.dripNow()
+            repeat(10) { game.update(0.05f) }
+        }
+        assertFalse(game.isGameOver)
+        assertEquals(OverflowState.START_LIVES, game.lives)
+        // Fill the last tube too: the next spill ends it.
+        game.fill(last, 0, 1, 0, 1)
+        game.aimDrip(0, 2)
+        game.dripNow()
+        repeat(10) { game.update(0.05f) }
+        assertTrue(game.isGameOver)
+        game.reset()
+        assertTrue(game.zen)
+        for (t in game.tubes.indices) game.tubes[t].clear()
+        repeat(OverflowState.CLEARS_PER_LEVEL * 2) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        assertEquals(OverflowState.START_INTERVAL, game.interval, 0.001f)
+        val copy = OverflowState()
+        assertTrue(copy.loadFromString(game.saveToString()))
+        assertTrue(copy.zen)
+        game.reset()
+        assertTrue(game.zen) // the mode sticks for the next game
+    }
+
     private fun botMove(game: OverflowState) {
         val n = game.tubes.size
         val moves = (0 until n).flatMap { a -> (0 until n).map { b -> a to b } }.filter { (a, b) -> game.pourAmount(a, b) > 0 }
