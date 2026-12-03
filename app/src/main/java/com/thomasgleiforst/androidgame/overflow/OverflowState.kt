@@ -291,9 +291,11 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             nozzles.add(Nozzle(row, -1, 0, interval * 1.5f).also { aim(it) })
             return
         }
-        interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
         // Every other level brings a new colour and a tube to sort it in, in the smallest row.
-        if (level % 2 == 1 && colors < MAX_COLORS) {
+        // That's enough to get used to, so those levels keep the drip speed as it was.
+        if (level % 2 == 0 || colors >= MAX_COLORS) {
+            interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
+        } else {
             colors++
             val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
             spawnTube(row)

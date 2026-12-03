@@ -194,7 +194,8 @@ class OverflowStateTest {
             game.finishPours()
         }
         assertEquals(3, game.level)
-        assertEquals(OverflowState.START_INTERVAL * OverflowState.SPEEDUP * OverflowState.SPEEDUP, game.interval, 0.001f)
+        // Level 2 sped up; level 3 brought a colour instead.
+        assertEquals(OverflowState.START_INTERVAL * OverflowState.SPEEDUP, game.interval, 0.001f)
         assertEquals(OverflowState.START_COLORS + 1, game.colors)
         assertEquals(tubesBefore + 1, game.tubes.size)
     }
