@@ -16,8 +16,11 @@ import com.thomasgleiforst.androidgame.dodge.DodgeScreen
 import com.thomasgleiforst.androidgame.cascade.CascadeScreen
 import com.thomasgleiforst.androidgame.common.BugReport
 import com.thomasgleiforst.androidgame.common.GameLog
+import com.thomasgleiforst.androidgame.common.HighScores
 import com.thomasgleiforst.androidgame.common.LocalBugReport
+import com.thomasgleiforst.androidgame.common.LocalScoreShare
 import com.thomasgleiforst.androidgame.common.PrefsStore
+import com.thomasgleiforst.androidgame.common.ScoreShare
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.GarageScreen
 import com.thomasgleiforst.androidgame.hillrider.HillRiderScreen
@@ -28,6 +31,7 @@ import com.thomasgleiforst.androidgame.towers.TowersScreen
 class MainActivity : ComponentActivity() {
     private lateinit var sessions: GameSessions
     private lateinit var garage: Garage
+    private lateinit var scoreBoard: ScoreBoard
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +39,7 @@ class MainActivity : ComponentActivity() {
         GameLog.log(if (savedInstanceState == null) "App started" else "App restored")
         sessions = GameSessions(applicationContext)
         garage = Garage(PrefsStore(applicationContext, "hill_rider_garage"))
+        scoreBoard = ScoreBoard(HighScores(applicationContext), garage)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
@@ -48,7 +53,10 @@ class MainActivity : ComponentActivity() {
                     game?.let { sessions.leave(it) }
                     current = null
                 }
-                CompositionLocalProvider(LocalBugReport provides game?.let { g -> { sendReport(g) } }) {
+                CompositionLocalProvider(
+                    LocalBugReport provides game?.let { g -> { sendReport(g) } },
+                    LocalScoreShare provides game?.let { g -> { ScoreShare.shareGame(this@MainActivity, scoreBoard.entry(g)) } },
+                ) {
                     if (game == Game.HILL_RIDER && inGarage) {
                         val rider = sessions.hillRider
                         GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
@@ -58,7 +66,11 @@ class MainActivity : ComponentActivity() {
                             inGarage = false
                         }
                     } else when (game) {
-                        null -> MenuScreen(inProgress = sessions::inProgress, onPlay = { current = it.name })
+                        null -> MenuScreen(
+                            inProgress = sessions::inProgress,
+                            onPlay = { current = it.name },
+                            onShareAll = { ScoreShare.shareAll(this@MainActivity, scoreBoard.all()) },
+                        )
                         Game.HILL_RIDER -> {
                             val rider = sessions.hillRider
                             // Pick up garage changes made before this run started.

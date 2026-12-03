@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -62,7 +63,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
 }
 
 @Composable
-fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit) {
+fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit, onShareAll: () -> Unit) {
     val scores = rememberHighScores()
     Box(
         Modifier
@@ -81,6 +82,11 @@ fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit) {
         ) {
             Text("Prototypes", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text("Pick one to try. Everything runs offline.", color = Color(0xFFB0BEC5))
+            if (Game.entries.any { scores.best(it.name) > 0 }) {
+                OutlinedButton(onClick = onShareAll) {
+                    Text("Share my best scores", color = Color.White)
+                }
+            }
             Spacer(Modifier.height(4.dp))
             Game.entries.forEach { game ->
                 Card(

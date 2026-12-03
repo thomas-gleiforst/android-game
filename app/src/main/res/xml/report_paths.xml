@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bug reports are written to the cache and shared from there. -->
+<!-- Bug reports and score cards are written to the cache and shared from there. -->
 <paths>
     <cache-path name="reports" path="reports/" />
+    <cache-path name="scores" path="scores/" />
 </paths>

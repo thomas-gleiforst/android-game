@@ -1,0 +1,36 @@
+package com.thomasgleiforst.androidgame
+
+import androidx.compose.ui.graphics.toArgb
+import com.thomasgleiforst.androidgame.common.HighScores
+import com.thomasgleiforst.androidgame.common.ScoreEntry
+import com.thomasgleiforst.androidgame.common.ScoreText
+import com.thomasgleiforst.androidgame.hillrider.Garage
+import com.thomasgleiforst.androidgame.hillrider.HillMap
+
+/** Collects every game's best scores, including the extra ones some games keep. */
+class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
+
+    fun entry(game: Game): ScoreEntry =
+        ScoreEntry(game.title, scores.best(game.name), game.scoreLabel, game.accent.toArgb(), details(game))
+
+    fun all(): List<ScoreEntry> = Game.entries.map(::entry)
+
+    private fun details(game: Game): List<String> = when (game) {
+        Game.HILL_RIDER -> {
+            // Only worth listing once more than one map has a best.
+            val maps = HillMap.entries.filter { garage.mapBest(it) > 0 }
+            if (maps.size < 2) emptyList()
+            else listOf(maps.joinToString("  ·  ") { "${it.title} ${ScoreText.value(garage.mapBest(it), game.scoreLabel)}" })
+        }
+        Game.OVERFLOW -> {
+            val zen = scores.best(OVERFLOW_ZEN_KEY)
+            if (zen > 0) listOf("Zen: ${ScoreText.value(zen, game.scoreLabel)}") else emptyList()
+        }
+        else -> emptyList()
+    }
+
+    private companion object {
+        /** Where Overflow's Zen mode keeps its own best (OverflowState.ZEN_BEST_KEY). */
+        const val OVERFLOW_ZEN_KEY = "OVERFLOW_ZEN"
+    }
+}
