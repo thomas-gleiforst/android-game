@@ -28,7 +28,7 @@ import kotlin.math.sqrt
  */
 class HillRiderState : SavableGame {
 
-    enum class End { NONE, CRASHED, OUT_OF_FUEL, STUCK }
+    enum class End { NONE, CRASHED, OUT_OF_FUEL, STUCK, FELL }
 
     var gas = false
     var brake = false
@@ -268,6 +268,13 @@ class HillRiderState : SavableGame {
         headHit = false
     }
 
+    /** Moves the car straight up or down so its centre is at height [newY], for tests. */
+    internal fun dropOnto(newY: Float) {
+        val dy = (newY - y).toDouble()
+        for (b in by.indices) by[b] += dy
+        for (i in hy.indices) hy[i] += dy
+    }
+
     /** Lifts the whole car to stand at [newX] at rest, for tests. */
     internal fun placeAt(newX: Float) = dropAt(newX, tilt = false)
 
@@ -354,6 +361,19 @@ class HillRiderState : SavableGame {
 
         pickUp()
         spawnPickups()
+
+        // Dropped into a canyon, well below its rims: there's no climbing out.
+        val canyon = map.canyonAt(x)
+        val edge = canyon ?: map.canyonAt(x + car.span / 2f) ?: map.canyonAt(x - car.span / 2f)
+        val belowRim = edge != null && y < max(map.height(edge.first - 0.01f), map.height(edge.second + 0.01f))
+        if (canyon != null && y < min(map.height(canyon.first - 0.01f), map.height(canyon.second + 0.01f)) - 2.5f ||
+            map == HillMap.RAMPS && y < map.surface(x) - 6f ||
+            // Nosing into a canyon wall on the way down counts as the fall.
+            headHit && belowRim
+        ) {
+            end = End.FELL
+            return
+        }
 
         val upsideDown = cos(angle) < -0.3f
         val beached = touching && groundedWheels == 0
@@ -493,9 +513,23 @@ class HillRiderState : SavableGame {
         val px = wx.toFloat()
         val py = wy.toFloat()
         var pen = -1f
+        val canyon = map.canyonAt(px)
+        if (canyon != null) {
+            // Over a canyon: only its sheer walls (and, far below, its floor) to hit. Each wall
+            // is a line from its rim straight down; push away from the nearest point on it, so
+            // a wheel rolls smoothly round the rim's edge rather than being shoved.
+            for (edge in listOf(canyon.first, canyon.second)) {
+                val rim = map.height(edge + if (edge == canyon.first) -0.01f else 0.01f)
+                val dx = px - edge
+                val dy = py - min(py, rim)
+                val d = sqrt(dx * dx + dy * dy)
+                if (d < 1e-4f || r - d <= pen) continue
+                pen = r - d; nX = dx / d; nY = dy / d
+            }
+        }
         val ground = map.height(px)
         // Slopes never pass 60°, so further than 2r above the ground can't touch.
-        if (py - ground < 2f * r) {
+        if (py - ground < 2f * r && (canyon == null || ground + r - py > pen)) {
             val s = map.slope(px)
             val len = sqrt(1f + s * s)
             nX = -s / len
@@ -794,7 +828,8 @@ class HillRiderState : SavableGame {
 
     private fun spawnPickups() {
         while (nextCanX < x + 250f) {
-            fuelCans += nextCanX
+            // Never over a canyon: put it on the far side.
+            fuelCans += map.canyonAt(nextCanX)?.let { it.second + 3f } ?: nextCanX
             nextCanX += CAN_SPACING
         }
         // Coins come in little arcs that follow the ground.
@@ -802,7 +837,7 @@ class HillRiderState : SavableGame {
             for (i in 0 until COINS_PER_GROUP) {
                 val cx = nextCoinX + i * 1.5f
                 val lift = 1.3f + 0.5f * sin(i / (COINS_PER_GROUP - 1f) * PI.toFloat())
-                coins += P(cx, map.height(cx) + lift)
+                coins += P(cx, map.surface(cx) + lift)
             }
             nextCoinX += COIN_SPACING
         }
@@ -821,7 +856,7 @@ class HillRiderState : SavableGame {
             val at = START_X + metres
             // Flat matters most; among flat enough spots, the nearest wins.
             return (0..100).map { at - it * 0.25f }.minBy { x ->
-                (-12..12).maxOf { abs(map.slope(x + it * 0.25f)) } + (at - x) * 0.01f
+                (-12..12).maxOf { if (map.gap(x + it * 0.25f)) 99f else abs(map.slope(x + it * 0.25f)) } + (at - x) * 0.01f
             }
         }
         private const val STALL_LIMIT = 6f

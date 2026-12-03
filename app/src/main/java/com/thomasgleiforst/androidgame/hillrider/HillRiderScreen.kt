@@ -115,6 +115,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 
             if (state.map == HillMap.ICE) drawSnowfall(camera[0], ppm)
             if (state.map == HillMap.POTHOLES) drawSkyline(camera[0], ppm)
+            if (state.map == HillMap.RAMPS) drawMesas(camera[0], ppm)
             drawTerrain(state.map, ppm, camera[0], ::sx, ::sy)
             if (state.map == HillMap.MUD) drawBogBubbles(state.map, ppm, camera[0], ::sx, ::sy)
 
@@ -123,7 +124,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             val right = left + size.width / ppm
             var post = floor(left / 50f) * 50f
             while (post <= right) {
-                if (post > 0f) {
+                if (post > 0f && !state.map.gap(post)) {
                     val gy = state.map.height(post)
                     drawLine(Color.White, Offset(sx(post), sy(gy)), Offset(sx(post), sy(gy + 2f)), strokeWidth = ppm * 0.08f)
                     drawRect(Color.White, Offset(sx(post), sy(gy + 2f)), Size(ppm * 0.7f, ppm * 0.4f))
@@ -237,6 +238,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     when (state.end) {
                         HillRiderState.End.CRASHED -> "Crashed!"
                         HillRiderState.End.STUCK -> "Stuck!"
+                        HillRiderState.End.FELL -> "Fell into the canyon!"
                         else -> "Out of fuel"
                     },
                     color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold,
@@ -485,6 +487,31 @@ private fun DrawScope.drawTerrain(
     drawPath(ground, Color(map.ground))
     val thick = if (map == HillMap.ICE) 0.55f else 0.35f
     drawPath(outline(left, right), Color(map.top), style = Stroke(width = ppm * thick))
+    if (map == HillMap.RAMPS) {
+        // Bands of darker rock in the canyon walls, and the shadowed depths of each canyon.
+        for ((depth, shade) in listOf(1.2f to 0x33000000L, 2.6f to 0x22000000L, 4.5f to 0x33000000L)) {
+            val band = Path()
+            var x = left
+            band.moveTo(sx(x), sy(map.height(x) - depth))
+            while (x < right) {
+                x += step
+                band.lineTo(sx(x), sy(maxOf(map.height(x), map.surface(x) - 2f) - depth))
+            }
+            drawPath(band, Color(shade), style = Stroke(width = ppm * 0.35f))
+        }
+        var k = floor(left / HillMap.RAMP_SPACING).toInt()
+        while (k * HillMap.RAMP_SPACING < right + HillMap.RAMP_SPACING) {
+            val c = map.canyonAt((k + 0.2f) * HillMap.RAMP_SPACING)
+            if (c != null) {
+                val top = sy(minOf(map.height(c.first - 0.01f), map.height(c.second + 0.01f)))
+                drawRect(
+                    Brush.verticalGradient(listOf(Color(0xFF5A2410), Color(0xFF1A0A05)), startY = top, endY = size.height),
+                    Offset(sx(c.first), top), Size(sx(c.second) - sx(c.first), size.height - top),
+                )
+            }
+            k++
+        }
+    }
     val len = map.patchLength
     if (len == 0f) return
     // Sheets of ice over the snow, or bogs of deep mud on the track, cut exactly at each
@@ -523,6 +550,33 @@ private fun DrawScope.drawBogBubbles(map: HillMap, ppm: Float, camX: Float, sx: 
             drawCircle(Color(0x66BCAAA4), r, Offset(sx(bx), sy(map.height(bx) + 0.15f) - r), style = Stroke(ppm * 0.03f))
         }
         x += 1f
+    }
+}
+
+/** Flat-topped mesas and buttes on the horizon, in two layers that drift slower than the road. */
+private fun DrawScope.drawMesas(camX: Float, ppm: Float) {
+    val base = size.height * 0.66f
+    for ((layer, drift) in listOf(0 to 0.08f, 1 to 0.2f)) {
+        val unit = ppm * (if (layer == 0) 5f else 7f)
+        val body = Color(if (layer == 0) 0xFFD9895A else 0xFFB3593A)
+        val shift = camX * ppm * drift
+        val first = floor(shift / unit).toInt() - 1
+        for (i in first until first + (size.width / unit).toInt() + 3) {
+            val seed = ((i * 2654435761L) ushr 9).toInt() and 0x7FFF
+            if (seed % 3 == 0) continue
+            val left = i * unit - shift
+            val width = unit * (0.5f + (seed % 7) / 7f)
+            val height = unit * (0.35f + (seed % 5) / 8f) * (if (layer == 0) 1.1f else 0.8f)
+            val path = Path()
+            path.moveTo(left - unit * 0.25f, base)
+            path.lineTo(left, base - height)
+            path.lineTo(left + width, base - height)
+            path.lineTo(left + width + unit * 0.25f, base)
+            path.close()
+            drawPath(path, body)
+            drawRect(Color(0x22000000), Offset(left, base - height * 0.55f), Size(width + unit * 0.12f, height * 0.08f))
+        }
+        drawRect(body, Offset(0f, base), Size(size.width, size.height - base))
     }
 }
 

@@ -50,9 +50,9 @@ enum class HillMap(
         sky = 0xFF1F2A44, horizon = 0xFF6A7BA2, ground = 0xFF616161, top = 0xFF424242,
     ),
     RAMPS(
-        "Ramps", "Big jumps. Land on your wheels",
+        "Ramps", "Canyon jumps. Come up short and you fall",
         reward = 3,
-        sky = 0xFF7E57C2, horizon = 0xFFF8BBD0, ground = 0xFF5D4037, top = 0xFF9CCC65,
+        sky = 0xFFE8743B, horizon = 0xFFFFD59A, ground = 0xFF8A3A1C, top = 0xFFC4682F,
     );
 
     /** The map reaching [UNLOCK_DISTANCE] here unlocks, if any. */
@@ -68,11 +68,44 @@ enum class HillMap(
     fun height(x: Float): Float = when (this) {
         MEADOW, ICE -> hills(x)
         MUD -> hills(x) * 0.9f
-        POTHOLES -> hills(x) * 0.5f - pothole(x)
-        RAMPS -> hills(x) * 0.4f + ramp(x)
+        POTHOLES -> hills(x) * 0.6f - pothole(x)
+        RAMPS -> hills(x) * 0.4f + if (gap(x)) -CANYON_DEPTH else smoothRamp(x)
     }
 
-    fun slope(x: Float): Float = (height(x + 0.02f) - height(x - 0.02f)) / 0.04f
+    /**
+     * True over a canyon on [RAMPS]: there's no ground here, only a long drop between the
+     * ramp's lip and the far rim.
+     */
+    fun gap(x: Float): Boolean = this == RAMPS && canyonAt(x) != null
+
+    /** The near and far edges of the canyon at [x], or null if there's ground. */
+    fun canyonAt(x: Float): Pair<Float, Float>? {
+        if (this != RAMPS) return null
+        val k = floor(x / RAMP_SPACING).toInt()
+        if (k < 1) return null
+        val lip = k * RAMP_SPACING + KICKER
+        val far = lip + canyonWidth(k)
+        return if (x > lip && x < far) lip to far else null
+    }
+
+    /**
+     * Where the ground would be at [x] if canyons were bridged straight across from rim to
+     * rim: for coins over a jump and the camera.
+     */
+    fun surface(x: Float): Float {
+        val c = canyonAt(x) ?: return height(x)
+        val a = height(c.first)
+        val b = height(c.second)
+        return a + (b - a) * (x - c.first) / (c.second - c.first)
+    }
+
+    fun slope(x: Float): Float = when {
+        // At a canyon's edge, measure on the solid side only: across the edge the "slope" is
+        // the sheer drop, which used to fling cars off the lip.
+        this == RAMPS && !gap(x) && gap(x + 0.02f) -> (height(x) - height(x - 0.04f)) / 0.04f
+        this == RAMPS && !gap(x) && gap(x - 0.02f) -> (height(x + 0.04f) - height(x)) / 0.04f
+        else -> (height(x + 0.02f) - height(x - 0.02f)) / 0.04f
+    }
 
     /** True on a sheet of ice: on [ICE], stretches of the hills alternate with deep snow. */
     fun icy(x: Float): Boolean = icyPatch(floor(x / ICE_PATCH).toInt())
@@ -180,39 +213,92 @@ enum class HillMap(
         const val ICE_COLOUR = 0xFF4FC3F7
 
         private fun mix(a: Float, b: Float, t: Float) = a + (b - a) * t.coerceIn(0f, 1f)
-        private const val HOLE_SPACING = 18f
+        /** A pothole from [start], [width] metres across and [depth] deep. */
+        private class Hole(val start: Float, val width: Float, val depth: Float)
+
+        /** Holes in order along the road, made as far as they've been needed. */
+        private val holes = ArrayList<Hole>()
+
+        private fun holeAt(x: Float): Hole? = synchronized(holes) {
+            while (holes.isEmpty() || holes.last().start < x) {
+                val i = holes.size
+                val prev = holes.lastOrNull()
+                val from = prev?.let { it.start + it.width } ?: 50f
+                // Holes come closer together and grow wider and deeper further out, until
+                // they can swallow even a long tank tread.
+                val ramp = (from / 2500f).coerceIn(0f, 1f)
+                val gap = 3f + noise(i * 4 + 1) * (22f - 17f * ramp)
+                val start = from + gap
+                val width = 1.3f + noise(i * 4 + 2) * 1.4f + min(5f, start / 400f) * noise(i * 4 + 3)
+                // Never steeper than the hills can take and still stay under 60°.
+                val depth = min(width * 0.22f, 0.35f + start / 1000f + noise(i * 4 + 4) * 0.4f)
+                holes += Hole(start, width, depth)
+            }
+            // The last hole starting at or before x.
+            var lo = 0
+            var hi = holes.size - 1
+            if (holes[0].start > x) return null
+            while (lo < hi) {
+                val mid = (lo + hi + 1) / 2
+                if (holes[mid].start <= x) lo = mid else hi = mid - 1
+            }
+            holes[lo]
+        }
 
         /** How deep the pothole at [x] is (0 away from holes). */
         private fun pothole(x: Float): Float {
-            val k = floor(x / HOLE_SPACING).toInt()
-            if (k < 3) return 0f
-            val width = 1.3f + noise(k) * 1.4f
-            val centre = k * HOLE_SPACING + HOLE_SPACING / 2f + (noise(k + 7) - 0.5f) * (HOLE_SPACING - width - 2f)
-            val u = (x - centre) / width + 0.5f
+            val h = holeAt(x) ?: return 0f
+            val u = (x - h.start) / h.width
             if (u <= 0f || u >= 1f) return 0f
-            // Deeper further out, but gentle enough to stay under 60° on top of the hills.
-            val depth = min(width * 0.27f, 0.35f + x / 2500f + noise(k + 3) * 0.3f)
-            return depth * (1f - cos(2f * PI.toFloat() * u)) / 2f
+            return h.depth * (1f - cos(2f * PI.toFloat() * u)) / 2f
         }
 
-        private const val RAMP_SPACING = 60f
+        const val RAMP_SPACING = 60f
 
-        /** A kicker ramp, a steep drop, then a dip to land in. */
+        /**
+         * [ramp] with its sharp lip and corners rounded off over about a metre. A wheel rolling
+         * over a sharp edge used to get kicked into a wild spin.
+         */
+        private fun smoothRamp(x: Float): Float {
+            var sum = 0f
+            for (j in -4..4) sum += ramp(x + j * 0.15f)
+            return sum / 9f
+        }
+
+        /** How deep the canyons are, far enough down that falling in ends the run. */
+        const val CANYON_DEPTH = 40f
+        /** Length of each ramp's kicker, up to its lip. */
+        private const val KICKER = 6f
+
+        /** How wide canyon [k] is: a hop at first, a long leap further out. */
+        private fun canyonWidth(k: Int) = min(9f, 2.5f + k * RAMP_SPACING / 220f)
+
+        /** How high ramp [k]'s lip is. */
+        private fun lipHeight(k: Int) = min(2.4f, 1.0f + k * RAMP_SPACING / 900f)
+
+        /**
+         * A kicker up to a lip, then (over the canyon) the lip's height held level, then a
+         * landing slope from a lower far rim back down to the road.
+         */
         private fun ramp(x: Float): Float {
             val k = floor(x / RAMP_SPACING).toInt()
             if (k < 1) return 0f
             val u = x - k * RAMP_SPACING
-            val h = min(2.6f, 1.3f + x / 900f)
+            val h = lipHeight(k)
+            val far = KICKER + canyonWidth(k)
             return when {
-                u < 6f -> h * (u / 6f) * (u / 6f)
-                u < 6f + h -> h - (u - 6f)
+                u < KICKER -> h * (u / KICKER) * (u / KICKER)
+                // Over the canyon, carry each rim's height out to the middle so rounding the
+                // edges never blends in a step.
+                u < far -> if (u < (KICKER + far) / 2f) h else h * 0.6f
                 else -> {
-                    val start = 6f + h
-                    val w = 8f
-                    val v = (u - start) / w
-                    if (v >= 1f) 0f else -0.9f * (1f - cos(2f * PI.toFloat() * v)) / 2f
+                    // Land on a slope that runs away downhill, so a good jump lands smoothly.
+                    val v = (u - far) / LANDING
+                    if (v >= 1f) 0f else h * 0.6f * (1f + cos(PI.toFloat() * v)) / 2f
                 }
             }
         }
+
+        private const val LANDING = 8f
     }
 }

@@ -487,11 +487,64 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun goingOverARampDoesNotSendTheCarSpinning() {
+        // A sharp lip used to kick slow cars into a wild spin.
+        for (design in listOf(Design.STARTER, Design.STARTER.with(Placed(4, 1, Part.ENGINE)))) {
+            val s = driving(design).apply { nextMap = HillMap.RAMPS; reset(); gas = true }
+            var t = 0f
+            var worst = 0f
+            while (t < 30f && s.end == HillRiderState.End.NONE && s.carX < 130f) {
+                if (s.groundedWheels == 0) s.gas = false else s.gas = true
+                val before = s.angle
+                s.update(1f / 60f)
+                worst = maxOf(worst, abs(s.angle - before) * 60f)
+                t += 1f / 60f
+            }
+            assertTrue("spun at $worst rad/s", worst < 6f)
+        }
+    }
+
+    @Test
+    fun fallingIntoACanyonEndsTheRun() {
+        val m = HillMap.RAMPS
+        val c = m.canyonAt(2 * HillMap.RAMP_SPACING + 7f)!!
+        assertTrue(m.gap((c.first + c.second) / 2f))
+        assertTrue(m.height((c.first + c.second) / 2f) < m.height(c.first - 0.1f) - 20f)
+        // A car over the canyon drops in.
+        val s = HillRiderState().apply { nextMap = m; reset() }
+        s.placeAt((c.first + c.second) / 2f)
+        s.dropOnto(m.height(c.first - 0.1f) + 1f)
+        var t = 0f
+        while (t < 10f && s.end == HillRiderState.End.NONE) {
+            s.update(1f / 60f)
+            t += 1f / 60f
+        }
+        assertEquals("at ${s.carX}, ${s.carY}, canyon $c rim ${m.height(c.first - 0.01f)}", HillRiderState.End.FELL, s.end)
+        // Coins over a canyon float at jump height, and fuel cans are never over one.
+        assertTrue(m.surface((c.first + c.second) / 2f) > m.height(c.first) - 3f)
+    }
+
+    @Test
+    fun aFastCarJumpsTheFirstCanyons() {
+        val fast = Design.STARTER.with(Placed(4, 1, Part.ENGINE))
+        val s = driving(fast).apply { nextMap = HillMap.RAMPS; reset(); gas = true }
+        var t = 0f
+        while (t < 60f && s.end == HillRiderState.End.NONE && s.distance < 200) {
+            s.update(1f / 60f)
+            s.fuel = 1f
+            t += 1f / 60f
+        }
+        assertTrue("got ${s.distance} m: ${s.end}", s.distance >= 200)
+    }
+
+    @Test
     fun everyMapStaysUnderSixtyDegrees() {
         for (m in HillMap.entries) {
             var x = 0f
             while (x < 4000f) {
-                assertTrue("${m.title} at $x: slope ${m.slope(x)}", kotlin.math.abs(m.slope(x)) < 1.73f)
+                // Canyon walls are sheer on purpose; the physics treats them as walls.
+                val nearCanyon = m.gap(x) || m.gap(x - 0.3f) || m.gap(x + 0.3f)
+                if (!nearCanyon) assertTrue("${m.title} at $x: slope ${m.slope(x)}", kotlin.math.abs(m.slope(x)) < 1.73f)
                 x += 0.05f
             }
         }
