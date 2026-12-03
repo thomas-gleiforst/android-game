@@ -37,8 +37,8 @@ private const val AWAKE_WITHOUT_TOUCH_MS = 5 * 60_000L
 /**
  * Full-screen container for a game with a "Menu" button and back-gesture handling.
  * It keeps the screen awake while you play, and lets the phone sleep as usual once nothing
- * has touched the screen for a few minutes. When a bug reporter is provided, the Menu
- * button opens a small menu with "Report a bug".
+ * has touched the screen for a few minutes. When a score sharer or bug reporter is provided,
+ * the Menu button opens a small menu with "Share best score" and "Report a bug".
  */
 @Composable
 fun GameFrame(
@@ -66,6 +66,8 @@ fun GameFrame(
     ) {
         content()
         val report = LocalBugReport.current
+        val shareScore = LocalScoreShare.current
+        val hasMenu = report != null || shareScore != null
         var menuOpen by remember { mutableStateOf(false) }
         Box(
             Modifier
@@ -74,15 +76,20 @@ fun GameFrame(
                 .padding(8.dp)
         ) {
             TextButton(
-                onClick = { if (report == null) onExit() else { menuOpen = true } },
+                onClick = { if (hasMenu) menuOpen = true else onExit() },
                 modifier = Modifier.background(Color(0x66000000), RoundedCornerShape(50)),
             ) {
                 Text("Menu", color = Color.White)
             }
-            if (report != null) {
+            if (hasMenu) {
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Back to menu") }, onClick = { menuOpen = false; onExit() })
-                    DropdownMenuItem(text = { Text("Report a bug") }, onClick = { menuOpen = false; report() })
+                    if (shareScore != null) {
+                        DropdownMenuItem(text = { Text("Share best score") }, onClick = { menuOpen = false; shareScore() })
+                    }
+                    if (report != null) {
+                        DropdownMenuItem(text = { Text("Report a bug") }, onClick = { menuOpen = false; report() })
+                    }
                 }
             }
         }
