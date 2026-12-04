@@ -773,20 +773,28 @@ class HillRiderState : SavableGame {
                 continue
             }
             val part = hubs[t.hub].part
-            val grip = part.grip * map.gripAt(t.at, hubs[t.hub].chained) * normal
+            val grip = part.grip * map.gripAt(t.at, hubs[t.hub].chained) * map.slickGrip(part) * normal
             val share = h / rolling
             val j = when {
                 driving -> {
                     val top = car.topSpeed * part.gearing * (if (hubs[t.hub].chained) Blueprint.CHAINS_SPEED else 1f)
                     if (vt < top) minOf(car.engineForce * power * share, grip, (top - vt) / wt) else 0f
                 }
-                braking && vt > 0.05f -> -minOf(BRAKE * car.totalMass * share, grip, vt / wt)
+                braking && vt > 0.05f -> -minOf(Blueprint.BASE_BRAKE * car.totalMass * share, grip, vt / wt)
                 braking && fuel > 0f && car.engineForce > 0f ->
                     if (vt > -car.reverseSpeed) -minOf(car.reverseForce * share, grip, (vt + car.reverseSpeed) / wt) else 0f
                 braking -> (-vt / wt).coerceIn(-grip, grip)
                 else -> -vt * ROLLING / wt
             }
             push(tx, ty, j)
+            if (braking && vt > 0.05f && car.brakeGrip > 1f) {
+                // Disc brakes stop harder still. Their extra pull goes through the body's
+                // centre of mass, so the car doesn't tip up onto its nose and flip.
+                val seg = segs[b]
+                val v = bvx[b] * tx + bvy[b] * ty
+                val extra = minOf((car.brakeDecel - Blueprint.BASE_BRAKE) * car.totalMass * share, (car.brakeGrip - 1f) * grip, v * seg.mass)
+                if (extra > 0f) pushBody(b, 0f, 0f, tx, ty, -extra)
+            }
             val drag = map.dragAt(t.at, hubs[t.hub].chained)
             if (drag > 0f) {
                 // Mud and deep snow: wheels plough through, losing speed the harder they press down.
@@ -871,7 +879,6 @@ class HillRiderState : SavableGame {
         const val MIN_THROTTLE = 0.2f
         private const val GRAVITY = 9.8f
         private const val MAX_SPIN = 7f
-        private const val BRAKE = 12f
         private const val SCRAPE = 0.6f
         private const val ROLLING = 0.00015f
         private const val FIRST_CAN = 140f

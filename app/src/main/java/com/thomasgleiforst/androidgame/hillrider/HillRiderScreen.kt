@@ -499,17 +499,12 @@ private fun DrawScope.drawTerrain(
             }
             drawPath(band, Color(shade), style = Stroke(width = ppm * 0.35f))
         }
-        var k = floor(left / HillMap.RAMP_SPACING).toInt()
-        while (k * HillMap.RAMP_SPACING < right + HillMap.RAMP_SPACING) {
-            val c = map.canyonAt((k + 0.2f) * HillMap.RAMP_SPACING)
-            if (c != null) {
-                val top = sy(minOf(map.height(c.first - 0.01f), map.height(c.second + 0.01f)))
-                drawRect(
-                    Brush.verticalGradient(listOf(Color(0xFF5A2410), Color(0xFF1A0A05)), startY = top, endY = size.height),
-                    Offset(sx(c.first), top), Size(sx(c.second) - sx(c.first), size.height - top),
-                )
-            }
-            k++
+        for (c in map.canyons(left, right)) {
+            val top = sy(minOf(map.height(c.first - 0.01f), map.height(c.second + 0.01f)))
+            drawRect(
+                Brush.verticalGradient(listOf(Color(0xFF5A2410), Color(0xFF1A0A05)), startY = top, endY = size.height),
+                Offset(sx(c.first), top), Size(sx(c.second) - sx(c.first), size.height - top),
+            )
         }
     }
     val len = map.patchLength

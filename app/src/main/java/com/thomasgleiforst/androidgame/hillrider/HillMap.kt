@@ -81,12 +81,13 @@ enum class HillMap(
     /** The near and far edges of the canyon at [x], or null if there's ground. */
     fun canyonAt(x: Float): Pair<Float, Float>? {
         if (this != RAMPS) return null
-        val k = floor(x / RAMP_SPACING).toInt()
-        if (k < 1) return null
-        val lip = k * RAMP_SPACING + KICKER
-        val far = lip + canyonWidth(k)
-        return if (x > lip && x < far) lip to far else null
+        val r = rampAt(x) ?: return null
+        return if (x > r.lip && x < r.far) r.lip to r.far else null
     }
+
+    /** The canyons that start or end between [from] and [to], near edge first. */
+    fun canyons(from: Float, to: Float): List<Pair<Float, Float>> =
+        if (this != RAMPS) emptyList() else rampsBetween(from, to).map { it.lip to it.far }
 
     /**
      * Where the ground would be at [x] if canyons were bridged straight across from rim to
@@ -170,6 +171,13 @@ enum class HillMap(
         MUD -> mix(scrape, BOG_SCRAPE, special(x))
         else -> scrape
     }
+    /** How well [part] grips here: racing slicks slide about in mud and snow. */
+    fun slickGrip(part: Part) = if (!part.slick) 1f else when (this) {
+        MUD -> 0.7f
+        ICE -> 0.65f
+        else -> 1f
+    }
+
     /** The colour of the ground's surface at [x]. */
     fun topAt(x: Float): Long = if (icy(x)) ICE_COLOUR else top
 
@@ -253,7 +261,74 @@ enum class HillMap(
             return h.depth * (1f - cos(2f * PI.toFloat() * u)) / 2f
         }
 
+        /** Ramps are this far apart at first. */
         const val RAMP_SPACING = 60f
+        /** From here on, ramps come in runs packed close together, longer further out. */
+        const val CHAINS_FROM = 360f
+        /** Flat road from one landing to the next kicker inside a run. */
+        private const val RUN_UP = 7f
+        /** Canyons inside a run are this much narrower, so they can be taken back to back. */
+        private const val CHAIN_WIDTH = 0.8f
+
+        /**
+         * One jump: a kicker from [start] up to its lip at [lip], a canyon to [far], then a
+         * landing slope back down to the road.
+         */
+        class Ramp(val start: Float, val height: Float, val width: Float, val follow: Int) {
+            val lip get() = start + KICKER
+            val far get() = lip + width
+            /** Where the landing slope meets the road again. */
+            val end get() = far + LANDING
+        }
+
+        /** Ramps in order along the road, made as far as they've been needed. */
+        private val ramps = ArrayList<Ramp>()
+
+        /**
+         * Lays out ramps up to [x]. Every [RAMP_SPACING] at first. Past [CHAINS_FROM] each
+         * ordinary ramp is followed by a run of more ([Ramp.follow] of them), packed so tight
+         * that you either clear them all back to back or stop, back up the last landing and
+         * floor it again.
+         */
+        private fun rampsUpTo(x: Float) {
+            while (ramps.isEmpty() || ramps.last().start <= x + RAMP_SPACING) {
+                val prev = ramps.lastOrNull()
+                val tight = prev != null && prev.follow > 0
+                val start = when {
+                    prev == null -> RAMP_SPACING
+                    tight -> prev!!.end + RUN_UP - min(2f, prev.start / 1000f)
+                    else -> prev!!.start + RAMP_SPACING
+                }
+                val follow = when {
+                    tight -> prev!!.follow - 1
+                    start >= CHAINS_FROM -> runLength(start)
+                    else -> 0
+                }
+                val width = min(9f, 2.5f + start / 220f) * if (tight) CHAIN_WIDTH else 1f
+                ramps += Ramp(start, min(2.4f, 1.0f + start / 900f), width, follow)
+            }
+        }
+
+        /** How many ramps follow the ordinary one at [start] back to back: 1, then 2, up to 4. */
+        private fun runLength(start: Float) = (1 + ((start - CHAINS_FROM) / 200f).toInt()).coerceAtMost(4)
+
+        /** The ramp whose stretch of road [x] is on: the last one starting at or before it. */
+        private fun rampAt(x: Float): Ramp? = synchronized(ramps) {
+            rampsUpTo(x)
+            if (ramps[0].start > x) return null
+            var lo = 0
+            var hi = ramps.size - 1
+            while (lo < hi) {
+                val mid = (lo + hi + 1) / 2
+                if (ramps[mid].start <= x) lo = mid else hi = mid - 1
+            }
+            ramps[lo]
+        }
+
+        private fun rampsBetween(from: Float, to: Float): List<Ramp> = synchronized(ramps) {
+            rampsUpTo(to)
+            ramps.filter { it.far > from && it.lip < to }
+        }
 
         /**
          * [ramp] with its sharp lip and corners rounded off over about a metre. A wheel rolling
@@ -270,22 +345,15 @@ enum class HillMap(
         /** Length of each ramp's kicker, up to its lip. */
         private const val KICKER = 6f
 
-        /** How wide canyon [k] is: a hop at first, a long leap further out. */
-        private fun canyonWidth(k: Int) = min(9f, 2.5f + k * RAMP_SPACING / 220f)
-
-        /** How high ramp [k]'s lip is. */
-        private fun lipHeight(k: Int) = min(2.4f, 1.0f + k * RAMP_SPACING / 900f)
-
         /**
          * A kicker up to a lip, then (over the canyon) the lip's height held level, then a
          * landing slope from a lower far rim back down to the road.
          */
         private fun ramp(x: Float): Float {
-            val k = floor(x / RAMP_SPACING).toInt()
-            if (k < 1) return 0f
-            val u = x - k * RAMP_SPACING
-            val h = lipHeight(k)
-            val far = KICKER + canyonWidth(k)
+            val r = rampAt(x) ?: return 0f
+            val u = x - r.start
+            val h = r.height
+            val far = KICKER + r.width
             return when {
                 u < KICKER -> h * (u / KICKER) * (u / KICKER)
                 // Over the canyon, carry each rim's height out to the middle so rounding the

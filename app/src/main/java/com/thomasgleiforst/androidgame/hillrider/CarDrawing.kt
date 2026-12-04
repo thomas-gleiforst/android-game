@@ -111,6 +111,17 @@ fun DrawScope.drawPart(placed: Placed, c: Offset, s: Float) {
             drawArc(Color.White, -90f, 180f, false, c + Offset(-r * 1.2f, -r * 1.2f), Size(r * 1.6f, r * 1.2f), style = Stroke(s * 0.06f))
             drawLine(Color.White, c + Offset(-r * 0.1f, 0f), c + Offset(r * 0.6f, r * 1.2f), s * 0.06f)
         }
+        Part.DISC_BRAKES -> {
+            // A drilled brake disc gripped by an orange caliper.
+            drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
+            drawCircle(Metal, s * 0.4f, c)
+            drawCircle(Color(0xFF546E7A), s * 0.14f, c)
+            for (i in 0 until 6) {
+                val a = i * PI.toFloat() / 3f
+                drawCircle(Color(0xFF455A64), s * 0.04f, c + Offset(cos(a), sin(a)) * (s * 0.27f))
+            }
+            drawRoundRect(color, Offset(c.x + h * 0.35f, c.y - h * 0.55f), Size(s * 0.24f, s * 0.55f), CornerRadius(s * 0.06f))
+        }
         Part.GYRO -> {
             drawRoundRect(Color(0xFF263238), tl, full, CornerRadius(s * 0.1f))
             drawCircle(color, s * 0.34f, c, style = Stroke(s * 0.08f))
@@ -169,6 +180,10 @@ fun DrawScope.drawWheel(part: Part, c: Offset, r: Float, angle: Float, chained: 
         }
     }
     drawCircle(rubber, radius = r, center = c)
+    if (part == Part.TRACK_TIRE) {
+        // A red stripe round the sidewall of a low-profile slick.
+        drawCircle(Color(0xFFE53935), radius = r * 0.78f, center = c, style = Stroke(r * 0.07f))
+    }
     val hub = if (part == Part.MONSTER_WHEEL) Color(0xFFFFC107) else Metal
     drawCircle(hub, radius = r * 0.45f, center = c)
     for (k in 0 until 2) {
