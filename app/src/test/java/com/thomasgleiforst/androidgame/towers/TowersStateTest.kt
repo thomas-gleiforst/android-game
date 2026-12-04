@@ -156,6 +156,7 @@ class TowersStateTest {
         val mergeBot = true
         while (!s.isGameOver && s.wave < 90) {
             s.run(0.5f)
+            s.dismissIntro()
             s.coins.toList().forEach { s.tap(it.x, it.y) }
             val next = plan.getOrNull(s.towers.size)
             if (next != null) {
@@ -211,6 +212,76 @@ class TowersStateTest {
         }
         assertEquals(BOSS_DEEP_CHILL, slowest(1), 0.01f)
         assertEquals(BOSS_CHILL, slowest(2), 0.01f)
+    }
+
+    /** A quiet board with one tower and nothing else coming, for testing troop rules. */
+    private fun quietBoard(type: TowerType, cell: TowersState.Cell, spec: Int = 1): Pair<TowersState, TowersState.Tower> {
+        val s = TowersState()
+        s.startWaveForTest(1); s.run(30f); s.enemies.clear()
+        return s to maxedTower(s, type, cell, spec)
+    }
+
+    @Test
+    fun newTroopsAreExplainedAndWaitForTheCard() {
+        val s = TowersState(Random(1))
+        s.startWaveForTest(12)
+        assertEquals(EnemyKind.BLAZER, s.intro)
+        val before = s.enemies.size
+        s.run(3f)
+        assertEquals("nothing moves while the card is up", before, s.enemies.size)
+        s.dismissIntro()
+        s.run(3f)
+        assertTrue(s.enemies.any { it.kind == EnemyKind.BLAZER })
+        s.startWaveForTest(15); assertEquals(EnemyKind.SHIELD, s.intro)
+        s.startWaveForTest(18); assertEquals(EnemyKind.BRUTE, s.intro)
+        // Basic kinds only get the banner.
+        val early = TowersState(Random(1)); early.startWaveForTest(3); assertNull(early.intro)
+        for (kind in listOf(EnemyKind.BLAZER, EnemyKind.SHIELD, EnemyKind.BRUTE)) assertTrue(kind.tip.isNotEmpty())
+    }
+
+    @Test
+    fun blazersIgnoreFrost() {
+        val (s, _) = quietBoard(TowerType.FROST, TowersState.Cell(0, 3), spec = 1)
+        val blazer = TowersState.Enemy(EnemyKind.BLAZER, 1_000_000f, 1).also { it.distance = 3.5f; s.enemies += it }
+        val grunt = TowersState.Enemy(EnemyKind.GRUNT, 1_000_000f, 1).also { it.distance = 3.5f; s.enemies += it }
+        s.run(1.5f)
+        assertEquals(EnemyKind.BLAZER.speed, blazer.speed, 0.001f)
+        assertTrue(grunt.speed < EnemyKind.GRUNT.speed)
+        assertTrue("frost still hurts", blazer.hp < blazer.maxHp)
+    }
+
+    @Test
+    fun riotShieldsBlockShotsFromTheFront() {
+        val s = TowersState()
+        val zap = TowersState.Tower(TowersState.Cell(0, 3), TowerType.ZAP)
+        val cannon = TowersState.Tower(TowersState.Cell(0, 3), TowerType.CANNON)
+        fun facing(dirX: Float, dirY: Float) = TowersState.Enemy(EnemyKind.SHIELD, 10f, 1).also {
+            it.x = 2.5f; it.y = 3.5f; it.dirX = dirX; it.dirY = dirY
+        }
+        // Walking towards the tower: blocked. Walking away or past it: hit.
+        assertTrue(s.shieldBlocks(facing(-1f, 0f), zap))
+        assertFalse(s.shieldBlocks(facing(1f, 0f), zap))
+        assertFalse(s.shieldBlocks(facing(0f, 1f), zap))
+        // Cannon blasts go round the shield.
+        assertFalse(s.shieldBlocks(facing(-1f, 0f), cannon))
+    }
+
+    @Test
+    fun brutesNeedATeam() {
+        val s = TowersState()
+        s.startWaveForTest(1); s.run(30f); s.enemies.clear()
+        val towers = listOf(TowersState.Cell(0, 3), TowersState.Cell(0, 4), TowersState.Cell(0, 2))
+            .map { maxedTower(s, TowerType.ZAP, it, spec = 2) }
+        fun damage(team: Int): Float {
+            towers.forEachIndexed { i, t -> t.cooldown = if (i < team) 0f else 1_000f }
+            val e = TowersState.Enemy(EnemyKind.BRUTE, 1_000_000f, 1).also { it.distance = 3.5f; s.enemies += it }
+            s.update(1f / 60f)
+            s.enemies.remove(e)
+            return e.maxHp - e.hp
+        }
+        val one = damage(1)
+        val three = damage(3)
+        assertTrue("one tower $one, three towers $three", three > one * 5f)
     }
 
     @Test

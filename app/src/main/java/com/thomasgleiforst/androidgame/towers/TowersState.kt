@@ -81,6 +81,8 @@ enum class EnemyKind(
     /** Wave-budget cost, used to build later waves. */
     val budget: Float,
     val size: Float,
+    /** Longer explanation shown on a card the first time this kind appears. Empty for the basic kinds. */
+    val tip: String = "",
 ) {
     GRUNT("Grunts", "Plain walkers", 4f, 1.1f, 3, 0f, 1, 1f, 0.22f),
     RUNNER("Runners", "Fast but fragile", 2.5f, 2.1f, 3, 0f, 1, 1.1f, 0.18f),
@@ -89,10 +91,26 @@ enum class EnemyKind(
     SPLITTER("Splitters", "Burst into two runners when popped", 7f, 1.0f, 5, 0f, 1, 3f, 0.26f),
     HEALER("Healers", "Heal nearby enemies. Freeze or pop them first", 6f, 1.0f, 6, 0f, 1, 3f, 0.24f),
     BOSS("Boss", "Huge and armoured. Melter beams, Brittle Ice and Deep Freeze help", BOSS_HP, 0.45f, 60, 2.5f, BOSS_LIVES, 40f, 0.42f),
+    // Troops that break the usual strategies. Each gets an explanation card when it first appears.
+    BLAZER(
+        "Blazers", "On fire: frost can't slow or freeze them", 4.5f, 1.4f, 4, 0f, 1, 1.5f, 0.21f,
+        "Blazers are on fire. Frost towers still hurt them, but can't slow, freeze or chill them, and Shockwave can't stun them. " +
+            "Stop them with damage: darts, zaps and beams.",
+    ),
+    SHIELD(
+        "Riot Shields", "Block every shot from towers in front of them", 7f, 0.95f, 6, 0f, 1, 2.5f, 0.25f,
+        "Riot Shields hold a shield up the way they're walking. Shots from towers ahead of them are blocked. " +
+            "Hit them from the side or from behind, or use cannon blasts and frost pulses, which go round the shield.",
+    ),
+    BRUTE(
+        "Brutes", "Shrug off hits unless 3 towers hit them at once", 18f, 0.75f, 10, 0f, 2, 5f, 0.3f,
+        "Brutes shrug off most of the damage from a lone tower. They only take full damage while 3 or more different towers " +
+            "are hitting them within a second. Spread several towers along their path, not one giant one.",
+    ),
 }
 
 /** Boss tuning, kept together so the gap between boss and normal waves is easy to adjust. */
-const val BOSS_HP = 70f
+const val BOSS_HP = 105f
 const val BOSS_LIVES = 5
 /** How fast bosses walk while chilled by any frost tower, and by Deep Freeze (they can't be frozen solid). */
 const val BOSS_CHILL = 0.65f
@@ -100,6 +118,11 @@ const val BOSS_DEEP_CHILL = 0.4f
 /** Shockwave shells slow a boss this much for a moment instead of stunning it. */
 const val BOSS_STAGGER = 0.5f
 const val BOSS_STAGGER_TIME = 0.6f
+/** Brutes take full damage only while this many different towers hit them within [BRUTE_WINDOW] seconds. */
+const val BRUTE_TEAM = 3
+const val BRUTE_WINDOW = 1f
+/** Share of damage a Brute takes from fewer towers than that. */
+const val BRUTE_SOLO = 0.2f
 
 enum class Targeting(val label: String) { FIRST("First"), LAST("Last"), STRONG("Strong"), CLOSE("Close") }
 
@@ -128,8 +151,14 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         var healTimer = 1f
         /** Set when healed, so several healers in a group don't stack their healing. */
         var healedCooldown = 0f
+        /** Brutes: when each tower last hit it. Riot Shields: cooldown for the "Blocked" text. Not saved. */
+        val recentHitters = HashMap<Tower, Float>()
+        var blockedText = 0f
+        /** Blazers ignore slows and freezes. */
+        val fireproof get() = kind == EnemyKind.BLAZER
         val speed: Float
             get() = kind.speed * when {
+                fireproof -> 1f
                 freezeTime > 0f -> 0f
                 slowTime > 0f -> slowFactor
                 else -> 1f
@@ -287,6 +316,10 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         private set
     var totalKills = 0
         private set
+    /** A new kind of troop to explain. The game waits while it's shown; call [dismissIntro]. */
+    var intro: EnemyKind? = null
+        private set
+    private var clock = 0f
 
     /** UI selection: the tower type chosen in the build bar, or a tower tapped on the board. */
     var buildType: TowerType? = TowerType.DART
@@ -573,7 +606,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     // ---- Simulation ----
 
     fun update(dt: Float) {
-        if (isGameOver || paused) return
+        if (isGameOver || paused || intro != null) return
+        clock += dt
         if (messageTime > 0f) {
             messageTime -= dt
             if (messageTime <= 0f) message = ""
@@ -643,11 +677,16 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         if (fresh.isNotEmpty()) {
             val k = fresh.last()
             announce("Wave $wave: ${k.title}!", k.hint)
+            intro = fresh.firstOrNull { it.tip.isNotEmpty() }
         } else if (wave % 10 == 0) {
             announce("Boss wave $wave!", "Melter beams and Brittle Ice melt bosses")
         } else {
             announce("Wave $wave", "")
         }
+    }
+
+    fun dismissIntro() {
+        intro = null
     }
 
     private fun announce(title: String, sub: String) {
@@ -668,7 +707,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         val walking = enemies.iterator()
         while (walking.hasNext()) {
             val e = walking.next()
-            e.slowTime -= dt; e.freezeTime -= dt; e.brittleTime -= dt; e.hitFlash -= dt
+            e.slowTime -= dt; e.freezeTime -= dt; e.brittleTime -= dt; e.hitFlash -= dt; e.blockedText -= dt
             e.distance += e.speed * dt
             if (e.distance >= pathLength) {
                 walking.remove()
@@ -729,6 +768,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                 TowerType.FROST -> {
                     for (e in inRange) {
                         hit(e, t.damage, t)
+                        if (e.fireproof) continue
                         if (t.spec == 1 && e.kind != EnemyKind.BOSS) {
                             e.freezeTime = max(e.freezeTime, t.freezeTime)
                         }
@@ -860,7 +900,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         shake = min(1f, shake + if (t.spec == 2) 0.12f else 0.04f)
         for (e in enemies.toList()) {
             if (hypot(e.x - s.tx, e.y - s.ty) > t.splash + e.kind.size) continue
-            if (t.spec == 1 && e.kind != EnemyKind.BOSS) e.freezeTime = max(e.freezeTime, 0.35f)
+            if (t.spec == 1 && e.kind != EnemyKind.BOSS && !e.fireproof) e.freezeTime = max(e.freezeTime, 0.35f)
             if (t.spec == 1 && e.kind == EnemyKind.BOSS) stagger(e)
             hit(e, s.damage, t)
         }
@@ -900,6 +940,21 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     private fun hit(e: Enemy, amount: Float, tower: Tower, flash: Boolean = true, pure: Boolean = false) {
         if (e !in enemies) return
         var dmg = amount
+        when (e.kind) {
+            EnemyKind.SHIELD -> if (shieldBlocks(e, tower)) {
+                if (e.blockedText <= 0f) {
+                    fxText(e.x, e.y - 0.25f, "Blocked", TINT_WHITE)
+                    e.blockedText = 0.8f
+                }
+                return
+            }
+            EnemyKind.BRUTE -> {
+                e.recentHitters[tower] = clock
+                e.recentHitters.values.removeAll { clock - it > BRUTE_WINDOW }
+                if (e.recentHitters.size < BRUTE_TEAM) dmg *= BRUTE_SOLO
+            }
+            else -> Unit
+        }
         if (!pure && e.brittleTime > 0f) dmg *= 1.6f
         if (!pure && !tower.ignoresArmor && e.kind.armor > 0f) dmg = max(dmg * 0.2f, dmg - e.kind.armor)
         e.hp -= dmg
@@ -922,6 +977,19 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             shake = 1f
             announce("Boss down!", "+${e.reward} gold")
         }
+    }
+
+    /**
+     * Riot Shields block shots from towers ahead of them. Cannon blasts and frost pulses spread
+     * round the shield, so only the tower's own position matters for darts, zaps and beams.
+     */
+    internal fun shieldBlocks(e: Enemy, tower: Tower): Boolean {
+        if (tower.type == TowerType.CANNON || tower.type == TowerType.FROST) return false
+        val dx = tower.cell.col + 0.5f - e.x
+        val dy = tower.cell.row + 0.5f - e.y
+        val d = hypot(dx, dy)
+        if (d < 0.01f) return false
+        return (dx * e.dirX + dy * e.dirY) / d > SHIELD_ARC
     }
 
     /** Shockwave can't stun a boss, but knocks it down to half speed for a moment. */
@@ -1075,6 +1143,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         private const val SAVE_VERSION = 4
         const val MAX_STARS = 5
         const val MERGE_BASE_COST = 300
+        /** Riot Shields block towers within about 75° of straight ahead. */
+        private const val SHIELD_ARC = 0.25f
         const val BANK_RATE = 0.1f
         const val BANK_CAP = 40f
         private const val BEAM_HEAT_TIME = 3.5f
@@ -1102,6 +1172,9 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
 
         fun hpScale(wave: Int): Float = 1.14f.pow(wave - 1) * (1f + (wave - 1) * 0.04f)
 
+        /** The wave each strategy-breaking troop first appears in. */
+        private val NEW_TROOPS = listOf(12 to EnemyKind.BLAZER, 15 to EnemyKind.SHIELD, 18 to EnemyKind.BRUTE)
+
         fun bossCount(wave: Int): Int = if (wave % 10 != 0) 0 else 1 + wave / 25
 
         /** A deterministic wave plan: hand-made for the first ten, then budget-built mixes. */
@@ -1124,16 +1197,19 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                 else -> {
                     val rnd = Random(n * 7919L)
                     var budget = 14f + n * 3f
-                    val kinds = listOf(EnemyKind.GRUNT, EnemyKind.RUNNER, EnemyKind.SWARM, EnemyKind.TANK, EnemyKind.SPLITTER, EnemyKind.HEALER)
+                    val kinds = listOf(EnemyKind.GRUNT, EnemyKind.RUNNER, EnemyKind.SWARM, EnemyKind.TANK, EnemyKind.SPLITTER, EnemyKind.HEALER) +
+                        NEW_TROOPS.filter { (start, _) -> n >= start }.map { it.second }
+                    // Each new troop's first wave leads with a group of it, so its explanation fits what you see.
+                    val introKind = NEW_TROOPS.firstOrNull { it.first == n }?.second
                     if (n % 10 == 0) {
                         // A boss wave should feel like a step up, not a wall: a few bosses
                         // (one more every 25 waves) and a smaller escort.
                         group(EnemyKind.BOSS, bossCount(n), 3f, 2f)
-                        budget *= 0.7f
+                        budget *= 0.6f
                     }
                     val groups = 3 + rnd.nextInt(2)
-                    repeat(groups) {
-                        val kind = kinds[rnd.nextInt(kinds.size)]
+                    repeat(groups) { i ->
+                        val kind = if (i == 0 && introKind != null) introKind else kinds[rnd.nextInt(kinds.size)]
                         val share = budget / groups
                         var count = max(1, (share / kind.budget).toInt())
                         if (kind == EnemyKind.HEALER) {
@@ -1148,6 +1224,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                             EnemyKind.RUNNER -> 0.4f
                             EnemyKind.TANK -> 1.3f
                             EnemyKind.HEALER -> 1.6f
+                            EnemyKind.BLAZER -> 0.45f
+                            EnemyKind.BRUTE -> 1.2f
                             else -> 0.7f
                         } * (if (n > 25) 0.8f else 1f)
                         group(kind, count, gap)

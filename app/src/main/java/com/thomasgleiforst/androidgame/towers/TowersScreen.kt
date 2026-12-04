@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -62,6 +63,7 @@ import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.min
@@ -94,6 +96,9 @@ private fun EnemyKind.color() = when (this) {
     EnemyKind.SPLITTER -> Color(0xFF8E24AA)
     EnemyKind.HEALER -> Color(0xFFF5F5F5)
     EnemyKind.BOSS -> Color(0xFF880E4F)
+    EnemyKind.BLAZER -> Color(0xFFFF5722)
+    EnemyKind.SHIELD -> Color(0xFF3949AB)
+    EnemyKind.BRUTE -> Color(0xFF5D4037)
 }
 
 private fun tintColor(tint: Int) = when (tint) {
@@ -201,7 +206,39 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
             }
         }
 
+        state.intro.also { frame }?.let { kind -> IntroCard(kind) { state.dismissIntro() } }
+
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }
+    }
+}
+
+/** Explains a new troop the first time it shows up. The game waits until it's tapped away. */
+@Composable
+private fun BoxScope.IntroCard(kind: EnemyKind, onDismiss: () -> Unit) {
+    val sample = remember(kind) { TowersState.Enemy(kind, 1f, 0).also { it.dirX = 1f; it.dirY = 0f } }
+    Box(
+        Modifier
+            .matchParentSize()
+            .background(Color(0xAA000000))
+            .pointerInput(kind) { detectTapGestures { onDismiss() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier
+                .widthIn(max = 420.dp)
+                .padding(24.dp)
+                .background(Color(0xFF263B1A), RoundedCornerShape(18.dp))
+                .border(2.dp, Gold, RoundedCornerShape(18.dp))
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text("New troop", color = Gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Canvas(Modifier.size(72.dp)) { drawEnemy(sample, center, size.minDimension * 1.4f) }
+            Text(kind.title, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text(kind.tip, color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center)
+            Text("Tap to continue", color = Muted, fontSize = 13.sp)
+        }
     }
 }
 
@@ -549,6 +586,22 @@ private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Floa
             drawCircle(Color(0xFF4A0029), radius = r, center = center, style = Stroke(width = r * 0.15f))
             drawPath(crown, Gold)
         }
+        EnemyKind.BLAZER -> {
+            // Flickering flames trailing behind.
+            val flicker = 0.8f + 0.2f * sin(e.distance * 23f)
+            for (s in listOf(-0.5f, 0f, 0.5f)) {
+                val tip = center - dir * (r * (1.9f - abs(s)) * flicker) + side * (r * s)
+                drawLine(Color(0xFFFFC107).copy(alpha = 0.8f), center + side * (r * s * 0.8f), tip, strokeWidth = r * 0.45f, cap = StrokeCap.Round)
+            }
+            drawCircle(color, radius = r, center = center)
+            drawCircle(Color(0xFFFFEB3B), radius = r * 0.45f, center = center - dir * (r * 0.3f))
+        }
+        EnemyKind.BRUTE -> {
+            drawRoundRect(color, center - Offset(r, r), Size(r * 2, r * 2), CornerRadius(r * 0.6f))
+            for (s in listOf(-1f, 1f)) {
+                drawLine(Color(0xFFEFEBE9), center + side * (r * 0.75f * s), center + side * (r * 1.15f * s) + dir * (r * 0.5f), strokeWidth = r * 0.22f, cap = StrokeCap.Round)
+            }
+        }
         EnemyKind.RUNNER -> {
             drawLine(color.copy(alpha = 0.35f), center - dir * (r * 1.1f), center - dir * (r * 2.2f), strokeWidth = r * 0.9f, cap = StrokeCap.Round)
             drawCircle(color, radius = r, center = center)
@@ -564,6 +617,15 @@ private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Floa
             drawLine(Color(0xFF4A148C), center - dir * r, center + dir * r, strokeWidth = r * 0.14f)
         }
         else -> Unit
+    }
+    if (kind == EnemyKind.SHIELD) {
+        // The shield faces the way it walks: shots from that side are blocked.
+        val facing = (atan2(e.dirY, e.dirX) * 180f / PI).toFloat()
+        val sr = r * 1.35f
+        drawArc(
+            Color(0xFFB0BEC5), facing - 70f, 140f, useCenter = false,
+            topLeft = center - Offset(sr, sr), size = Size(sr * 2, sr * 2), style = Stroke(width = r * 0.35f, cap = StrokeCap.Round),
+        )
     }
     if (kind != EnemyKind.SWARM && kind != EnemyKind.HEALER) {
         // Eyes looking where it's going.
