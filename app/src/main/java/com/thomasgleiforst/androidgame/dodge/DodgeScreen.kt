@@ -41,7 +41,7 @@ fun DodgeScreen(state: DodgeState, onExit: () -> Unit) {
         if (!wasOver && state.isGameOver) { val previous = best; best = scores.submit(Game.DODGE.name, state.score.toInt()); newBest = best > previous }
     }
 
-    GameFrame(onExit) {
+    GameFrame(onExit, game = state) {
         Canvas(
             Modifier
                 .fillMaxSize()

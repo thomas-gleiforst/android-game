@@ -85,7 +85,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
         splashes.update(state, dt)
     }
 
-    GameFrame(onExit, background = Color(0xFF4FC3F7)) {
+    GameFrame(onExit, background = Color(0xFF4FC3F7), game = state) {
         Canvas(
             Modifier
                 .fillMaxSize()
