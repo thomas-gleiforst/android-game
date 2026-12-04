@@ -94,8 +94,8 @@ enum class EnemyKind(
     // Troops that break the usual strategies. Each gets an explanation card when it first appears.
     BLAZER(
         "Blazers", "On fire: frost can't slow or freeze them", 4.5f, 1.4f, 4, 0f, 1, 1.5f, 0.21f,
-        "Blazers are on fire. Frost towers still hurt them, but can't slow, freeze or chill them, and Shockwave can't stun them. " +
-            "Stop them with damage: darts, zaps and beams.",
+        "Blazers are on fire. Frost towers still hurt them, but can't slow, freeze or chill them. " +
+            "Shockwave blasts still stun them, and darts, zaps and beams work as usual.",
     ),
     SHIELD(
         "Riot Shields", "Block every shot from towers in front of them", 7f, 0.95f, 6, 0f, 1, 2.5f, 0.25f,
@@ -154,10 +154,13 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         /** Brutes: when each tower last hit it. Riot Shields: cooldown for the "Blocked" text. Not saved. */
         val recentHitters = HashMap<Tower, Float>()
         var blockedText = 0f
+        /** Seconds left stunned by a Shockwave blast. Unlike freezing, this works on Blazers. Not saved. */
+        var stunTime = 0f
         /** Blazers ignore slows and freezes. */
         val fireproof get() = kind == EnemyKind.BLAZER
         val speed: Float
             get() = kind.speed * when {
+                stunTime > 0f -> 0f
                 fireproof -> 1f
                 freezeTime > 0f -> 0f
                 slowTime > 0f -> slowFactor
@@ -707,7 +710,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         val walking = enemies.iterator()
         while (walking.hasNext()) {
             val e = walking.next()
-            e.slowTime -= dt; e.freezeTime -= dt; e.brittleTime -= dt; e.hitFlash -= dt; e.blockedText -= dt
+            e.slowTime -= dt; e.freezeTime -= dt; e.brittleTime -= dt; e.hitFlash -= dt; e.blockedText -= dt; e.stunTime -= dt
             e.distance += e.speed * dt
             if (e.distance >= pathLength) {
                 walking.remove()
@@ -900,7 +903,9 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         shake = min(1f, shake + if (t.spec == 2) 0.12f else 0.04f)
         for (e in enemies.toList()) {
             if (hypot(e.x - s.tx, e.y - s.ty) > t.splash + e.kind.size) continue
-            if (t.spec == 1 && e.kind != EnemyKind.BOSS && !e.fireproof) e.freezeTime = max(e.freezeTime, 0.35f)
+            if (t.spec == 1 && e.kind != EnemyKind.BOSS) {
+                if (e.fireproof) e.stunTime = max(e.stunTime, 0.35f) else e.freezeTime = max(e.freezeTime, 0.35f)
+            }
             if (t.spec == 1 && e.kind == EnemyKind.BOSS) stagger(e)
             hit(e, s.damage, t)
         }

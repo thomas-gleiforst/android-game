@@ -650,6 +650,7 @@ private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Floa
     } else if (e.slowTime > 0f && !e.fireproof) {
         overlay(Color(0xFF81D4FA), 1.1f, Stroke(width = cell * 0.04f))
     }
+    if (e.stunTime > 0f) overlay(Color(0xFFFFF59D), 1.15f, Stroke(width = cell * 0.04f))
     if (e.brittleTime > 0f && !e.fireproof) overlay(Color.White, 1.25f, Stroke(width = cell * 0.02f))
     if (e.hitFlash > 0f) overlay(Color.White.copy(alpha = 0.6f), 1f)
     if (e.hp < e.maxHp) {

@@ -251,6 +251,16 @@ class TowersStateTest {
     }
 
     @Test
+    fun shockwaveStillStunsBlazers() {
+        val (s, _) = quietBoard(TowerType.CANNON, TowersState.Cell(0, 3), spec = 1)
+        val blazer = TowersState.Enemy(EnemyKind.BLAZER, 1_000_000f, 1).also { it.distance = 3.5f; s.enemies += it }
+        var stunned = false
+        repeat(120) { s.update(1f / 60f); if (blazer.speed == 0f) stunned = true }
+        assertTrue(stunned)
+        assertTrue("stun isn't a freeze", blazer.freezeTime <= 0f)
+    }
+
+    @Test
     fun riotShieldsBlockShotsFromTheFront() {
         val s = TowersState()
         val zap = TowersState.Tower(TowersState.Cell(0, 3), TowerType.ZAP)
