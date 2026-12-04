@@ -45,6 +45,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
@@ -635,13 +637,21 @@ private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Floa
             drawCircle(Color.Black, radius = r * 0.12f, center = eye + dir * (r * 0.1f))
         }
     }
-    if (e.freezeTime > 0f) {
-        drawCircle(Color(0xAAB3E5FC), radius = r * 1.1f, center = center)
-    } else if (e.slowTime > 0f) {
-        drawCircle(Color(0xFF81D4FA), radius = r * 1.1f, center = center, style = Stroke(width = cell * 0.04f))
+    // Status overlays follow the body's shape, so square troops stay square when frozen or hit.
+    val square = kind == EnemyKind.TANK || kind == EnemyKind.BRUTE
+    val corner = if (kind == EnemyKind.BRUTE) 0.6f else 0.35f
+    fun overlay(c: Color, scale: Float, style: DrawStyle = Fill) {
+        val rr = r * scale
+        if (square) drawRoundRect(c, center - Offset(rr, rr), Size(rr * 2, rr * 2), CornerRadius(rr * corner), style = style)
+        else drawCircle(c, radius = rr, center = center, style = style)
     }
-    if (e.brittleTime > 0f) drawCircle(Color.White, radius = r * 1.25f, center = center, style = Stroke(width = cell * 0.02f))
-    if (e.hitFlash > 0f) drawCircle(Color.White.copy(alpha = 0.6f), radius = r, center = center)
+    if (e.freezeTime > 0f && !e.fireproof) {
+        overlay(Color(0xAAB3E5FC), 1.1f)
+    } else if (e.slowTime > 0f && !e.fireproof) {
+        overlay(Color(0xFF81D4FA), 1.1f, Stroke(width = cell * 0.04f))
+    }
+    if (e.brittleTime > 0f && !e.fireproof) overlay(Color.White, 1.25f, Stroke(width = cell * 0.02f))
+    if (e.hitFlash > 0f) overlay(Color.White.copy(alpha = 0.6f), 1f)
     if (e.hp < e.maxHp) {
         val barW = r * 2f
         val barTop = center + Offset(-r, -r - cell * 0.13f)
