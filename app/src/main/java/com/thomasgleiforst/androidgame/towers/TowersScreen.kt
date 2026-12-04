@@ -806,12 +806,12 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
                 }
                 state.mergeFrom == cell -> PanelButton("Cancel merge", "Tap a glowing tower to merge it in", "", true) { state.clearSelection() }
                 tower.canMerge -> {
-                    MergeButton(state, tower)
-                    CopyButton(state, tower)
+                    MergeButton(state, tower, frame)
+                    CopyButton(state, tower, frame)
                 }
                 else -> {
                     PanelButton("Max stars", "This tower can't grow any further", "", false) {}
-                    CopyButton(state, tower)
+                    CopyButton(state, tower, frame)
                 }
             }
         }
@@ -820,7 +820,9 @@ private fun TowerPanel(state: TowersState, tower: TowersState.Tower, frame: Long
 
 /** Starts placing ready-made copies of a specialised tower, for stacking up merges. */
 @Composable
-private fun RowScope.CopyButton(state: TowersState, tower: TowersState.Tower) {
+private fun RowScope.CopyButton(state: TowersState, tower: TowersState.Tower, frame: Long) {
+    // Read the frame so this redraws when gold changes (game state isn't Compose state).
+    frame
     val cost = state.maxedCost(tower.type)
     PanelButton("Build more", "Place max-level copies", "$cost gold", state.gold >= cost, weight = 0.6f) {
         state.startCopying(tower.cell)
@@ -828,7 +830,9 @@ private fun RowScope.CopyButton(state: TowersState, tower: TowersState.Tower) {
 }
 
 @Composable
-private fun RowScope.MergeButton(state: TowersState, tower: TowersState.Tower) {
+private fun RowScope.MergeButton(state: TowersState, tower: TowersState.Tower, frame: Long) {
+    // Read the frame so this redraws when gold changes (game state isn't Compose state).
+    frame
     val cell = tower.cell
     val cost = state.mergeCost(tower)
     val ready = state.mergeCandidates(tower).size
