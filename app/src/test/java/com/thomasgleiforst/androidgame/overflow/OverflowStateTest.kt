@@ -120,6 +120,22 @@ class OverflowStateTest {
     }
 
     @Test
+    fun laterRowsGrowUntilTheyMatchTheFirst() {
+        val game = emptyGame()
+        repeat(OverflowState.CLEARS_PER_LEVEL * (2 * OverflowState.LEVELS_PER_ROW - 1)) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        assertEquals(2 * OverflowState.LEVELS_PER_ROW, game.level)
+        assertEquals(3, game.rows)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(0).size)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(1).size)
+        assertEquals(OverflowState.NEW_ROW_TUBES, game.tubesInRow(2).size)
+        assertEquals(OverflowState.MAX_COLORS, game.colors)
+    }
+
+    @Test
     fun everyTenthLevelResetsThePaceAndAddsARowWithItsOwnPipe() {
         val game = emptyGame()
         val before = game.tubes.size

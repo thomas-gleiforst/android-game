@@ -46,6 +46,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val LEVELS_PER_ROW = 10
         /** Tubes in each row after the first. */
         const val NEW_ROW_TUBES = 5
+        /** Rows stop growing at this many tubes: as many as the first row has once every colour is in. */
+        const val MAX_ROW_TUBES = MAX_COLORS + 2
         /** Where Zen mode's best score is kept, apart from Classic's. */
         const val ZEN_BEST_KEY = "OVERFLOW_ZEN"
         /** Blobs a new tube arrives with. */
@@ -301,13 +303,14 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             nozzles.add(Nozzle(row, -1, 0, interval * 1.5f).also { aim(it) })
             return
         }
-        // Every other level brings a new colour and a tube to sort it in, in the smallest row.
-        // That's enough to get used to, so those levels keep the drip speed as it was.
-        if (level % 2 == 0 || colors >= MAX_COLORS) {
+        // Every other level brings a tube in the smallest row (plus a new colour, until all are
+        // in play), so later rows grow just like the first one did. That's enough to get used
+        // to, so those levels keep the drip speed as it was.
+        val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
+        if (level % 2 == 0 || rowOf.count { it == row } >= MAX_ROW_TUBES) {
             if (!zen) interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
         } else {
-            colors++
-            val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
+            if (colors < MAX_COLORS) colors++
             spawnTube(row)
         }
     }
