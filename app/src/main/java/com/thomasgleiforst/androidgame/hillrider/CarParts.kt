@@ -7,7 +7,7 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 data class P(val x: Float, val y: Float)
 
 /** What a part does once the car is built. */
-enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX, CONTROL, CHAINS }
+enum class Role { FRAME, SEAT, ENGINE, TANK, GYRO, SPRING, WHEEL, TREAD, HINGE, GEARBOX, CONTROL, CHAINS, BRAKES }
 
 /**
  * Everything you can put on the build grid. Each part fills one [CELL]-sized square; wheels
@@ -39,6 +39,8 @@ enum class Part(
     val burn: Float = 0f,
     /** Can be turned in 90° steps. */
     val turns: Boolean = false,
+    /** Wheels: smooth racing rubber that loses grip in mud and snow (see [HillMap.slickGrip]). */
+    val slick: Boolean = false,
 ) {
     BLOCK("Block", 0, 3, 40f, Role.FRAME, 0xFFE53935, "Sturdy body panel"),
     SEAT("Driver", 0, 0, 70f, Role.SEAT, 0xFF5C6BC0, "Exactly one. Crash if their head hits the ground"),
@@ -58,7 +60,9 @@ enum class Part(
     REVERSE_GEAR("Reverse gear", 120, 3, 15f, Role.GEARBOX, 0xFF00897B, "Stronger, faster reversing. Up to 3 help"),
     THROTTLE("Throttle", 80, 2, 6f, Role.CONTROL, 0xFFFDD835, "Adds a power slider: ease off to save fuel"),
     /** Not placed on its own: put on a wheel, which then has [Placed.chained] set. */
-    SNOW_CHAINS("Snow chains", 400, 2, 0f, Role.CHAINS, 0xFF90A4AE, "Drop on a wheel to fit. Some grip on ice, less drag in snow and mud, a bit slower");
+    SNOW_CHAINS("Snow chains", 400, 2, 0f, Role.CHAINS, 0xFF90A4AE, "Drop on a wheel to fit. Some grip on ice, less drag in snow and mud, a bit slower"),
+    DISC_BRAKES("Disc brakes", 150, 2, 10f, Role.BRAKES, 0xFFEF6C00, "Stop much shorter, even downhill. Up to 2 help"),
+    TRACK_TIRE("Track tire", 450, 6, 20f, Role.WHEEL, 0xFF212121, "Sticky racing slick. Fast and grippy on dry ground, slides in mud and snow", radius = 0.5f, grip = 1.3f, gearing = 1.25f, slick = true);
 
     val isWheel get() = role == Role.WHEEL
     val rolls get() = role == Role.WHEEL || role == Role.TREAD
@@ -251,6 +255,9 @@ class Blueprint(val design: Design) {
     val airTorque: Float
     /** True if the car has a throttle, so the driver can turn the power down. */
     val hasThrottle: Boolean
+    /** Brake force per kg of car (m/s²) and how much harder tyres can bite while braking. */
+    val brakeDecel: Float
+    val brakeGrip: Float
     /** Force (N) and top speed (m/s) going backwards. */
     val reverseForce: Float
     val reverseSpeed: Float
@@ -372,6 +379,9 @@ class Blueprint(val design: Design) {
         val gears = attached.count { it.part == Part.REVERSE_GEAR }.coerceAtMost(MAX_REVERSE_GEARS)
         reverseForce = engineForce * (BASE_REVERSE + REVERSE_PER_GEAR * gears)
         reverseSpeed = 5f + 2.5f * gears
+        val brakes = attached.count { it.part == Part.DISC_BRAKES }.coerceAtMost(MAX_BRAKES)
+        brakeDecel = BASE_BRAKE + BRAKE_PER_PART * brakes
+        brakeGrip = 1f + BRAKE_GRIP_PER_PART * brakes
 
         val wheelCount = maxOf(1, hubs.size)
         val supported = totalMass / wheelCount
@@ -421,6 +431,12 @@ class Blueprint(val design: Design) {
         const val BASE_REVERSE = 0.6f
         const val REVERSE_PER_GEAR = 0.25f
         const val MAX_REVERSE_GEARS = 3
+        /** Braking force per kg without disc brakes, and what each set adds. */
+        const val BASE_BRAKE = 12f
+        const val BRAKE_PER_PART = 8f
+        /** Each set of disc brakes lets the tyres hold this much more while stopping. */
+        const val BRAKE_GRIP_PER_PART = 0.3f
+        const val MAX_BRAKES = 2
         /** A chained wheel's top speed, as a share of a bare one's. */
         const val CHAINS_SPEED = 0.85f
 

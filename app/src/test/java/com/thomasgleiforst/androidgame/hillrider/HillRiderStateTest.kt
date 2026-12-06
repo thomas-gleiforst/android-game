@@ -369,6 +369,90 @@ class HillRiderStateTest {
         assertTrue("plain $slow vs geared $fast", slow > 2f && fast > slow * 1.2f)
     }
 
+    /** Drives [design] flat out on Meadow for 3 s, then brakes: metres until it stops. */
+    private fun stoppingDistance(design: Design): Float {
+        val s = driving(design).apply { gas = true }
+        run(s, 3f)
+        s.gas = false
+        s.brake = true
+        val from = s.carX
+        var last = from
+        repeat(600) {
+            s.update(1f / 60f)
+            if (s.carX <= last) return s.carX - from
+            last = s.carX
+        }
+        return last - from
+    }
+
+    @Test
+    fun discBrakesStopShorter() {
+        val braked = Design.STARTER.with(Placed(1, 2, Part.DISC_BRAKES)).with(Placed(3, 2, Part.DISC_BRAKES))
+        assertTrue(braked.problems().isEmpty())
+        val car = Blueprint(braked)
+        val plain = Blueprint(Design.STARTER)
+        assertTrue(car.brakeDecel > plain.brakeDecel && car.brakeGrip > plain.brakeGrip)
+        // A third set does nothing more.
+        val lots = (0..5).fold(Design.STARTER) { d, c -> d.with(Placed(c, 2, if (c == 2) Part.SEAT else Part.DISC_BRAKES)) }
+        assertEquals(car.brakeGrip, Blueprint(lots).brakeGrip, 0.001f)
+        val slow = stoppingDistance(Design.STARTER)
+        val quick = stoppingDistance(braked)
+        assertTrue("plain $slow m vs disc brakes $quick m", quick < slow * 0.8f)
+    }
+
+    @Test
+    fun trackTiresAreFastOnDryGroundButSlideInMud() {
+        val slicks = Design.STARTER.with(Placed(0, 0, Part.TRACK_TIRE)).with(Placed(5, 0, Part.TRACK_TIRE))
+        assertTrue(slicks.problems().isEmpty())
+        fun far(design: Design) = driving(design).apply { gas = true; fuel = 1f }.also { run(it, 8f) }.carX
+        val plain = far(Design.STARTER)
+        val fast = far(slicks)
+        assertTrue("plain $plain m vs track tires $fast m", fast > plain * 1.1f)
+        assertTrue(HillMap.MUD.slickGrip(Part.TRACK_TIRE) < 1f && HillMap.RAMPS.slickGrip(Part.TRACK_TIRE) == 1f)
+        assertEquals(1f, HillMap.MUD.slickGrip(Part.OFFROAD_WHEEL))
+    }
+
+    @Test
+    fun rampsComeInTightRunsFurtherOut() {
+        val m = HillMap.RAMPS
+        val early = m.canyons(0f, HillMap.CHAINS_FROM)
+        early.zipWithNext().forEach { (a, b) -> assertEquals(HillMap.RAMP_SPACING, b.first - a.first, 0.01f) }
+        // Count canyons in each run: ones that follow the last within 30 m.
+        fun runs(from: Float, to: Float): List<Int> {
+            val cs = m.canyons(from, to)
+            val out = mutableListOf(1)
+            cs.zipWithNext().forEach { (a, b) -> if (b.first - a.second < 30f) out[out.size - 1]++ else out += 1 }
+            return out
+        }
+        assertTrue(runs(0f, HillMap.CHAINS_FROM - 10f).all { it == 1 })
+        assertTrue("${runs(380f, 560f)}", runs(380f, 560f).max() == 2)
+        assertTrue("${runs(1100f, 1500f)}", runs(1100f, 1500f).max() >= 4)
+    }
+
+    @Test
+    fun stoppedInARunYouCanBackUpAndJumpTheNext() {
+        val m = HillMap.RAMPS
+        val fast = Design.STARTER.with(Placed(4, 1, Part.ENGINE))
+        // The first tight pair of canyons more than 700 m out.
+        val (a, b) = m.canyons(700f, 1200f).zipWithNext().first { (a, b) -> b.first - a.second < 30f }
+        val s = driving(fast).apply { nextMap = m; reset() }
+        // Stopped on the road just before the next kicker, having braked after landing.
+        s.placeAt(b.first - 8f)
+        run(s, 1.5f)
+        assertEquals(HillRiderState.End.NONE, s.end)
+        // Back up the landing slope, without dropping into the canyon behind.
+        s.brake = true
+        var t = 0f
+        while (t < 10f && s.carX > a.second + 4f) { s.update(1f / 60f); t += 1f / 60f }
+        s.brake = false
+        s.gas = true
+        t = 0f
+        while (t < 15f && s.end == HillRiderState.End.NONE && s.carX < b.second + 10f) {
+            s.update(1f / 60f); s.fuel = 1f; t += 1f / 60f
+        }
+        assertTrue("got to ${s.carX}, canyon $b: ${s.end}", s.carX >= b.second + 10f && s.end == HillRiderState.End.NONE)
+    }
+
     @Test
     fun aMomentOffThePedalsOffersToEndTheRun() {
         val s = HillRiderState()
