@@ -120,6 +120,20 @@ class OverflowStateTest {
     }
 
     @Test
+    fun rowsStopAtTheMaximumAndAllGrowToFull() {
+        val game = emptyGame()
+        repeat(OverflowState.CLEARS_PER_LEVEL * (6 * OverflowState.LEVELS_PER_ROW - 1)) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        assertEquals(6 * OverflowState.LEVELS_PER_ROW, game.level)
+        assertEquals(OverflowState.MAX_ROWS, game.rows)
+        assertFalse(game.newRowThisLevel)
+        repeat(OverflowState.MAX_ROWS) { assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(it).size) }
+    }
+
+    @Test
     fun laterRowsGrowUntilTheyMatchTheFirst() {
         val game = emptyGame()
         repeat(OverflowState.CLEARS_PER_LEVEL * (2 * OverflowState.LEVELS_PER_ROW - 1)) {

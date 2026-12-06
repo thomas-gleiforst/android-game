@@ -15,7 +15,8 @@ import kotlin.random.Random
  * The twist: each row of tubes has a pipe above it that keeps dripping. It shows which
  * tube it's over and which colour comes next, then drops it in. A drip into a full tube
  * spills and costs a life. Drips get much faster each level, and new colours (each with
- * a new tube) join. Every 10th level the pace resets but a new row arrives, with its own pipe.
+ * a new tube) join. Every 10th level the pace resets but a new row arrives, with its own pipe,
+ * up to MAX_ROWS rows.
  *
  * Pouring takes time, longer the more it pours, and both tubes are busy until it ends.
  * A pour moves one blob at a time and stops early if a drip lands on the source and
@@ -44,6 +45,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val CLEARS_PER_LEVEL = 4
         /** Every this many levels, the pace resets and a new row of tubes arrives. */
         const val LEVELS_PER_ROW = 10
+        /** No new rows past this many; later levels grow the rows or speed up instead. */
+        const val MAX_ROWS = 4
         /** Tubes in each row after the first. */
         const val NEW_ROW_TUBES = 5
         /** Rows stop growing at this many tubes: as many as the first row has once every colour is in. */
@@ -84,6 +87,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     val nozzles = mutableListOf<Nozzle>()
     val rows get() = nozzles.size
     fun tubesInRow(row: Int) = tubes.indices.filter { rowOf[it] == row }
+    /** True on a level that just brought a new row. */
+    val newRowThisLevel get() = rows > 1 && level % LEVELS_PER_ROW == 0 && rows == level / LEVELS_PER_ROW + 1
     var colors = START_COLORS
         private set
     var score = 0
@@ -294,7 +299,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     }
 
     private fun levelUp() {
-        if (level % LEVELS_PER_ROW == 0) {
+        if (level % LEVELS_PER_ROW == 0 && rows < MAX_ROWS) {
             // Back to a calm pace, but with a whole new row and pipe to look after.
             interval = START_INTERVAL
             val row = rows
