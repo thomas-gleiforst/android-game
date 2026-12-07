@@ -26,11 +26,17 @@ class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
             val zen = scores.best(OVERFLOW_ZEN_KEY)
             if (zen > 0) listOf("Zen: ${ScoreText.value(zen, game.scoreLabel)}") else emptyList()
         }
+        Game.LUMEN -> {
+            val solved = scores.best(LUMEN_ZEN_KEY)
+            if (solved > 0) listOf("Zen: $solved boards solved") else emptyList()
+        }
         else -> emptyList()
     }
 
     private companion object {
         /** Where Overflow's Zen mode keeps its own best (OverflowState.ZEN_BEST_KEY). */
         const val OVERFLOW_ZEN_KEY = "OVERFLOW_ZEN"
+        /** Where Lumen counts every board solved in Zen mode (LumenState.ZEN_SOLVED_KEY). */
+        const val LUMEN_ZEN_KEY = "LUMEN_ZEN"
     }
 }
