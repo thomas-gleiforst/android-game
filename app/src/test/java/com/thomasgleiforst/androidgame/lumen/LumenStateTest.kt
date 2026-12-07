@@ -133,6 +133,41 @@ class LumenStateTest {
     }
 
     @Test
+    fun zenHasNoClockAndNeverEnds() {
+        val game = LumenState(Random(9))
+        game.zen = true
+        repeat(3) { game.solveNow(); game.finishSolve() }
+        assertEquals(3, game.solvedCount)
+        assertEquals(LumenState.START_TIME, game.timeLeft, 0.001f)
+        repeat(20) { game.skip() }
+        repeat(500) { game.update(1f) }
+        assertFalse(game.isGameOver)
+        assertEquals(LumenState.START_TIME, game.timeLeft, 0.001f)
+        // The mode is locked once the run has started.
+        game.zen = false
+        assertTrue(game.zen)
+        // It survives a save.
+        val copy = LumenState(Random(1))
+        assertTrue(copy.loadFromString(game.saveToString()))
+        assertTrue(copy.zen)
+        assertEquals(3, copy.solvedCount)
+    }
+
+    @Test
+    fun readsSavesFromBeforeZen() {
+        val game = LumenState(Random(10))
+        val tokens = game.saveToString().split(' ').toMutableList()
+        tokens[0] = "1"
+        // Version 1 had no zen flag or solved count after the solve timer.
+        tokens.removeAt(9); tokens.removeAt(8)
+        val copy = LumenState(Random(2))
+        assertTrue(copy.loadFromString(tokens.joinToString(" ")))
+        assertFalse(copy.zen)
+        assertEquals(game.par, copy.par)
+        assertTrue(game.kind.contentEquals(copy.kind))
+    }
+
+    @Test
     fun saveRoundTrip() {
         val game = LumenState(Random(8))
         repeat(4) { game.solveNow(); game.finishSolve() }

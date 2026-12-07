@@ -102,12 +102,14 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.LUMEN.name)) }
     var newBest by remember { mutableStateOf(false) }
+    // Every board ever solved in Zen mode.
+    var zenTotal by remember { mutableIntStateOf(scores.best(LumenState.ZEN_SOLVED_KEY)) }
     val angles = remember { Angles() }
     val frame by rememberGameLoop { dt ->
         val wasOver = state.isGameOver
         state.update(dt)
         angles.update(state, dt)
-        if (!wasOver && state.isGameOver) {
+        if (!wasOver && state.isGameOver && !state.zen) {
             val previous = best
             best = scores.submit(Game.LUMEN.name, state.score)
             newBest = best > previous
@@ -127,9 +129,25 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
             frame
             taps
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (state.zen) {
+                    Column {
+                        Text("${state.solvedCount}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                        Text("Solved this run", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                    }
+                    Spacer(Modifier.width(20.dp))
+                    Column {
+                        Text("$zenTotal", color = accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text("Solved ever · Level ${state.level}", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                    }
+                } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("${state.score}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                    // The best counts the run in progress, so it climbs as soon as you pass it.
+                    val shownBest = maxOf(best, state.score)
+                    Text(
+                        if (state.score > best && best > 0) "New best!" else "Best $shownBest",
+                        color = if (state.score > best && best > 0) Color(0xFFFFF59D) else Color(0xFFB0BEC5), fontSize = 14.sp,
+                    )
                 }
                 Spacer(Modifier.width(20.dp))
                 Column {
@@ -141,10 +159,20 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
                     )
                     Text("Level ${state.level}", color = Color(0xFFB0BEC5), fontSize = 14.sp)
                 }
+                }
+            }
+            if (!state.started) {
+                // Pick a mode before the first tap.
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ModeChip("Timed", !state.zen) { state.zen = false; taps++ }
+                    Spacer(Modifier.width(8.dp))
+                    ModeChip("Zen", state.zen) { state.zen = true; taps++ }
+                }
             }
             Spacer(Modifier.height(6.dp))
             // The clock as a bar, full at a minute.
-            Box(
+            if (!state.zen) Box(
                 Modifier
                     .fillMaxWidth()
                     .height(6.dp)
@@ -161,11 +189,16 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             val solving = state.solving
             val hint = when {
+                solving && state.zen -> if (state.lastPerfect) "Perfect! In par." else "Solved!"
                 solving && state.lastPerfect -> "Perfect! +${state.lastPoints}  +${state.lastBonus.toInt()}s"
                 solving -> "Solved! +${state.lastPoints}  +${state.lastBonus.toInt()}s"
+                !state.started && state.zen -> "Zen: no clock, no end, free skips.\nEvery board you solve adds to your total."
                 !state.started -> "Tap a mirror to turn it. Light every crystal ◆\nThe clock starts on your first tap."
-                else -> "Crystals ${state.crystalsLit}/${state.crystalsTotal}   Moves ${state.moves}   Par ${state.par}" +
-                    if (state.mineLit) "\nA mine is lit! Steer the beam away." else "\nSolve in par for double points."
+                else -> "Crystals ${state.crystalsLit}/${state.crystalsTotal}   Moves ${state.moves}   Par ${state.par}" + when {
+                    state.mineLit -> "\nA mine is lit! Steer the beam away."
+                    state.zen -> ""
+                    else -> "\nSolve in par for double points."
+                }
             }
             Text(
                 hint,
@@ -193,7 +226,12 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
                             }
                             val l = Layout(size.width.toFloat(), size.height.toFloat(), state.size)
                             val (x, y) = l.cellAt(pos)
-                            if (state.tap(x, y)) taps++
+                            if (state.tap(x, y)) {
+                                taps++
+                                if (state.zen && state.solving) {
+                                    zenTotal = scores.submit(LumenState.ZEN_SOLVED_KEY, scores.best(LumenState.ZEN_SOLVED_KEY) + 1)
+                                }
+                            }
                         }
                     }
             ) {
@@ -204,7 +242,7 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             val canSkip = !state.solving && !state.isGameOver
             Text(
-                "Skip board  −${LumenState.SKIP_COST.toInt()}s",
+                if (state.zen) "Skip board" else "Skip board  −${LumenState.SKIP_COST.toInt()}s",
                 color = if (canSkip) Color(0xFFCFD8DC) else Color(0xFF546E7A),
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
@@ -243,6 +281,10 @@ private fun DrawScope.drawBoard(state: LumenState, l: Layout, angles: Angles, ti
         val i = state.index(x, y)
         val color = if (state.fixed[i]) Color(0xFF151A29) else tile
         drawRoundRect(color, Offset(l.left + c * x + c * 0.04f, l.top + c * y + c * 0.04f), Size(c * 0.92f, c * 0.92f), CornerRadius(c * 0.12f))
+        if (state.fixed[i]) {
+            // Bolted pieces get a frame, so they read as locked rather than as something to pick.
+            drawRoundRect(Color(0xFF607D8B), Offset(l.left + c * x + c * 0.07f, l.top + c * y + c * 0.07f), Size(c * 0.86f, c * 0.86f), CornerRadius(c * 0.1f), style = Stroke(width = c * 0.035f))
+        }
     }
 
     // The beam: half a cell in to each centre it enters, half a cell out each way it leaves.
@@ -346,4 +388,18 @@ private fun DrawScope.drawBoard(state: LumenState, l: Layout, angles: Angles, ti
             drawCircle(Color(0xFFFFF59D).copy(alpha = 0.6f * (1f - u)), c * (0.3f + 0.6f * u), mid, style = Stroke(width = c * 0.06f))
         }
     }
+}
+
+@Composable
+private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) background else Color(0xFFCFD8DC),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .background(if (selected) accent else Color(0xFF263238), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }

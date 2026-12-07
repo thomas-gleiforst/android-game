@@ -18,6 +18,9 @@ import kotlin.random.Random
  * fewest taps that solve it is its par. Solving earns points (double for doing it in par)
  * and adds time to the clock. The run ends when the clock runs out. Skipping a level costs time.
  * The clock doesn't start until the first tap, so the first board can be studied for free.
+ *
+ * Zen mode (picked before the first tap) has no clock and never ends; skipping is free.
+ * The screen keeps a count of every board ever solved in Zen.
  */
 class LumenState(private val random: Random = Random.Default) : SavableGame {
 
@@ -40,7 +43,9 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
         const val MINE_LEVEL = 5
         const val SPLIT_LEVEL = 6
         const val BOLT_LEVEL = 9
-        private const val SAVE_VERSION = 1
+        private const val SAVE_VERSION = 2
+        /** Where the count of every board ever solved in Zen mode is kept. */
+        const val ZEN_SOLVED_KEY = "LUMEN_ZEN"
 
         /** Directions: right, down, left, up. */
         val DX = intArrayOf(1, 0, -1, 0)
@@ -76,6 +81,11 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
     var par = 0; private set
     /** The clock runs once the player has tapped something. */
     var started = false; private set
+    /** No clock and no end. Can only be changed before the first tap. */
+    var zen = false
+        set(value) { if (!started) field = value }
+    /** Boards solved in this run. */
+    var solvedCount = 0; private set
     /** Seconds since the board was solved, or -1 while it's still being played. */
     var solveTimer = -1f; private set
     var lastPoints = 0; private set
@@ -104,6 +114,7 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
         score = 0
         timeLeft = START_TIME
         started = false
+        solvedCount = 0
         over = false
         paused = false
         lastPoints = 0
@@ -126,7 +137,7 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
             }
             return
         }
-        if (!started) return
+        if (!started || zen) return
         timeLeft -= dt
         if (timeLeft <= 0f) {
             timeLeft = 0f
@@ -146,8 +157,9 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
         if (solved) {
             lastPerfect = moves <= par
             lastPoints = points(level, lastPerfect)
-            lastBonus = timeBonus(par, lastPerfect)
+            lastBonus = if (zen) 0f else timeBonus(par, lastPerfect)
             score += lastPoints
+            solvedCount++
             timeLeft = min(MAX_TIME, timeLeft + lastBonus)
             solveTimer = 0f
         }
@@ -158,7 +170,7 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
     fun skip() {
         if (paused || over || solving) return
         started = true
-        timeLeft -= SKIP_COST
+        if (!zen) timeLeft -= SKIP_COST
         if (timeLeft <= 0f) {
             timeLeft = 0f
             over = true
@@ -373,16 +385,20 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
     override fun save(out: SaveWriter) {
         out.int(SAVE_VERSION)
         out.int(level); out.int(score); out.float(timeLeft); out.int(moves); out.int(par)
-        out.bool(started); out.float(solveTimer)
+        out.bool(started); out.float(solveTimer); out.bool(zen); out.int(solvedCount)
         out.int(lastPoints); out.float(lastBonus); out.bool(lastPerfect)
         out.int(size); out.int(emitterX); out.int(emitterY); out.int(emitterDir)
         for (i in 0 until size * size) { out.int(kind[i]); out.int(orient[i]); out.bool(fixed[i]) }
     }
 
     override fun load(input: SaveReader) {
-        check(input.int() == SAVE_VERSION) { "Old save" }
+        val version = input.int()
+        check(version in 1..SAVE_VERSION) { "Unknown save" }
         level = input.int(); score = input.int(); timeLeft = input.float(); moves = input.int(); par = input.int()
-        started = input.bool(); solveTimer = input.float()
+        started = false
+        val wasStarted = input.bool(); solveTimer = input.float()
+        if (version >= 2) { zen = input.bool(); solvedCount = input.int() } else { zen = false; solvedCount = level - 1 }
+        started = wasStarted
         lastPoints = input.int(); lastBonus = input.float(); lastPerfect = input.bool()
         val n = input.int()
         check(n in 3..12)

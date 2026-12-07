@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.common.rememberHighScores
+import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 
 enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
@@ -58,7 +59,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
     LUMEN(
         "Lumen",
-        "Turn mirrors to steer a laser through every crystal, and keep it off the mines. Solve boards fast to win more time.",
+        "Turn mirrors to steer a laser through every crystal, and keep it off the mines. Solve boards fast to win more time, or relax in Zen.",
         "pts", Color(0xFFFFCA28),
     ),
     DODGE(
@@ -126,6 +127,10 @@ fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit, onShareAll
                         if (game == Game.OVERFLOW) {
                             val zen = scores.best(OverflowState.ZEN_BEST_KEY)
                             if (zen > 0) Text("Zen best: $zen ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
+                        }
+                        if (game == Game.LUMEN) {
+                            val solved = scores.best(LumenState.ZEN_SOLVED_KEY)
+                            if (solved > 0) Text("Zen: $solved boards solved", color = Color(0xFF90A4AE), fontSize = 13.sp)
                         }
                     }
                 }
