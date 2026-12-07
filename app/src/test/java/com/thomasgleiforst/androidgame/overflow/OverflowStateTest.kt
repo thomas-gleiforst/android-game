@@ -120,6 +120,30 @@ class OverflowStateTest {
     }
 
     @Test
+    fun aNewRowWaitsUntilEveryRowIsFull() {
+        val game = emptyGame()
+        fun levelUp() = repeat(OverflowState.CLEARS_PER_LEVEL) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        repeat(2 * OverflowState.LEVELS_PER_ROW - 2) { levelUp() }
+        assertEquals(2 * OverflowState.LEVELS_PER_ROW - 1, game.level)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(1).size)
+        // As if from an older save: the second row is one tube short.
+        val moved = game.tubesInRow(1).first { it != game.nozzles[1].tube }
+        game.rowOf[moved] = 0
+        levelUp()
+        assertEquals(2, game.rows)
+        assertFalse(game.newRowThisLevel)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(1).size)
+        // Once full, the next row level brings the row.
+        repeat(OverflowState.LEVELS_PER_ROW) { levelUp() }
+        assertEquals(3, game.rows)
+        assertTrue(game.newRowThisLevel)
+    }
+
+    @Test
     fun rowsStopAtTheMaximumAndAllGrowToFull() {
         val game = emptyGame()
         repeat(OverflowState.CLEARS_PER_LEVEL * (6 * OverflowState.LEVELS_PER_ROW - 1)) {

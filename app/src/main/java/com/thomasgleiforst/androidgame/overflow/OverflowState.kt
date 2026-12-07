@@ -88,7 +88,8 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     val rows get() = nozzles.size
     fun tubesInRow(row: Int) = tubes.indices.filter { rowOf[it] == row }
     /** True on a level that just brought a new row. */
-    val newRowThisLevel get() = rows > 1 && level % LEVELS_PER_ROW == 0 && rows == level / LEVELS_PER_ROW + 1
+    val newRowThisLevel get() = addedRowAt == level
+    private var addedRowAt = -1
     var colors = START_COLORS
         private set
     var score = 0
@@ -299,8 +300,13 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     }
 
     private fun levelUp() {
-        if (level % LEVELS_PER_ROW == 0 && rows < MAX_ROWS) {
+        val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
+        val rowFull = rowOf.count { it == row } >= MAX_ROW_TUBES
+        val rowLevel = level % LEVELS_PER_ROW == 0
+        // A new row only comes once every row already has its full set of tubes.
+        if (rowLevel && rows < MAX_ROWS && rowFull) {
             // Back to a calm pace, but with a whole new row and pipe to look after.
+            addedRowAt = level
             interval = START_INTERVAL
             val row = rows
             repeat(NEW_ROW_TUBES) { spawnTube(row) }
@@ -309,10 +315,10 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             return
         }
         // Every other level brings a tube in the smallest row (plus a new colour, until all are
-        // in play), so later rows grow just like the first one did. That's enough to get used
+        // in play), so later rows grow just like the first one did. A row level whose new row
+        // has to wait for the others to fill up brings a tube too. That's enough to get used
         // to, so those levels keep the drip speed as it was.
-        val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
-        if (level % 2 == 0 || rowOf.count { it == row } >= MAX_ROW_TUBES) {
+        if ((level % 2 == 0 && !rowLevel) || rowFull) {
             if (!zen) interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
         } else {
             if (colors < MAX_COLORS) colors++
