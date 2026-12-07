@@ -120,6 +120,60 @@ class OverflowStateTest {
     }
 
     @Test
+    fun aNewRowWaitsUntilEveryRowIsFull() {
+        val game = emptyGame()
+        fun levelUp() = repeat(OverflowState.CLEARS_PER_LEVEL) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        repeat(2 * OverflowState.LEVELS_PER_ROW - 2) { levelUp() }
+        assertEquals(2 * OverflowState.LEVELS_PER_ROW - 1, game.level)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(1).size)
+        // As if from an older save: the second row is one tube short.
+        val moved = game.tubesInRow(1).first { it != game.nozzles[1].tube }
+        game.rowOf[moved] = 0
+        levelUp()
+        assertEquals(2, game.rows)
+        assertFalse(game.newRowThisLevel)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(1).size)
+        // Once full, the next row level brings the row.
+        repeat(OverflowState.LEVELS_PER_ROW) { levelUp() }
+        assertEquals(3, game.rows)
+        assertTrue(game.newRowThisLevel)
+    }
+
+    @Test
+    fun rowsStopAtTheMaximumAndAllGrowToFull() {
+        val game = emptyGame()
+        repeat(OverflowState.CLEARS_PER_LEVEL * (6 * OverflowState.LEVELS_PER_ROW - 1)) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        assertEquals(6 * OverflowState.LEVELS_PER_ROW, game.level)
+        assertEquals(OverflowState.MAX_ROWS, game.rows)
+        assertFalse(game.newRowThisLevel)
+        repeat(OverflowState.MAX_ROWS) { assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(it).size) }
+    }
+
+    @Test
+    fun laterRowsGrowUntilTheyMatchTheFirst() {
+        val game = emptyGame()
+        repeat(OverflowState.CLEARS_PER_LEVEL * (2 * OverflowState.LEVELS_PER_ROW - 1)) {
+            game.fill(0, 0, 0, 0); game.fill(1, 0)
+            game.tap(1); game.tap(0)
+            game.finishPours()
+        }
+        assertEquals(2 * OverflowState.LEVELS_PER_ROW, game.level)
+        assertEquals(3, game.rows)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(0).size)
+        assertEquals(OverflowState.MAX_ROW_TUBES, game.tubesInRow(1).size)
+        assertEquals(OverflowState.NEW_ROW_TUBES, game.tubesInRow(2).size)
+        assertEquals(OverflowState.MAX_COLORS, game.colors)
+    }
+
+    @Test
     fun everyTenthLevelResetsThePaceAndAddsARowWithItsOwnPipe() {
         val game = emptyGame()
         val before = game.tubes.size

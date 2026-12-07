@@ -15,7 +15,8 @@ import kotlin.random.Random
  * The twist: each row of tubes has a pipe above it that keeps dripping. It shows which
  * tube it's over and which colour comes next, then drops it in. A drip into a full tube
  * spills and costs a life. Drips get much faster each level, and new colours (each with
- * a new tube) join. Every 10th level the pace resets but a new row arrives, with its own pipe.
+ * a new tube) join. Every 10th level the pace resets but a new row arrives, with its own pipe,
+ * up to MAX_ROWS rows.
  *
  * Pouring takes time, longer the more it pours, and both tubes are busy until it ends.
  * A pour moves one blob at a time and stops early if a drip lands on the source and
@@ -44,8 +45,12 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val CLEARS_PER_LEVEL = 4
         /** Every this many levels, the pace resets and a new row of tubes arrives. */
         const val LEVELS_PER_ROW = 10
+        /** No new rows past this many; later levels grow the rows or speed up instead. */
+        const val MAX_ROWS = 4
         /** Tubes in each row after the first. */
         const val NEW_ROW_TUBES = 5
+        /** Rows stop growing at this many tubes: as many as the first row has once every colour is in. */
+        const val MAX_ROW_TUBES = MAX_COLORS + 2
         /** Where Zen mode's best score is kept, apart from Classic's. */
         const val ZEN_BEST_KEY = "OVERFLOW_ZEN"
         /** Blobs a new tube arrives with. */
@@ -82,6 +87,9 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     val nozzles = mutableListOf<Nozzle>()
     val rows get() = nozzles.size
     fun tubesInRow(row: Int) = tubes.indices.filter { rowOf[it] == row }
+    /** True on a level that just brought a new row. */
+    val newRowThisLevel get() = addedRowAt == level
+    private var addedRowAt = -1
     var colors = START_COLORS
         private set
     var score = 0
@@ -292,8 +300,13 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
     }
 
     private fun levelUp() {
-        if (level % LEVELS_PER_ROW == 0) {
+        val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
+        val rowFull = rowOf.count { it == row } >= MAX_ROW_TUBES
+        val rowLevel = level % LEVELS_PER_ROW == 0
+        // A new row only comes once every row already has its full set of tubes.
+        if (rowLevel && rows < MAX_ROWS && rowFull) {
             // Back to a calm pace, but with a whole new row and pipe to look after.
+            addedRowAt = level
             interval = START_INTERVAL
             val row = rows
             repeat(NEW_ROW_TUBES) { spawnTube(row) }
@@ -301,13 +314,14 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             nozzles.add(Nozzle(row, -1, 0, interval * 1.5f).also { aim(it) })
             return
         }
-        // Every other level brings a new colour and a tube to sort it in, in the smallest row.
-        // That's enough to get used to, so those levels keep the drip speed as it was.
-        if (level % 2 == 0 || colors >= MAX_COLORS) {
+        // Every other level brings a tube in the smallest row (plus a new colour, until all are
+        // in play), so later rows grow just like the first one did. A row level whose new row
+        // has to wait for the others to fill up brings a tube too. That's enough to get used
+        // to, so those levels keep the drip speed as it was.
+        if ((level % 2 == 0 && !rowLevel) || rowFull) {
             if (!zen) interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
         } else {
-            colors++
-            val row = (0 until rows).minBy { r -> rowOf.count { it == r } * 100 - r }
+            if (colors < MAX_COLORS) colors++
             spawnTube(row)
         }
     }
