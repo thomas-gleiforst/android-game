@@ -6,6 +6,7 @@ import com.thomasgleiforst.androidgame.common.GameLog
 import com.thomasgleiforst.androidgame.common.SavableGame
 import com.thomasgleiforst.androidgame.dodge.DodgeState
 import com.thomasgleiforst.androidgame.hillrider.HillRiderState
+import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.towers.TowersState
@@ -25,6 +26,7 @@ class GameSessions(context: Context) {
     val dodge get() = get(Game.DODGE) as DodgeState
     val cascade get() = get(Game.CASCADE) as CascadeState
     val overflow get() = get(Game.OVERFLOW) as OverflowState
+    val lumen get() = get(Game.LUMEN) as LumenState
 
     private fun get(game: Game): SavableGame = live.getOrPut(game) {
         val state = when (game) {
@@ -34,6 +36,7 @@ class GameSessions(context: Context) {
             Game.DODGE -> DodgeState()
             Game.CASCADE -> CascadeState()
             Game.OVERFLOW -> OverflowState()
+            Game.LUMEN -> LumenState()
         }
         prefs.getString(game.name, null)?.let {
             if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")

@@ -56,6 +56,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Colour sorting against a dripping pipe. Pour to fill tubes with one colour, and never let a drip land in a full tube.",
         "pts", Color(0xFF26C6DA),
     ),
+    LUMEN(
+        "Lumen",
+        "Turn mirrors to steer a laser through every crystal, and keep it off the mines. Solve boards fast to win more time.",
+        "pts", Color(0xFFFFCA28),
+    ),
     DODGE(
         "Dodge",
         "Drag to dodge falling blocks. They keep getting faster.",
