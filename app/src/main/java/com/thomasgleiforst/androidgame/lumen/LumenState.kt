@@ -104,7 +104,10 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
     private var over = false
     override val isGameOver get() = over
     override val hasProgress get() = started || level > 1
+    /** Zen has no clock, so there's nothing to pause, and the menu doesn't offer to resume it. */
     override var paused = false
+        set(value) { field = value && !zen }
+    override val offerResume get() = hasProgress && !isGameOver && !zen
 
     val solved get() = crystalsTotal > 0 && crystalsLit == crystalsTotal && !mineLit
     val solving get() = solveTimer >= 0f
