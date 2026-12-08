@@ -166,6 +166,31 @@ class Garage(private val store: KeyValueStore) {
         return rider.nextDesign != rider.design || rider.nextSlot != rider.slot || rider.nextMap != rider.map
     }
 
+    // ---- Dev tools: let debug builds put progress back so it can be played again ----
+
+    /** The build limit on [m], whichever map is selected. */
+    fun buildLimitOn(m: HillMap) = START_LIMIT + LIMIT_STEP * store.getInt(key(LIMIT, m), 0)
+
+    fun setCoins(amount: Int) = store.putInt(COINS, amount.coerceAtLeast(0))
+
+    /** Clears the map best and every car best on [m]. */
+    fun resetBests(m: HillMap) {
+        store.putInt("map_best_${m.name}", 0)
+        for (slot in 0 until SLOTS) store.putInt(key("car_best_$slot", m), 0)
+    }
+
+    /** Forgets the parts bought and the build limit raises on [m], without refunding them. */
+    fun resetParts(m: HillMap) {
+        Part.entries.forEach { store.putInt(key("part_${it.name}", m), 0) }
+        store.putInt(key(LIMIT, m), 0)
+    }
+
+    /** Locks every map but the first again. Bests stay, but a new run is needed to unlock. */
+    fun lockMaps() {
+        store.putInt(MAPS_REACHED, 0)
+        store.putInt(MAPS_UNLOCKED, 0)
+    }
+
     // Slot 0 keeps the keys used before there were slots, so older saves carry over.
     private fun sizeKey(slot: Int) = if (slot == 0) DESIGN_SIZE else "car${slot}_size"
     private fun cellKey(slot: Int, i: Int) = if (slot == 0) "design_$i" else "car${slot}_$i"

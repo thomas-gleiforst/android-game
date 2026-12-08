@@ -71,6 +71,12 @@ class GameSessions(context: Context) {
         save(game, state)
     }
 
+    /** Throws away [game]'s run in progress, so it starts fresh. For testing in debug builds. */
+    fun discard(game: Game) {
+        live.remove(game)
+        prefs.edit().remove(game.name).apply()
+    }
+
     /** Called when the app goes to the background. */
     fun pauseAndSaveAll() {
         live.forEach { (game, state) ->
