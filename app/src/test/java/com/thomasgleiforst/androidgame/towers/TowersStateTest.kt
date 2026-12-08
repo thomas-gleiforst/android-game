@@ -396,7 +396,7 @@ class TowersStateTest {
         assertEquals(0, zap.stars) // Previewing doesn't change the tower.
         val mint = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 4))
         val bankGains = s.mergeGains(mint)
-        assertEquals(bankGains.toString(), listOf("Interest 10% → 22%", "Max 40 → 88", "Coins 15 → 30"), bankGains)
+        assertEquals(bankGains.toString(), listOf("Interest 10% → 22%", "Max 25 → 55", "Coins 8 → 16"), bankGains)
         val dart = maxedTower(s, TowerType.DART, TowersState.Cell(2, 3))
         assertTrue(s.mergeGains(dart)[1].startsWith("Range "))
         val young = TowersState().also { it.build(TowerType.DART, TowersState.Cell(3, 3)) }
@@ -464,6 +464,25 @@ class TowersStateTest {
         assertTrue(copy.loadFromString(s.saveToString()))
         assertEquals(mint.earned, copy.towers[mint.cell]!!.earned)
         assertEquals(bank.earned, copy.towers[bank.cell]!!.earned)
+    }
+
+    /** Holding enemies in place (frozen, blocked) mustn't let mints keep printing coins. */
+    @Test
+    fun mintsMakeAFixedNumberOfCoinsPerWave() {
+        val s = TowersState()
+        val mint = maxedTower(s, TowerType.MINT, TowersState.Cell(3, 4), spec = 2) // Magnet: collects itself.
+        s.sendWave()
+        s.run(3f) // Let the first grunts walk on.
+        // A stalled wave: one enemy that never moves or dies.
+        s.enemies.clear()
+        s.queueClearForTest()
+        s.enemies += TowersState.Enemy(EnemyKind.BOSS, 1_000_000f, 1).also { it.distance = 0.5f; it.stunTime = 1_000f }
+        repeat(120) { s.update(0.5f); s.coins.toList().forEach { s.tap(it.x, it.y) } }
+        assertEquals(TowersState.MINT_COINS * mint.coinValue, mint.earned)
+        // The next wave refills it.
+        s.enemies.clear(); s.sendWave(); s.run(12f)
+        s.coins.toList().forEach { s.tap(it.x, it.y) }
+        assertEquals(2 * TowersState.MINT_COINS * mint.coinValue, mint.earned)
     }
 
     @Test
