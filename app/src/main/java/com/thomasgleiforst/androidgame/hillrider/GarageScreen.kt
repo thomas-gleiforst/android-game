@@ -374,6 +374,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                     Text("Add a Throttle to get a Power slider above the brake while driving: slide it down to save fuel.")
                     Text("Snow chains go on wheels: drop them on a wheel, or pick them and tap wheels, to fit or remove them. Each chained wheel costs 2 build points, grips a little on ice, drags less in snow and mud, and is a bit slower.")
                     Text("Each part uses build points (the number on its tile). Spend coins on a higher build limit or on new parts.")
+                    Text("Each coin on the road can only be picked up once per map. Every run also pays 1 coin for each ${HillRiderState.BONUS_METRES} m driven, and harder maps pay more for both.")
                     Text("Parts and the build limit are unlocked separately on each map. You're building for ${garage.map.title}.")
                     Text("Tap the Car button at the top to switch between up to ${Garage.SLOTS} cars. Each remembers its own best.")
                 }
