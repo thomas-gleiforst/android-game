@@ -45,6 +45,25 @@ class Garage(private val store: KeyValueStore) {
         if (amount > 0) store.putInt(COINS, coins + amount)
     }
 
+    /*
+     * Coins on the road can each be picked up once per map. They're kept as one bit per coin,
+     * a group of coins to a key.
+     */
+    private fun coinKey(m: HillMap, id: Int) = "coins_taken_${m.name}_${id / HillRiderState.COINS_PER_GROUP}"
+    private fun coinBit(id: Int) = 1 shl (id % HillRiderState.COINS_PER_GROUP)
+
+    /** True once coin [id] on [m] has been picked up (on a run that paid out). */
+    fun coinTaken(m: HillMap, id: Int) = store.getInt(coinKey(m, id), 0) and coinBit(id) != 0
+
+    /** Pays out a finished run: its coins and run bonus, and marks its coins as taken for good. */
+    fun payOut(rider: HillRiderState) {
+        for (id in rider.pickedCoins) {
+            if (id < 0) continue
+            store.putInt(coinKey(rider.map, id), store.getInt(coinKey(rider.map, id), 0) or coinBit(id))
+        }
+        addCoins(rider.runEarnings)
+    }
+
     /** Buys [part] so it can be placed. Returns false if it can't be afforded. */
     fun unlock(part: Part): Boolean {
         if (owns(part)) return true
@@ -65,7 +84,7 @@ class Garage(private val store: KeyValueStore) {
 
     /** Price of the next build limit raise, or null at the top. */
     val nextLimitPrice: Int?
-        get() = limitLevel.takeIf { it < MAX_LIMIT_LEVEL }?.let { 50 + 30 * it + 10 * it * it }
+        get() = limitLevel.takeIf { it < MAX_LIMIT_LEVEL }?.let { 40 + 20 * it + 5 * it * it }
 
     fun raiseLimit(): Boolean {
         val price = nextLimitPrice ?: return false
@@ -157,6 +176,7 @@ class Garage(private val store: KeyValueStore) {
         rider.nextDesign = car ?: Design.STARTER
         rider.nextSlot = if (car != null) selected else NO_SLOT
         rider.nextMap = map
+        rider.coinTaken = ::coinTaken
         return car != null
     }
 

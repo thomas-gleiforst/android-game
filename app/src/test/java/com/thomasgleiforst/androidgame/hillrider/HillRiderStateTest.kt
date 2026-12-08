@@ -270,6 +270,55 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun coinsCanOnlyBePickedUpOncePerMap() {
+        val store = object : com.thomasgleiforst.androidgame.common.KeyValueStore {
+            val map = mutableMapOf<String, Int>()
+            override fun getInt(key: String, default: Int) = map[key] ?: default
+            override fun putInt(key: String, value: Int) { map[key] = value }
+        }
+        val garage = Garage(store)
+        val s = HillRiderState()
+        garage.sendTo(s)
+        s.reset()
+        s.gas = true
+        run(s, 4f)
+        val picked = s.pickedCoins.toList()
+        assertTrue(picked.isNotEmpty())
+        // Nothing is marked until the run pays out.
+        assertFalse(picked.any { garage.coinTaken(HillMap.MEADOW, it) })
+        val earned = s.runEarnings
+        garage.payOut(s)
+        assertEquals(earned, garage.coins)
+        assertTrue(picked.all { garage.coinTaken(HillMap.MEADOW, it) })
+        assertFalse(picked.any { garage.coinTaken(HillMap.MUD, it) })
+
+        // The same stretch again: those coins are gone, but the run bonus still pays.
+        s.reset()
+        assertTrue(s.coins.none { it.id in picked })
+        s.gas = true
+        run(s, 4f)
+        assertTrue(s.pickedCoins.none { it in picked })
+        assertTrue(s.runBonus > 0)
+
+        // Other maps keep all their coins.
+        s.nextMap = HillMap.MUD
+        s.reset()
+        assertTrue(picked.all { id -> s.coins.any { it.id == id } })
+    }
+
+    @Test
+    fun practiceRunsOnlyPayForMetresDriven() {
+        val s = HillRiderState().apply { nextCheckpoint = 500; reset() }
+        assertTrue(s.distance > 400)
+        assertEquals(0, s.metresDriven)
+        assertEquals(0, s.runEarnings)
+        s.gas = true
+        run(s, 3f)
+        assertTrue(s.metresDriven in 1..s.distance - 400)
+        assertEquals(s.metresDriven / HillRiderState.BONUS_METRES, s.runBonus)
+    }
+
+    @Test
     fun saveKeepsTheCarAndCoins() {
         val s = driving(Designs.sprung)
         s.gas = true
@@ -280,7 +329,8 @@ class HillRiderStateTest {
         assertEquals(s.design, copy.design)
         assertEquals(Design.STARTER, copy.nextDesign)
         assertEquals(s.coinsThisRun, copy.coinsThisRun)
-        assertEquals(s.coins.size, copy.coins.size)
+        assertEquals(s.coins, copy.coins)
+        assertEquals(s.pickedCoins, copy.pickedCoins)
         assertEquals(s.hubY(0), copy.hubY(0), 0f)
     }
 
