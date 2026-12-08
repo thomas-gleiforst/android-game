@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
                 var inGarage by rememberSaveable { mutableStateOf(false) }
+                var inDevTools by rememberSaveable { mutableStateOf(false) }
                 val game = current?.let { name -> Game.entries.firstOrNull { it.name == name } }
                 LaunchedEffect(game, inGarage) {
                     GameLog.log("Screen: " + (game?.title ?: "Main menu") + if (inGarage && game != null) " garage" else "")
@@ -58,7 +59,9 @@ class MainActivity : ComponentActivity() {
                     LocalBugReport provides game?.let { g -> { sendReport(g) } },
                     LocalScoreShare provides game?.let { g -> { ScoreShare.shareGame(this@MainActivity, scoreBoard.entry(g)) } },
                 ) {
-                    if (game == Game.HILL_RIDER && inGarage) {
+                    if (game == null && inDevTools && BuildConfig.DEBUG) {
+                        DevToolsScreen(garage, sessions, onBack = { inDevTools = false })
+                    } else if (game == Game.HILL_RIDER && inGarage) {
                         val rider = sessions.hillRider
                         GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
                             garage.sendTo(rider)
@@ -71,6 +74,7 @@ class MainActivity : ComponentActivity() {
                             inProgress = sessions::inProgress,
                             onPlay = { current = it.name },
                             onShareAll = { ScoreShare.shareAll(this@MainActivity, scoreBoard.all()) },
+                            onDevTools = if (BuildConfig.DEBUG) ({ inDevTools = true }) else null,
                         )
                         Game.HILL_RIDER -> {
                             val rider = sessions.hillRider

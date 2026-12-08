@@ -262,4 +262,33 @@ class GarageTest {
         assertEquals(300, g.best(0, HillMap.ICE))
         assertEquals(300, g.mapBest(HillMap.ICE))
     }
+
+    @Test
+    fun devToolsPutProgressBack() {
+        val g = Garage(MapStore())
+        g.addCoins(5000)
+        assertTrue(g.unlock(Part.SPRING))
+        assertTrue(g.raiseLimit())
+        g.recordRun(HillMap.MEADOW, 0, HillMap.UNLOCK_DISTANCE)
+        val second = HillMap.MEADOW.next!!
+        assertTrue(g.unlocked(second))
+        g.selectMap(second)
+        assertTrue(g.unlock(Part.SPRING))
+
+        g.resetBests(HillMap.MEADOW)
+        assertEquals(0, g.mapBest(HillMap.MEADOW))
+        assertEquals(0, g.best(0, HillMap.MEADOW))
+
+        g.resetParts(HillMap.MEADOW)
+        assertFalse(g.owns(Part.SPRING, HillMap.MEADOW))
+        assertTrue(g.owns(Part.SPRING, second)) // other maps keep theirs
+        assertEquals(Garage.START_LIMIT, g.buildLimitOn(HillMap.MEADOW))
+
+        g.lockMaps()
+        assertFalse(g.unlocked(second))
+        assertEquals(HillMap.MEADOW, g.map)
+
+        g.setCoins(0)
+        assertEquals(0, g.coins)
+    }
 }
