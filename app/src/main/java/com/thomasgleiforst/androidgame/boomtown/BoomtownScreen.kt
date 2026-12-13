@@ -615,6 +615,7 @@ private fun Panel(
         when {
             state.phase == SETUP -> Setup(state, best, wins)
             state.phase == OVER -> GameOver(state, best, wins, newBest, restart)
+            state.phase == BoomtownState.DEBT -> DebtBox(state)
             state.phase == OFFER -> OfferBox(state)
             state.phase == CARD -> CardBox(state)
             human && state.phase == ROLL -> {
@@ -703,7 +704,7 @@ private fun Setup(state: BoomtownState, best: Int, wins: Int) {
             "• Before you roll, build one ★ upgrade on a lot you own (up to ★★★). Landing on your own lot offers one at half price.\n" +
             "• Own both lots of a colour and their rent doubles.\n" +
             "• Before you roll, tap a rival's lot to buy it from them. They'll make you offers too.\n" +
-            "• Out of cash? Upgrades, then lots, are sold to the bank at half price. Can't pay at all and you're out.\n" +
+            "• Can't pay? You choose what to sell: upgrades or lots to the bank at half price, or a lot to a rival who wants it. Can't raise enough and you're out.\n" +
             "• Highest net worth (cash + lots + upgrades) after the last round wins. In Endless, the last player standing wins."
     )
     Hint("Rivals: Penny is a careful saver, Rex buys everything, Juno loves building.")
@@ -840,6 +841,61 @@ private fun BuyOutBox(state: BoomtownState, s: Int) {
     BigButton(if (state.canBuyOut(s)) "Buy it for ${money(q)}" else "Not enough cash (${money(q)})", enabled = state.canBuyOut(s)) {
         state.buyOut(s)
     }
+}
+
+/** You owe more than you have: sell things, one tap at a time, until you can pay. */
+@Composable
+@NonSkippableComposable
+private fun DebtBox(state: BoomtownState) {
+    val owed = state.debtOwed
+    val short = owed - state.cash[HUMAN]
+    Title("You owe ${money(owed)} to ${state.payeeName(state.debtTo)}", Color(0xFFFF8A65))
+    Hint(
+        "You have ${money(state.cash[HUMAN])}, so raise ${money(short)} more. Sell what you like: " +
+            "the debt is paid as soon as you have enough."
+    )
+    if (state.cash[HUMAN] + state.bankValue(HUMAN) < owed && state.lotsOf(HUMAN).none { state.rivalBid(it) != null }) {
+        Hint("Even selling everything to the bank won't cover it.")
+    }
+    for (s in state.lotsOf(HUMAN).sortedBy { price(it) }) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF2A3142), RoundedCornerShape(10.dp))
+                .padding(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(12.dp).background(districtColors[DISTRICT[s]], RoundedCornerShape(3.dp)))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    NAMES[s] + if (state.level[s] > 0) "  " + "★".repeat(state.level[s]) else "",
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                )
+                Text("rent ${money(state.rent(s))}", color = muted, fontSize = 12.sp)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (state.level[s] > 0) SellChip("Sell a ★  +${money(state.upgradeRefund(s))}") { state.sellUpgrade(s) }
+                SellChip("To bank  +${money(state.lotRefund(s))}") { state.sellToBank(s) }
+                state.rivalBid(s)?.let { (r, bid) ->
+                    SellChip("To ${PLAYER_NAMES[r]}  +${money(bid)}", playerColors[r]) { state.sellToRival(s) }
+                }
+            }
+        }
+    }
+    QuietButton("Give up and go broke") { state.giveUp() }
+}
+
+@Composable
+private fun SellChip(label: String, color: Color = gold, onClick: () -> Unit) {
+    Text(
+        label,
+        color = Color(0xFF101418), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+        modifier = Modifier
+            .background(color, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    )
 }
 
 @Composable

@@ -18,8 +18,9 @@ import kotlin.random.Random
  * half price. Owning both lots of a district doubles their rent.
  *
  * Before rolling you can tap a rival's lot to get a price for it and buy it outright, and rivals
- * will sometimes offer to buy one of yours. Running out of cash sells upgrades and then lots back
- * to the bank at half price; anyone who still can't pay is out.
+ * will sometimes offer to buy one of yours. When you owe more cash than you have, the game stops
+ * and you choose what to sell: upgrades or lots back to the bank at half price, or a lot to a rival
+ * who wants it. AIs sell their cheapest things first. Anyone who still can't pay is out.
  *
  * The game ends after a set number of rounds (or when you're out, or every rival is). Endless games
  * have no round limit, and rents rise 10% a round after round 10 until one player is left. Whoever has
@@ -52,7 +53,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         /** How much better a one-die move must look before an AI spends a steer token on it. */
         private const val STEER_WORTH = 70f
         const val WINS_KEY = "BOOMTOWN_WINS"
-        private const val SAVE_VERSION = 3
+        private const val SAVE_VERSION = 4
         /** In endless games, rent starts rising after this round, so someone does go broke. */
         const val BOOM_START = 10
         const val BOOM_STEP = 0.1f
@@ -77,9 +78,13 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         const val OFFER = 7
         const val END = 8
         const val OVER = 9
+        /** You owe more than you have: pick what to sell, or give up. */
+        const val DEBT = 10
+        private const val RESUME_END = 0
+        private const val RESUME_CARD = 1
 
-        private const val BANK = -1
-        private const val POT = -2
+        const val BANK = -1
+        const val POT = -2
 
         val KIND = intArrayOf(
             START, LOT, LOT, EVENT, LOT, CAFE, LOT, TAX_SPACE, LOT, LOT,
@@ -176,6 +181,12 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     var cardValue = 0; private set
     private var pendingMove = 0
 
+    // What you owe when you're short: how much, to whom (a player, BANK or POT), and what
+    // happens once it's paid.
+    var debtOwed = 0; private set
+    var debtTo = BANK; private set
+    private var debtResume = RESUME_END
+
     // A rival's offer for one of your lots.
     var offerLot = -1; private set
     var offerPrice = 0; private set
@@ -218,6 +229,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         card = -1; cardValue = 0; pendingMove = 0
         offerLot = -1; offerPrice = 0
         builtThisTurn = false
+        debtOwed = 0; debtTo = BANK; debtResume = RESUME_END
         fx.clear()
         for (p in 0 until MAX_PLAYERS) {
             cash[p] = START_CASH
@@ -462,7 +474,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             }
             return
         }
-        if (phase == OFFER) return // Waits for you.
+        if (phase == OFFER || phase == DEBT) return // Waits for you.
         if (current != HUMAN || phase == END) {
             wait -= t
             if (wait <= 0f) aiStep()
@@ -489,6 +501,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             }
             UPGRADE -> if (wantsToUpgrade(p, pos[p])) upgrade() else endTurn()
             CARD -> dismissCard()
+            DEBT -> autoSettle()
             END -> nextTurn()
         }
     }
@@ -533,8 +546,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
                             shield[p] = false
                             note("${name(p)}'s rent shield blocked \$$r rent to ${name(o)}.")
                         } else {
-                            note("${name(p)} paid ${name(o)} \$$r rent for ${NAMES[s]}.")
-                            pay(p, o, r)
+                            note("${name(p)} pays ${name(o)} \$$r rent for ${NAMES[s]}.")
+                            if (pay(p, o, r)) return
                         }
                         endTurn()
                     }
@@ -543,7 +556,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             EVENT -> drawCard()
             TAX_SPACE -> {
                 note("${name(p)} got a parking fine: \$$TAX into the jackpot.")
-                pay(p, POT, TAX)
+                if (pay(p, POT, TAX)) return
                 endTurn()
             }
             JACKPOT -> {
@@ -556,14 +569,16 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             STORM -> {
                 val bill = STORM_PER_LEVEL * upgradesOf(p)
                 if (bill > 0) {
-                    note("Storm damage! ${name(p)} paid \$$bill in repairs.")
-                    pay(p, POT, bill)
+                    note("Storm damage! ${name(p)} pays \$$bill in repairs.")
+                    if (pay(p, POT, bill)) return
                 } else note("A storm rolls past ${name(p)}. Nothing to repair.")
                 endTurn()
             }
             PARTY_SPACE -> {
                 note("${name(p)} threw a block party: \$$PARTY from everyone.")
-                for (o in alive()) if (o != p) pay(o, p, PARTY)
+                // You pay last, so if you're short the others have already paid up.
+                for (o in alive()) if (o != p && o != HUMAN) pay(o, p, PARTY)
+                if (p != HUMAN && !out[HUMAN] && pay(HUMAN, p, PARTY)) return
                 endTurn()
             }
             else -> {
@@ -584,11 +599,15 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         pendingMove = 0
         when (card) {
             CARD_VIRAL -> { cardValue = 100; cash[p] += 100; moneyFx(-1, p, 100, pos[p]) }
-            CARD_POTHOLE -> { cardValue = 50; pay(p, POT, 50) }
+            CARD_POTHOLE -> { cardValue = 50; pay(p, POT, 50, RESUME_CARD) }
             CARD_TAILWIND -> pendingMove = 3
             CARD_WALLET -> pendingMove = -2
-            CARD_GARAGE_SALE -> { cardValue = 20; for (o in alive()) if (o != p) pay(o, p, 20) }
-            CARD_INSPECTOR -> { cardValue = 20 * upgradesOf(p); pay(p, POT, cardValue) }
+            CARD_GARAGE_SALE -> {
+                cardValue = 20
+                for (o in alive()) if (o != p && o != HUMAN) pay(o, p, 20)
+                if (p != HUMAN && !out[HUMAN]) pay(HUMAN, p, 20, RESUME_CARD)
+            }
+            CARD_INSPECTOR -> { cardValue = 20 * upgradesOf(p); pay(p, POT, cardValue, RESUME_CARD) }
             CARD_HANDY -> {
                 val lot = lotsOf(p).filter { upgradable(p, it) }.minByOrNull { price(it) }
                 if (lot != null) { level[lot]++; cardValue = lot } else { cardValue = -1; cash[p] += 50; moneyFx(-1, p, 50, pos[p]) }
@@ -598,7 +617,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             CARD_SCRATCH -> { cardValue = 10 * random.nextInt(1, 21); cash[p] += cardValue; moneyFx(-1, p, cardValue, pos[p]) }
         }
         note("${name(p)} drew a Surprise: ${cardTitle()}.")
-        if (phase == OVER) return
+        if (phase == OVER || phase == DEBT) return
         phase = CARD
         wait = AI_THINK * 1.6f
     }
@@ -672,8 +691,26 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
 
     // ---- Money ----
 
-    private fun pay(from: Int, to: Int, amount: Int) {
-        if (amount <= 0) return
+    /**
+     * Moves [amount] from [from] to [to]. AIs sell what they must straight away. If you're short
+     * but have something to sell, the game stops in [DEBT] for you to choose, and this returns
+     * true; once paid, play carries on as [resume] says.
+     */
+    private fun pay(from: Int, to: Int, amount: Int, resume: Int = RESUME_END): Boolean {
+        if (amount <= 0) return false
+        if (from == HUMAN && cash[HUMAN] < amount && lotsOf(HUMAN).isNotEmpty()) {
+            debtOwed = amount
+            debtTo = to
+            debtResume = resume
+            phase = DEBT
+            note("You owe \$$amount to ${payeeName(to)} but only have \$${cash[HUMAN]}. Choose what to sell.")
+            return true
+        }
+        transfer(from, to, amount)
+        return false
+    }
+
+    private fun transfer(from: Int, to: Int, amount: Int) {
         raise(from, amount)
         val paid = min(cash[from], amount)
         cash[from] -= paid
@@ -683,6 +720,106 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         }
         moneyFx(from, if (to >= 0) to else -1, paid, if (to == POT) 10 else pos[from])
         if (paid < amount) goBroke(from)
+    }
+
+    fun payeeName(to: Int) = when {
+        to >= 0 -> name(to)
+        to == POT -> "the jackpot"
+        else -> "the bank"
+    }
+
+    // ---- Paying a debt (you) ----
+
+    /** What the bank gives for selling one upgrade on [space]. */
+    fun upgradeRefund(space: Int) = upgradeCost(space) / 2
+    /** What the bank gives for [space] with everything on it. */
+    fun lotRefund(space: Int) = lotValue(space) / 2
+
+    /** Everything you could raise by selling to the bank. */
+    fun bankValue(player: Int) = lotsOf(player).sumOf { lotRefund(it) }
+
+    /**
+     * The rival who'd pay the most for your [space], and what they'd pay, or null. Rivals pay
+     * close to full value, and more for a lot that finishes one of their pairs.
+     */
+    fun rivalBid(space: Int): Pair<Int, Int>? {
+        if (owner[space] != HUMAN) return null
+        return (1 until players).filter { !out[it] }.mapNotNull { r ->
+            val f = (if (wouldComplete(r, space)) 1.4f else 0.8f) - GREED[r] * 0.5f
+            val bid = round10(lotValue(space) * f)
+            if (bid > lotRefund(space) && cash[r] - bid >= BUY_RESERVE[r] / 2) r to bid else null
+        }.maxByOrNull { it.second }
+    }
+
+    fun sellUpgrade(space: Int) {
+        if (phase != DEBT || owner[space] != HUMAN || level[space] == 0) return
+        level[space]--
+        cash[HUMAN] += upgradeRefund(space)
+        moneyFx(-1, HUMAN, upgradeRefund(space), space)
+        note("You sold a ★ on ${NAMES[space]} for \$${upgradeRefund(space)}.")
+        settleIfPossible()
+    }
+
+    fun sellToBank(space: Int) {
+        if (phase != DEBT || owner[space] != HUMAN) return
+        val v = lotRefund(space)
+        owner[space] = -1
+        level[space] = 0
+        cash[HUMAN] += v
+        moneyFx(-1, HUMAN, v, space)
+        note("You sold ${NAMES[space]} to the bank for \$$v.")
+        settleIfPossible()
+    }
+
+    fun sellToRival(space: Int) {
+        if (phase != DEBT) return
+        val (r, bid) = rivalBid(space) ?: return
+        cash[r] -= bid
+        cash[HUMAN] += bid
+        owner[space] = r
+        moneyFx(r, HUMAN, bid, space)
+        note("You sold ${NAMES[space]} to ${name(r)} for \$$bid.")
+        settleIfPossible()
+    }
+
+    /** Pays what you have and drops out. */
+    fun giveUp() {
+        if (phase != DEBT) return
+        val paid = min(cash[HUMAN], debtOwed)
+        debtOwed = 0
+        cash[HUMAN] -= paid
+        when {
+            debtTo >= 0 -> cash[debtTo] += paid
+            debtTo == POT -> pot += paid
+        }
+        moneyFx(HUMAN, if (debtTo >= 0) debtTo else -1, paid, if (debtTo == POT) 10 else pos[HUMAN])
+        goBroke(HUMAN)
+    }
+
+    /** Sells your cheapest things for you, the old way. For tests and bots. */
+    fun autoSettle() {
+        if (phase != DEBT) return
+        val owed = debtOwed
+        debtOwed = 0
+        transfer(HUMAN, debtTo, owed)
+        resumeAfterDebt()
+    }
+
+    private fun settleIfPossible() {
+        if (cash[HUMAN] < debtOwed) return
+        val owed = debtOwed
+        debtOwed = 0
+        note("You paid \$$owed to ${payeeName(debtTo)}.")
+        transfer(HUMAN, debtTo, owed)
+        resumeAfterDebt()
+    }
+
+    private fun resumeAfterDebt() {
+        if (phase == OVER) return
+        if (debtResume == RESUME_CARD) {
+            phase = CARD
+            wait = AI_THINK * 1.6f
+        } else endTurn()
     }
 
     /** Sells upgrades, then lots, back to the bank at half price until [p] has [amount]. */
@@ -796,6 +933,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         out.int(dieA); out.int(dieB); out.int(pot); out.int(stepsLeft); out.int(moveDir)
         out.float(hop); out.float(wait); out.bool(fast); out.bool(builtThisTurn); out.bool(setsOnly)
         out.int(card); out.int(cardValue); out.int(pendingMove); out.int(offerLot); out.int(offerPrice)
+        out.int(debtOwed); out.int(debtTo); out.int(debtResume)
         for (p in 0 until MAX_PLAYERS) {
             out.int(cash[p]); out.int(pos[p]); out.bool(this.out[p]); out.bool(shield[p]); out.int(lastOffer[p]); out.int(steer[p])
         }
@@ -810,6 +948,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         hop = input.float(); wait = input.float(); fast = input.bool(); builtThisTurn = input.bool()
         val sets = input.bool()
         card = input.int(); cardValue = input.int(); pendingMove = input.int(); offerLot = input.int(); offerPrice = input.int()
+        debtOwed = input.int(); debtTo = input.int(); debtResume = input.int()
         for (p in 0 until MAX_PLAYERS) {
             cash[p] = input.int(); pos[p] = input.int(); out[p] = input.bool(); shield[p] = input.bool(); lastOffer[p] = input.int(); steer[p] = input.int()
         }

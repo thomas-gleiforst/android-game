@@ -24,6 +24,7 @@ class BoomtownStateTest {
         var ticks = 0
         while (game.phase != OVER && ticks++ < maxTicks) {
             if (game.phase == OFFER) { game.declineOffer(); continue }
+            if (game.phase == BoomtownState.DEBT) { game.autoSettle(); continue }
             if (game.current == HUMAN && game.phase != MOVING) game.aiStep()
             else game.update(0.1f)
         }
@@ -115,6 +116,46 @@ class BoomtownStateTest {
     }
 
     @Test
+    fun whenShortYouChooseWhatToSell() {
+        val game = newGame(21, rivals = 1)
+        game.owner[1] = HUMAN; game.level[1] = 2
+        game.owner[8] = 1; game.level[8] = 3
+        game.cash[HUMAN] = 10
+        game.roll(); game.choose(game.moveOptions().first())
+        forceLand(game, 8)
+        assertEquals(BoomtownState.DEBT, game.phase)
+        val owed = game.debtOwed
+        assertEquals(game.rent(8), owed)
+        assertEquals(1, game.debtTo)
+        // Nothing is sold for you, and the game waits.
+        assertEquals(2, game.level[1])
+        game.update(5f)
+        assertEquals(BoomtownState.DEBT, game.phase)
+        game.sellUpgrade(1)
+        assertEquals(1, game.level[1])
+        assertEquals(10 + BoomtownState.upgradeCost(1) / 2, game.cash[HUMAN])
+        val rivalBefore = game.cash[1]
+        game.sellToBank(1)
+        assertEquals(-1, game.owner[1])
+        // Paid once there was enough, or still short and waiting.
+        if (game.phase != BoomtownState.DEBT) assertEquals(rivalBefore + owed, game.cash[1])
+    }
+
+    @Test
+    fun givingUpEndsTheGame() {
+        val game = newGame(22, rivals = 1)
+        game.owner[1] = HUMAN
+        game.owner[19] = 1; game.level[19] = 3
+        game.cash[HUMAN] = 0
+        game.roll(); game.choose(game.moveOptions().first())
+        forceLand(game, 19)
+        assertEquals(BoomtownState.DEBT, game.phase)
+        game.giveUp()
+        assertTrue(game.out[HUMAN])
+        assertEquals(OVER, game.phase)
+    }
+
+    @Test
     fun youPickOneDieOrTheSum() {
         val game = newGame(3)
         game.roll()
@@ -200,7 +241,7 @@ class BoomtownStateTest {
     @Test
     fun saveAndLoadRestoresTheGame() {
         val game = newGame(9)
-        repeat(300) { if (game.phase == OFFER) game.declineOffer() else if (game.current == HUMAN && game.phase != MOVING) game.aiStep() else game.update(0.1f) }
+        repeat(300) { if (game.phase == OFFER) game.declineOffer() else if (game.phase == BoomtownState.DEBT) game.autoSettle() else if (game.current == HUMAN && game.phase != MOVING) game.aiStep() else game.update(0.1f) }
         val copy = BoomtownState(Random(1))
         assertTrue(copy.loadFromString(game.saveToString()))
         assertEquals(game.saveToString(), copy.saveToString())
@@ -227,6 +268,7 @@ class BoomtownStateTest {
         while (game.phase != OVER && ticks++ < 100_000) {
             if (game.phase == CARD) cards++
             if (game.phase == OFFER) game.declineOffer()
+            else if (game.phase == BoomtownState.DEBT) game.autoSettle()
             else if (game.current == HUMAN && game.phase != MOVING) game.aiStep() else game.update(0.1f)
         }
         assertTrue(cards > 0)
