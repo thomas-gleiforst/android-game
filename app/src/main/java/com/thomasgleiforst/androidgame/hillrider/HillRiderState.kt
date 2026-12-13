@@ -9,6 +9,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -134,12 +135,25 @@ class HillRiderState : SavableGame {
     val fuelCans = mutableListOf<Float>()
     private var nextCanX = FIRST_CAN
 
-    val coins = mutableListOf<P>()
+    /** Coins still on the road ahead. Each coin can only be picked up once per map, ever. */
+    val coins = mutableListOf<Coin>()
     private var nextCoinX = FIRST_COIN
     var coinsThisRun = 0
         private set
-    /** Coins collected plus a distance bonus. */
-    val runEarnings get() = coinsThisRun + distance / 10 * map.reward
+    /** Ids of the coins picked up this run, to mark as taken for good when the run pays out. */
+    val pickedCoins = mutableListOf<Int>()
+    /**
+     * Whether coin [Int] on [HillMap] was picked up on an earlier run, so it isn't put out again.
+     * Set by the garage, which keeps track of taken coins.
+     */
+    var coinTaken: (HillMap, Int) -> Boolean = { _, _ -> false }
+
+    /** Metres driven this run, from wherever the car was dropped (a checkpoint, on practice runs). */
+    val metresDriven get() = max(0, (maxX - dropX).toInt())
+    /** Paid on every run, however often a map is driven: [BONUS_METRES] metres earn one coin. */
+    val runBonus get() = metresDriven / BONUS_METRES * map.reward
+    /** Coins collected plus the run bonus. */
+    val runEarnings get() = coinsThisRun + runBonus
 
     private var accumulator = 0f
     private var stoppedTime = 0f
@@ -203,6 +217,7 @@ class HillRiderState : SavableGame {
         nextCoinX = FIRST_COIN
         while (nextCoinX < x) nextCoinX += COIN_SPACING
         coinsThisRun = 0
+        pickedCoins.clear()
         spawnPickups()
     }
 
@@ -434,6 +449,7 @@ class HillRiderState : SavableGame {
                 car.hubs.indices.any { hypot(hubX(it) - c.x, hubY(it) - c.y) < COIN_REACH + car.hubs[it].radius * 0.5f }
             if (hit) {
                 coinsThisRun += coinValue(c.x) * map.reward
+                pickedCoins += c.id
                 coinIterator.remove()
             }
         }
@@ -458,7 +474,9 @@ class HillRiderState : SavableGame {
         out.int(fuelCans.size)
         fuelCans.forEach { out.float(it) }
         out.int(coinsThisRun).float(nextCoinX).int(coins.size)
-        coins.forEach { out.float(it.x).float(it.y) }
+        coins.forEach { out.float(it.x).float(it.y).int(it.id) }
+        out.int(pickedCoins.size)
+        pickedCoins.forEach { out.int(it) }
     }
 
     override fun load(input: SaveReader) {
@@ -491,7 +509,9 @@ class HillRiderState : SavableGame {
         coinsThisRun = input.int()
         nextCoinX = input.float()
         coins.clear()
-        repeat(input.int()) { coins += P(input.float(), input.float()) }
+        repeat(input.int()) { coins += Coin(input.float(), input.float(), input.int()) }
+        pickedCoins.clear()
+        repeat(input.int()) { pickedCoins += input.int() }
     }
 
     private fun simulate(dt: Float, controls: Boolean) {
@@ -842,17 +862,23 @@ class HillRiderState : SavableGame {
         }
         // Coins come in little arcs that follow the ground.
         while (nextCoinX < x + 250f) {
+            val group = ((nextCoinX - FIRST_COIN) / COIN_SPACING).roundToInt()
             for (i in 0 until COINS_PER_GROUP) {
+                val id = group * COINS_PER_GROUP + i
+                if (coinTaken(map, id)) continue
                 val cx = nextCoinX + i * 1.5f
                 val lift = 1.3f + 0.5f * sin(i / (COINS_PER_GROUP - 1f) * PI.toFloat())
-                coins += P(cx, map.surface(cx) + lift)
+                coins += Coin(cx, map.surface(cx) + lift, id)
             }
             nextCoinX += COIN_SPACING
         }
     }
 
+    /** A coin on the road. [id] counts coins from the map's start, so taken ones stay taken. */
+    data class Coin(val x: Float, val y: Float, val id: Int)
+
     companion object {
-        private const val SAVE_VERSION = 9
+        private const val SAVE_VERSION = 10
         /** Practice runs can start every this many metres. */
         const val CHECKPOINT = 50
 
@@ -885,7 +911,9 @@ class HillRiderState : SavableGame {
         private const val CAN_SPACING = 160f
         private const val FIRST_COIN = 20f
         private const val COIN_SPACING = 30f
-        private const val COINS_PER_GROUP = 5
+        const val COINS_PER_GROUP = 5
+        /** Metres per coin of the run bonus. */
+        const val BONUS_METRES = 5
         private const val COIN_REACH = 0.9f
 
         /** Coins are worth more the further out they are. */

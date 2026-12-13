@@ -76,7 +76,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
             // Practice runs from a checkpoint don't count for bests or unlocking maps.
             if (!state.practice) scores.submit(Game.HILL_RIDER.name, state.distance)
             result = if (state.practice) null else garage.recordRun(state.map, state.slot, state.distance)
-            garage.addCoins(state.runEarnings)
+            garage.payOut(state)
             wallet = garage.coins
         }
         val k = min(1f, dt * 4f)
@@ -259,7 +259,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "+${state.runEarnings} coins  (${state.coinsThisRun} picked up, ${state.distance / 10} distance bonus)",
+                    "+${state.runEarnings} coins  (${state.coinsThisRun} picked up, ${state.runBonus} for ${state.metresDriven} m driven)",
                     color = Color(0xFFFFE082), fontSize = 15.sp, textAlign = TextAlign.Center,
                 )
                 Text(
