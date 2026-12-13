@@ -52,7 +52,7 @@ enum class TowerType(
         "Overload", "One massive bolt",
     ),
     MINT(
-        "Mint", "Makes coins during waves. Tap them to collect!", 50, 0f, 0f, 9f,
+        "Mint", "Makes ${TowersState.MINT_COINS} coins each wave. Tap them to collect!", 50, 0f, 0f, 9f,
         "Bank", "10% interest on your gold each wave",
         "Magnet", "Coins collect themselves, +50% value",
     ),
@@ -182,6 +182,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         var kills = 0
         /** Mints: all the gold this tower has made so far, from coins and (for banks) interest. */
         var earned = 0
+        /** Mints: coins still to make this wave. Refilled when a wave starts, so stalling a wave can't print money. */
+        var coinsLeft = 0
         /** Merge rank, 0..MAX_STARS. Each star multiplies damage. */
         var stars = 0
         /** Beam towers: current targets and how hot the beam is (0..1). */
@@ -215,7 +217,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
                 val base = type.interval * listOf(1f, 0.85f, 0.72f)[tier]
                 return when {
                     type == TowerType.DART && spec == 2 -> 1.0f
-                    type == TowerType.MINT -> base
+                    type == TowerType.MINT -> MINT_COIN_GAP
                     spec > 0 -> base * 0.9f
                     else -> base
                 }
@@ -232,7 +234,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         /** Banks: share of your gold paid as interest after each wave, and the most one wave can pay. */
         val interestRate: Float get() = BANK_RATE * bankPower
         val interestCap: Int get() = (BANK_CAP * bankPower).roundToInt()
-        val coinValue: Int get() = (listOf(6, 10, 15)[tier] * (1 + stars)).let { if (spec == 2) (it * 1.5f).roundToInt() else it }
+        val coinValue: Int get() = (listOf(3, 5, 8)[tier] * (1 + stars)).let { if (spec == 2) (it * 1.5f).roundToInt() else it }
         /** Frost: how long a pulse freezes (Deep Freeze) and how much it slows. */
         val freezeTime: Float get() = 0.7f + 0.15f * stars
         val usesTargeting get() = type == TowerType.DART || type == TowerType.CANNON || type == TowerType.ZAP || type == TowerType.BEAM
@@ -481,6 +483,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         into.spent += other.spent + cost
         into.kills += other.kills
         into.earned += other.earned
+        into.coinsLeft = max(into.coinsLeft, other.coinsLeft)
         into.cooldown = 0f
         selected = into.cell
         val cx = into.cell.col + 0.5f
@@ -595,6 +598,8 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         startWave()
     }
 
+    internal fun queueClearForTest() = queue.clear()
+
     internal fun cheatGoldForTest(amount: Int) {
         gold += amount
     }
@@ -672,6 +677,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         countdown = 0f
         waveHpScale = hpScale(wave)
         waveRewardScale = 1f + (wave - 1) * 0.06f
+        for (t in towers.values) if (t.type == TowerType.MINT) t.coinsLeft = MINT_COINS
         val plan = planWave(wave)
         plan.forEach { queue.addLast(it) }
         spawnTimer = 0f
@@ -758,8 +764,9 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             val cx = t.cell.col + 0.5f
             val cy = t.cell.row + 0.5f
             if (t.type == TowerType.MINT) {
-                if (!waveActive) { t.cooldown = 0f; continue }
+                if (!waveActive || t.coinsLeft <= 0) { t.cooldown = 0f; continue }
                 makeCoin(t)
+                t.coinsLeft--
                 t.cooldown = t.interval
                 continue
             }
@@ -1088,7 +1095,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         out.int(towers.size)
         towers.values.forEach {
             out.int(it.cell.col).int(it.cell.row).int(it.type.ordinal).int(it.level).int(it.spec)
-                .int(it.targeting.ordinal).float(it.cooldown).int(it.spent).int(it.kills).int(it.stars).int(it.earned)
+                .int(it.targeting.ordinal).float(it.cooldown).int(it.spent).int(it.kills).int(it.stars).int(it.earned).int(it.coinsLeft)
         }
         out.int(enemies.size)
         enemies.forEach {
@@ -1115,6 +1122,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             t.cooldown = input.float(); t.spent = input.int(); t.kills = input.int()
             if (version >= 3) t.stars = input.int()
             if (version >= 4) t.earned = input.int()
+            if (version >= 5) t.coinsLeft = input.int()
             towers[t.cell] = t
         }
         enemies.clear()
@@ -1145,13 +1153,16 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
     }
 
     companion object {
-        private const val SAVE_VERSION = 4
+        private const val SAVE_VERSION = 5
         const val MAX_STARS = 5
         const val MERGE_BASE_COST = 300
         /** Riot Shields block towers within about 75° of straight ahead. */
         private const val SHIELD_ARC = 0.25f
         const val BANK_RATE = 0.1f
-        const val BANK_CAP = 40f
+        const val BANK_CAP = 25f
+        /** Mints: coins per wave, and seconds between them. */
+        const val MINT_COINS = 4
+        const val MINT_COIN_GAP = 2.5f
         private const val BEAM_HEAT_TIME = 3.5f
         private const val BEAM_HEAT_TIME_PRISM = 2f
         private const val BEAM_MAX_HOT = 2f
