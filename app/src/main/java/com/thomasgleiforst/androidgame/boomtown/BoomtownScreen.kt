@@ -31,6 +31,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.NonSkippableComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -325,6 +326,7 @@ private fun MoneyLayer(effects: Effects, spots: Spots, frame: Long) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun Header(state: BoomtownState, frame: Long) {
     check(frame >= 0)
     Row(
@@ -334,7 +336,11 @@ private fun Header(state: BoomtownState, frame: Long) {
         Text("Boomtown", color = gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         if (state.phase != SETUP) {
             Spacer(Modifier.width(12.dp))
-            Text("Round ${state.round}/${state.maxRounds}", color = muted, fontSize = 14.sp)
+            Text(if (state.endless) "Round ${state.round}" else "Round ${state.round}/${state.maxRounds}", color = muted, fontSize = 14.sp)
+            if (state.boom() > 1f) {
+                Spacer(Modifier.width(8.dp))
+                Text("Rent ×${"%.1f".format(state.boom())}", color = Color(0xFFFF8A65), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
             Spacer(Modifier.width(10.dp))
             Text("💰 ${money(state.pot)}", color = gold, fontSize = 14.sp)
         }
@@ -342,6 +348,7 @@ private fun Header(state: BoomtownState, frame: Long) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun Players(state: BoomtownState, frame: Long, spots: Spots) {
     check(frame >= 0)
     if (state.phase == SETUP) return
@@ -380,6 +387,7 @@ private fun Players(state: BoomtownState, frame: Long, spots: Spots) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun Board(state: BoomtownState, frame: Long, shape: BoardShape, selected: Int, spots: Spots, onTap: (Int) -> Unit) {
     check(frame >= 0)
     val cw = shape.cellW
@@ -449,6 +457,7 @@ private fun Board(state: BoomtownState, frame: Long, shape: BoardShape, selected
 }
 
 @Composable
+@NonSkippableComposable
 private fun SpaceCell(state: BoomtownState, i: Int, cw: Dp, ch: Dp, selected: Boolean, step: Int?, modifier: Modifier) {
     val kind = KIND[i]
     val o = state.owner[i]
@@ -518,6 +527,7 @@ private fun SpaceCell(state: BoomtownState, i: Int, cw: Dp, ch: Dp, selected: Bo
 }
 
 @Composable
+@NonSkippableComposable
 private fun Centre(state: BoomtownState, cell: Dp) {
     Column(
         Modifier.fillMaxSize(),
@@ -661,6 +671,7 @@ private fun Panel(
 }
 
 @Composable
+@NonSkippableComposable
 private fun Setup(state: BoomtownState, best: Int, wins: Int) {
     Title("New game")
     Text("Rivals", color = muted, fontSize = 13.sp)
@@ -668,10 +679,20 @@ private fun Setup(state: BoomtownState, best: Int, wins: Int) {
         for (n in 1..3) Chip(if (n == 1) "1 rival" else "$n rivals", state.players == n + 1) { state.setRivals(n) }
     }
     Hint("You'll play " + PLAYER_NAMES.slice(1 until state.players).joinToString(" and ") + ".")
-    Text("Length", color = muted, fontSize = 13.sp)
+    Text("Rounds", color = muted, fontSize = 13.sp)
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        ROUND_CHOICES.forEach { r -> Chip("$r rounds", state.maxRounds == r) { state.setRounds(r) } }
+        ROUND_CHOICES.forEach { r -> Chip(if (r == 0) "Endless ∞" else "$r", state.maxRounds == r) { state.setRounds(r) } }
     }
+    if (state.endless) Hint("Play until one player is left. From round ${BoomtownState.BOOM_START + 1}, rents rise 10% every round.")
+    Text("Upgrades", color = muted, fontSize = 13.sp)
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Chip("Any lot", !state.setsOnly) { state.setsOnly = false }
+        Chip("Full colour sets only", state.setsOnly) { state.setsOnly = true }
+    }
+    Hint(
+        if (state.setsOnly) "You need both lots of a colour before you can upgrade them. Slower, with more trading."
+        else "Upgrade any lot you own. Quick and punchy."
+    )
     BigButton("Start") { state.start() }
     if (best > 0 || wins > 0) Hint("Best net worth ${money(best)} · Wins $wins")
     Text("How it works", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -679,28 +700,50 @@ private fun Setup(state: BoomtownState, best: Int, wins: Int) {
         "• Roll two dice and move the total. Spend a 🧭 steer token to move by just one die instead. " +
             "Land exactly on Start or the Café for another.\n" +
             "• Land on a lot for sale to buy it.\n" +
-            "• Before you roll, build one ★ upgrade on any lot you own (up to ★★★). Landing on your own lot offers one at half price.\n" +
+            "• Before you roll, build one ★ upgrade on a lot you own (up to ★★★). Landing on your own lot offers one at half price.\n" +
             "• Own both lots of a colour and their rent doubles.\n" +
             "• Before you roll, tap a rival's lot to buy it from them. They'll make you offers too.\n" +
             "• Out of cash? Upgrades, then lots, are sold to the bank at half price. Can't pay at all and you're out.\n" +
-            "• Highest net worth (cash + lots + upgrades) after the last round wins."
+            "• Highest net worth (cash + lots + upgrades) after the last round wins. In Endless, the last player standing wins."
     )
     Hint("Rivals: Penny is a careful saver, Rex buys everything, Juno loves building.")
 }
 
 /** Your lots you can build on before rolling. */
 @Composable
+@NonSkippableComposable
 private fun BuildBox(state: BoomtownState) {
     val mine = state.lotsOf(HUMAN)
     when {
         mine.isEmpty() -> return
-        state.builtThisTurn -> Hint("Built this turn ✓  One upgrade per turn.")
+        state.builtThisTurn -> Row(
+            Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF1E3A2A), RoundedCornerShape(10.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("✓", color = Color(0xFF69F0AE), fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(10.dp))
+            Column {
+                val lot = state.builtLot
+                Text(
+                    if (lot >= 0) "Built ${NAMES[lot]} up to ${"★".repeat(state.level[lot])}" else "Upgrade built this turn",
+                    color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
+                Text("That's your one upgrade for this turn. Roll to carry on.", color = muted, fontSize = 13.sp)
+            }
+        }
         else -> {
             val lots = state.buildable()
             if (lots.isEmpty()) {
                 Hint(
-                    if (mine.all { state.level[it] >= MAX_LEVEL }) "All your lots are fully built."
-                    else "Not enough cash to build an upgrade right now."
+                    when {
+                        state.setsOnly && mine.none { state.ownsDistrict(HUMAN, it) } ->
+                            "Upgrades need both lots of a colour. Buy or trade for a pair to start building."
+                        mine.none { state.upgradable(HUMAN, it) } -> "Your lots that can be upgraded are fully built."
+                        else -> "Not enough cash to build an upgrade right now."
+                    }
                 )
                 return
             }
@@ -729,6 +772,7 @@ private fun BuildBox(state: BoomtownState) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun ChooseBox(state: BoomtownState) {
     Title("You rolled ${state.dieA} and ${state.dieB}")
     val total = state.dieA + state.dieB
@@ -781,6 +825,7 @@ private fun outcome(state: BoomtownState, steps: Int): String {
 }
 
 @Composable
+@NonSkippableComposable
 private fun BuyOutBox(state: BoomtownState, s: Int) {
     val o = state.owner[s]
     val q = state.quote(s) ?: return
@@ -798,6 +843,7 @@ private fun BuyOutBox(state: BoomtownState, s: Int) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun OfferBox(state: BoomtownState) {
     val buyer = state.current
     val s = state.offerLot
@@ -817,6 +863,7 @@ private fun OfferBox(state: BoomtownState) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun CardBox(state: BoomtownState) {
     val who = state.current
     Column(
@@ -833,6 +880,7 @@ private fun CardBox(state: BoomtownState) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolean, restart: (Boolean) -> Unit) {
     Title(if (state.humanWon) "You win! 🎉" else if (state.out[HUMAN]) "You went broke" else "Game over")
     state.standings().forEachIndexed { k, p ->
@@ -855,6 +903,7 @@ private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolea
 }
 
 @Composable
+@NonSkippableComposable
 private fun SpaceInfo(state: BoomtownState, s: Int) {
     Column(
         Modifier
@@ -899,6 +948,7 @@ private fun SpaceInfo(state: BoomtownState, s: Int) {
 }
 
 @Composable
+@NonSkippableComposable
 private fun Log(state: BoomtownState) {
     // The newest three are in the middle of the board.
     val lines = state.log.drop(3).take(4)

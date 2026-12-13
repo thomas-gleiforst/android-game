@@ -81,6 +81,40 @@ class BoomtownStateTest {
     }
 
     @Test
+    fun endlessGamesEndWithOnePlayerLeft() {
+        val rounds = mutableListOf<Int>()
+        var humanWins = 0
+        repeat(60) { seed ->
+            val game = newGame(500 + seed, rivals = 1 + seed % 3, rounds = 0)
+            assertTrue(game.endless)
+            playToEnd(game, maxTicks = 2_000_000)
+            assertEquals("seed $seed", OVER, game.phase)
+            // Either you went broke, or everyone else did.
+            assertTrue(game.out[HUMAN] || game.alive() == listOf(HUMAN))
+            rounds += game.round
+            if (game.humanWon) humanWins++
+        }
+        rounds.sort()
+        println("Boomtown endless: rounds median ${rounds[rounds.size / 2]}, range ${rounds.first()}..${rounds.last()}, bot won $humanWins/60")
+    }
+
+    @Test
+    fun setsOnlyNeedsTheWholePair() {
+        val game = BoomtownState(Random(4)).apply { setRivals(1); setsOnly = true; start() }
+        assertTrue(game.setsOnly)
+        game.owner[1] = HUMAN
+        assertFalse(game.canBuild(1))
+        game.owner[2] = HUMAN
+        assertTrue(game.canBuild(1))
+        // Can't be changed once the game has started.
+        game.setsOnly = false
+        assertTrue(game.setsOnly)
+        val copy = BoomtownState()
+        assertTrue(copy.loadFromString(game.saveToString()))
+        assertTrue(copy.setsOnly)
+    }
+
+    @Test
     fun youPickOneDieOrTheSum() {
         val game = newGame(3)
         game.roll()

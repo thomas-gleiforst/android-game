@@ -14,14 +14,15 @@ import kotlin.random.Random
  * token to move by just one of the dice instead (land right on Start or the Café for another).
  * Landing on a lot for sale lets you buy it; landing on someone
  * else's lot costs rent. Before rolling you may build one upgrade (up to 3 levels) on any lot you
- * own, and landing on your own lot offers an upgrade at half price. Owning both lots of a district
- * doubles their rent.
+ * own (or, with [setsOnly], only on full pairs), and landing on your own lot offers an upgrade at
+ * half price. Owning both lots of a district doubles their rent.
  *
  * Before rolling you can tap a rival's lot to get a price for it and buy it outright, and rivals
  * will sometimes offer to buy one of yours. Running out of cash sells upgrades and then lots back
  * to the bank at half price; anyone who still can't pay is out.
  *
- * The game ends after a set number of rounds (or when you're out, or every rival is). Whoever has
+ * The game ends after a set number of rounds (or when you're out, or every rival is). Endless games
+ * have no round limit, and rents rise 10% a round after round 10 until one player is left. Whoever has
  * the highest net worth (cash plus what their lots and upgrades cost) wins. Your net worth is
  * your score.
  */
@@ -51,7 +52,10 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         /** How much better a one-die move must look before an AI spends a steer token on it. */
         private const val STEER_WORTH = 70f
         const val WINS_KEY = "BOOMTOWN_WINS"
-        private const val SAVE_VERSION = 2
+        private const val SAVE_VERSION = 3
+        /** In endless games, rent starts rising after this round, so someone does go broke. */
+        const val BOOM_START = 10
+        const val BOOM_STEP = 0.1f
 
         const val START = 0
         const val LOT = 1
@@ -94,7 +98,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         val DISTRICT_NAMES = arrayOf("Mudflats", "Pickle Row", "Old Mill", "Neon Strip", "Harbour", "Skyline")
         val DISTRICT_PRICE = intArrayOf(60, 90, 120, 160, 200, 260)
         val LEVEL_MULT = intArrayOf(1, 3, 5, 8)
-        val ROUND_CHOICES = intArrayOf(10, 15, 20)
+        /** 0 is the endless game: play until one player is left. */
+        val ROUND_CHOICES = intArrayOf(10, 15, 20, 0)
 
         val PLAYER_NAMES = arrayOf("You", "Penny", "Rex", "Juno")
         /** What each player tries to keep in hand: Penny is careful, Rex buys anything, Juno builds. */
@@ -132,7 +137,12 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
 
     // Players.
     var players = 3; private set
+    /** 0 means no limit: the game goes on until one player is left. */
     var maxRounds = 15; private set
+    val endless get() = maxRounds == 0
+    /** When true, you can only upgrade lots once you own their whole colour pair. */
+    var setsOnly = false
+        set(value) { if (phase == SETUP) field = value }
     val cash = IntArray(MAX_PLAYERS)
     val pos = IntArray(MAX_PLAYERS)
     val out = BooleanArray(MAX_PLAYERS)
@@ -172,6 +182,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
 
     /** Whether the player whose turn it is has already built an upgrade before rolling. */
     var builtThisTurn = false; private set
+    /** The lot built on this turn, or -1. Not saved. */
+    var builtLot = -1; private set
 
     /** Newest first. Not saved. */
     val log = ArrayDeque<String>()
@@ -230,13 +242,13 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     }
 
     fun setRounds(n: Int) {
-        if (phase == SETUP) maxRounds = n.coerceIn(3, 50)
+        if (phase == SETUP) maxRounds = if (n <= 0) 0 else n.coerceIn(3, 50)
     }
 
     fun start() {
         if (phase != SETUP) return
         reset()
-        note("Round 1 of $maxRounds. Your turn first.")
+        note("${roundText()}. Your turn first.")
         phase = ROLL
     }
 
@@ -244,18 +256,27 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
 
     val isHumanTurn get() = current == HUMAN && phase != SETUP && phase != OVER
 
+    fun roundText() = if (endless) "Round $round" else "Round $round of $maxRounds"
+
+    /** How much endless games have pushed rents up by now. */
+    fun boom(): Float = if (endless && round > BOOM_START) 1f + BOOM_STEP * (round - BOOM_START) else 1f
+
     fun rent(space: Int): Int {
         val o = owner[space]
         if (o < 0) return 0
-        val set = if (owner[partner(space)] == o) 2 else 1
-        return baseRent(space) * LEVEL_MULT[level[space]] * set
+        return rentAt(space, level[space], o)
     }
 
     /** Rent this lot would charge if [player] owned it at [lvl]. */
     fun rentAt(space: Int, lvl: Int, player: Int): Int {
         val set = if (owner[partner(space)] == player) 2 else 1
-        return baseRent(space) * LEVEL_MULT[lvl] * set
+        val r = baseRent(space) * LEVEL_MULT[lvl] * set
+        return if (boom() == 1f) r else ((r * boom()) / 5f).roundToInt() * 5
     }
+
+    /** Whether [player] may put another upgrade on [space] (ignoring cash). */
+    fun upgradable(player: Int, space: Int) =
+        owner[space] == player && level[space] < MAX_LEVEL && (!setsOnly || ownsDistrict(player, space))
 
     fun ownsDistrict(player: Int, space: Int) = owner[space] == player && owner[partner(space)] == player
     fun wouldComplete(player: Int, space: Int) = owner[partner(space)] == player
@@ -323,7 +344,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     fun upgrade() {
         if (phase != UPGRADE) return
         val s = pos[current]
-        if (owner[s] == current && level[s] < MAX_LEVEL && cash[current] >= landingCost(s)) {
+        if (upgradable(current, s) && cash[current] >= landingCost(s)) {
             cash[current] -= landingCost(s)
             moneyFx(current, -1, landingCost(s), s)
             level[s]++
@@ -335,8 +356,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     /** Whether [space] can get an upgrade before rolling this turn. */
     fun canBuild(space: Int): Boolean {
         val p = current
-        return phase == ROLL && !builtThisTurn && owner[space] == p && level[space] < MAX_LEVEL &&
-            cash[p] >= upgradeCost(space)
+        return phase == ROLL && !builtThisTurn && upgradable(p, space) && cash[p] >= upgradeCost(space)
     }
 
     /** Your lots that could take an upgrade, if you've still got this turn's build. */
@@ -350,6 +370,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         moneyFx(p, -1, upgradeCost(space), space)
         level[space]++
         builtThisTurn = true
+        builtLot = space
         wait = AI_THINK
         note("${name(p)} built ${NAMES[space]} up to ★${level[space]}. Rent is now \$${rent(space)}.")
     }
@@ -504,7 +525,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
                         note("${name(p)} can't afford ${NAMES[s]} (\$${price(s)}).")
                         endTurn()
                     }
-                    o == p && level[s] < MAX_LEVEL && cash[p] >= landingCost(s) -> phase = UPGRADE
+                    o == p && upgradable(p, s) && cash[p] >= landingCost(s) -> phase = UPGRADE
                     o == p -> endTurn()
                     else -> {
                         val r = rent(s)
@@ -569,7 +590,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             CARD_GARAGE_SALE -> { cardValue = 20; for (o in alive()) if (o != p) pay(o, p, 20) }
             CARD_INSPECTOR -> { cardValue = 20 * upgradesOf(p); pay(p, POT, cardValue) }
             CARD_HANDY -> {
-                val lot = lotsOf(p).filter { level[it] < MAX_LEVEL }.minByOrNull { price(it) }
+                val lot = lotsOf(p).filter { upgradable(p, it) }.minByOrNull { price(it) }
                 if (lot != null) { level[lot]++; cardValue = lot } else { cardValue = -1; cash[p] += 50; moneyFx(-1, p, 50, pos[p]) }
             }
             CARD_TAXI -> pendingMove = SIZE - pos[p]
@@ -623,13 +644,16 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             current = (current + 1) % players
             if (current == HUMAN) round++
         } while (out[current])
-        if (round > maxRounds) {
+        if (!endless && round > maxRounds) {
             round = maxRounds
             finish()
             return
         }
-        if (current == HUMAN) note("Round $round of $maxRounds. Your turn.")
+        if (current == HUMAN) note(
+            "${roundText()}. Your turn." + if (endless && round > BOOM_START) " Boom! Rents are up to ${(boom() * 100).roundToInt()}%." else ""
+        )
         builtThisTurn = false
+        builtLot = -1
         phase = ROLL
         wait = AI_THINK
     }
@@ -704,7 +728,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
                         price(s) * 0.25f + (if (wouldComplete(p, s)) 120f else 0f) +
                             (if (owner[partner(s)] >= 0 && owner[partner(s)] != p) 30f else 0f)
                     o < 0 -> 0f
-                    o == p -> if (level[s] < MAX_LEVEL && cash[p] >= landingCost(s)) 30f + landingCost(s) else 0f
+                    o == p -> if (upgradable(p, s) && cash[p] >= landingCost(s)) 30f + landingCost(s) else 0f
                     shield[p] -> 0f
                     else -> -rent(s).toFloat() * 1.2f
                 }
@@ -737,11 +761,11 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
 
     /** Upgrading on landing, at half price. */
     fun wantsToUpgrade(p: Int, s: Int): Boolean =
-        owner[s] == p && level[s] < MAX_LEVEL && cash[p] - landingCost(s) >= UPGRADE_RESERVE[p] / 2
+        upgradable(p, s) && cash[p] - landingCost(s) >= UPGRADE_RESERVE[p] / 2
 
     /** Building at full price before rolling. */
     fun wantsToBuild(p: Int, s: Int): Boolean =
-        owner[s] == p && level[s] < MAX_LEVEL && cash[p] - upgradeCost(s) >= UPGRADE_RESERVE[p]
+        upgradable(p, s) && cash[p] - upgradeCost(s) >= UPGRADE_RESERVE[p]
 
     /** Lets AI [p] offer to buy a lot of yours that would finish one of its districts. */
     private fun makeOffer(p: Int): Boolean {
@@ -770,7 +794,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         out.int(SAVE_VERSION)
         out.int(players); out.int(maxRounds); out.int(phase); out.int(current); out.int(round)
         out.int(dieA); out.int(dieB); out.int(pot); out.int(stepsLeft); out.int(moveDir)
-        out.float(hop); out.float(wait); out.bool(fast); out.bool(builtThisTurn)
+        out.float(hop); out.float(wait); out.bool(fast); out.bool(builtThisTurn); out.bool(setsOnly)
         out.int(card); out.int(cardValue); out.int(pendingMove); out.int(offerLot); out.int(offerPrice)
         for (p in 0 until MAX_PLAYERS) {
             out.int(cash[p]); out.int(pos[p]); out.bool(this.out[p]); out.bool(shield[p]); out.int(lastOffer[p]); out.int(steer[p])
@@ -784,6 +808,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         phase = input.int(); current = input.int(); round = input.int()
         dieA = input.int(); dieB = input.int(); pot = input.int(); stepsLeft = input.int(); moveDir = input.int()
         hop = input.float(); wait = input.float(); fast = input.bool(); builtThisTurn = input.bool()
+        val sets = input.bool()
         card = input.int(); cardValue = input.int(); pendingMove = input.int(); offerLot = input.int(); offerPrice = input.int()
         for (p in 0 until MAX_PLAYERS) {
             cash[p] = input.int(); pos[p] = input.int(); out[p] = input.bool(); shield[p] = input.bool(); lastOffer[p] = input.int(); steer[p] = input.int()
@@ -791,6 +816,11 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         for (s in 0 until SIZE) { owner[s] = input.int(); level[s] = input.int() }
         log.clear()
         fx.clear()
-        note(if (phase == SETUP) "Pick your rivals and game length." else "Welcome back. Round $round of $maxRounds.")
+        // setsOnly can only be changed during setup, so set it while that's still true.
+        val loadedPhase = phase
+        phase = SETUP
+        setsOnly = sets
+        phase = loadedPhase
+        note(if (phase == SETUP) "Pick your rivals and game length." else "Welcome back. ${roundText()}.")
     }
 }
