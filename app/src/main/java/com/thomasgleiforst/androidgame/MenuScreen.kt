@@ -70,7 +70,13 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
 }
 
 @Composable
-fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit, onShareAll: () -> Unit) {
+fun MenuScreen(
+    inProgress: (Game) -> Boolean,
+    onPlay: (Game) -> Unit,
+    onShareAll: () -> Unit,
+    /** Opens the dev tools; null hides the button (release builds). */
+    onDevTools: (() -> Unit)? = null,
+) {
     val scores = rememberHighScores()
     Box(
         Modifier
@@ -133,6 +139,11 @@ fun MenuScreen(inProgress: (Game) -> Boolean, onPlay: (Game) -> Unit, onShareAll
                             if (solved > 0) Text("Zen: $solved boards solved", color = Color(0xFF90A4AE), fontSize = 13.sp)
                         }
                     }
+                }
+            }
+            if (onDevTools != null) {
+                OutlinedButton(onClick = onDevTools) {
+                    Text("Dev tools: reset scores and coins", color = Color(0xFF90A4AE))
                 }
             }
         }

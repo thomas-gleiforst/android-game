@@ -20,6 +20,9 @@ class HighScores(context: Context) {
         }
         return best
     }
+
+    /** Forgets the best for [key]. For testing in debug builds. */
+    fun reset(key: String) = prefs.edit().remove(key).apply()
 }
 
 @Composable

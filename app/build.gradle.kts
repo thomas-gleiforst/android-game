@@ -42,6 +42,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // BuildConfig.DEBUG shows the dev tools in debug builds (every CI build) only.
+        buildConfig = true
     }
 }
 
