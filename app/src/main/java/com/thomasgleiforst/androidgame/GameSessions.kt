@@ -11,6 +11,7 @@ import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.towers.TowersState
+import kotlin.random.Random
 
 /**
  * Holds each game's state for the life of the activity, so going to the menu and back
@@ -33,13 +34,13 @@ class GameSessions(context: Context) {
     private fun get(game: Game): SavableGame = live.getOrPut(game) {
         val state = when (game) {
             Game.HILL_RIDER -> HillRiderState()
-            Game.DROP_MERGE -> MergeBoard()
-            Game.TINY_TOWERS -> TowersState()
-            Game.DODGE -> DodgeState()
-            Game.CASCADE -> CascadeState()
-            Game.OVERFLOW -> OverflowState()
-            Game.LUMEN -> LumenState()
-            Game.BOOMTOWN -> BoomtownState()
+            Game.DROP_MERGE -> MergeBoard(random = freshRandom())
+            Game.TINY_TOWERS -> TowersState(freshRandom())
+            Game.DODGE -> DodgeState(freshRandom())
+            Game.CASCADE -> CascadeState(freshRandom())
+            Game.OVERFLOW -> OverflowState(freshRandom())
+            Game.LUMEN -> LumenState(freshRandom())
+            Game.BOOMTOWN -> BoomtownState(freshRandom())
         }
         prefs.getString(game.name, null)?.let {
             if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")
@@ -48,6 +49,13 @@ class GameSessions(context: Context) {
         if (state.hasProgress) state.paused = true
         state
     }
+
+    /**
+     * A random source seeded from the clock. Kotlin's Random.Default on Android can hand every
+     * app launch the same sequence (its seed is set once in the shared system process), which
+     * made Boomtown open with the same dice rolls every time.
+     */
+    private fun freshRandom() = Random(System.nanoTime() xor (System.currentTimeMillis() shl 20))
 
     /** The live state of [game], or null if it hasn't been opened since the app started. */
     fun liveState(game: Game): SavableGame? = live[game]
