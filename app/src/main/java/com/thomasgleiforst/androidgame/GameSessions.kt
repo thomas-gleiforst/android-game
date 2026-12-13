@@ -1,6 +1,7 @@
 package com.thomasgleiforst.androidgame
 
 import android.content.Context
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState
 import com.thomasgleiforst.androidgame.cascade.CascadeState
 import com.thomasgleiforst.androidgame.common.GameLog
 import com.thomasgleiforst.androidgame.common.SavableGame
@@ -27,6 +28,7 @@ class GameSessions(context: Context) {
     val cascade get() = get(Game.CASCADE) as CascadeState
     val overflow get() = get(Game.OVERFLOW) as OverflowState
     val lumen get() = get(Game.LUMEN) as LumenState
+    val boomtown get() = get(Game.BOOMTOWN) as BoomtownState
 
     private fun get(game: Game): SavableGame = live.getOrPut(game) {
         val state = when (game) {
@@ -37,6 +39,7 @@ class GameSessions(context: Context) {
             Game.CASCADE -> CascadeState()
             Game.OVERFLOW -> OverflowState()
             Game.LUMEN -> LumenState()
+            Game.BOOMTOWN -> BoomtownState()
         }
         prefs.getString(game.name, null)?.let {
             if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")

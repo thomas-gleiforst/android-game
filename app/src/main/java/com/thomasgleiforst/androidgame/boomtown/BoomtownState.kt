@@ -1,0 +1,732 @@
+package com.thomasgleiforst.androidgame.boomtown
+
+import com.thomasgleiforst.androidgame.common.SavableGame
+import com.thomasgleiforst.androidgame.common.SaveReader
+import com.thomasgleiforst.androidgame.common.SaveWriter
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.random.Random
+
+/**
+ * Boomtown: a short property game against 1 to 3 AI rivals.
+ *
+ * Twenty spaces in a loop. Each turn you roll two dice and move their total, or spend a steer
+ * token to move by just one of the dice instead (land right on Start or the Café for another).
+ * Landing on a lot for sale lets you buy it; landing on someone
+ * else's lot costs rent; landing on your own lot lets you upgrade it (up to 3 levels), so no
+ * house juggling. Owning both lots of a district doubles their rent.
+ *
+ * Before rolling you can tap a rival's lot to get a price for it and buy it outright, and rivals
+ * will sometimes offer to buy one of yours. Running out of cash sells upgrades and then lots back
+ * to the bank at half price; anyone who still can't pay is out.
+ *
+ * The game ends after a set number of rounds (or when you're out, or every rival is). Whoever has
+ * the highest net worth (cash plus what their lots and upgrades cost) wins. Your net worth is
+ * your score.
+ */
+class BoomtownState(private val random: Random = Random.Default) : SavableGame {
+
+    companion object {
+        const val SIZE = 20
+        const val HUMAN = 0
+        const val MAX_PLAYERS = 4
+        const val MAX_LEVEL = 3
+        const val START_CASH = 1000
+        const val PAYDAY = 100
+        const val TAX = 75
+        const val STORM_PER_LEVEL = 25
+        const val PARTY = 25
+        const val POT_SEED = 50
+        /** Seconds per space while a token moves. */
+        const val HOP_TIME = 0.17f
+        /** How long an AI waits before each decision, so you can follow it. */
+        const val AI_THINK = 0.75f
+        /** Pause after a turn so its result can be read. */
+        const val END_PAUSE = 0.55f
+        /** An AI makes at most one offer per this many rounds. */
+        const val OFFER_GAP = 3
+        const val START_STEER = 2
+        const val MAX_STEER = 3
+        /** How much better a one-die move must look before an AI spends a steer token on it. */
+        private const val STEER_WORTH = 70f
+        const val WINS_KEY = "BOOMTOWN_WINS"
+        private const val SAVE_VERSION = 1
+
+        const val START = 0
+        const val LOT = 1
+        const val EVENT = 2
+        const val TAX_SPACE = 3
+        const val CAFE = 4
+        const val JACKPOT = 5
+        const val STORM = 6
+        const val PARTY_SPACE = 7
+
+        // Phases.
+        const val SETUP = 0
+        const val ROLL = 1
+        const val CHOOSE = 2
+        const val MOVING = 3
+        const val BUY = 4
+        const val UPGRADE = 5
+        const val CARD = 6
+        const val OFFER = 7
+        const val END = 8
+        const val OVER = 9
+
+        private const val BANK = -1
+        private const val POT = -2
+
+        val KIND = intArrayOf(
+            START, LOT, LOT, EVENT, LOT, CAFE, LOT, TAX_SPACE, LOT, LOT,
+            JACKPOT, LOT, EVENT, LOT, LOT, STORM, LOT, PARTY_SPACE, LOT, LOT,
+        )
+        val DISTRICT = intArrayOf(
+            -1, 0, 0, -1, 1, -1, 1, -1, 2, 2,
+            -1, 3, -1, 3, 4, -1, 4, -1, 5, 5,
+        )
+        val NAMES = arrayOf(
+            "Start", "Puddle Lane", "Frog Pond", "Surprise", "Brine Street",
+            "Café", "Gherkin Square", "Parking Fine", "Cog Alley", "Flour Yard",
+            "Jackpot", "Arcade Avenue", "Surprise", "Disco Court", "Pier Nine",
+            "Storm", "Lighthouse", "Block Party", "Sky Tower", "Penthouse",
+        )
+        val DISTRICT_NAMES = arrayOf("Mudflats", "Pickle Row", "Old Mill", "Neon Strip", "Harbour", "Skyline")
+        val DISTRICT_PRICE = intArrayOf(60, 90, 120, 160, 200, 260)
+        val LEVEL_MULT = intArrayOf(1, 4, 9, 16)
+        val ROUND_CHOICES = intArrayOf(10, 15, 20)
+
+        val PLAYER_NAMES = arrayOf("You", "Penny", "Rex", "Juno")
+        /** What each player tries to keep in hand: Penny is careful, Rex buys anything, Juno builds. */
+        val BUY_RESERVE = intArrayOf(150, 300, 40, 150)
+        val UPGRADE_RESERVE = intArrayOf(200, 400, 220, 60)
+        /** How greedy each rival is when you ask to buy one of their lots. */
+        val GREED = floatArrayOf(0f, 0.25f, -0.15f, 0f)
+        val STYLE = arrayOf("", "careful saver", "buys everything", "loves building")
+
+        fun price(space: Int) = if (KIND[space] == LOT) DISTRICT_PRICE[DISTRICT[space]] else 0
+        fun upgradeCost(space: Int) = price(space) / 2
+        fun baseRent(space: Int) = (price(space) * 0.3f / 5f).roundToInt() * 5
+        /** The other lot of [space]'s district. */
+        fun partner(space: Int): Int {
+            val d = DISTRICT[space]
+            return (0 until SIZE).first { it != space && DISTRICT[it] == d }
+        }
+        private fun round10(v: Float) = (v / 10f).roundToInt() * 10
+
+        // Surprise cards.
+        const val CARD_VIRAL = 0
+        const val CARD_POTHOLE = 1
+        const val CARD_TAILWIND = 2
+        const val CARD_WALLET = 3
+        const val CARD_GARAGE_SALE = 4
+        const val CARD_INSPECTOR = 5
+        const val CARD_HANDY = 6
+        const val CARD_TAXI = 7
+        const val CARD_SHIELD = 8
+        const val CARD_SCRATCH = 9
+        const val CARD_COUNT = 10
+    }
+
+    // Players.
+    var players = 3; private set
+    var maxRounds = 15; private set
+    val cash = IntArray(MAX_PLAYERS)
+    val pos = IntArray(MAX_PLAYERS)
+    val out = BooleanArray(MAX_PLAYERS)
+    /** Waives the next rent this player would pay. */
+    val shield = BooleanArray(MAX_PLAYERS)
+    /** Steer tokens: each lets you move by one die instead of the total. */
+    val steer = IntArray(MAX_PLAYERS)
+    private val lastOffer = IntArray(MAX_PLAYERS) { -99 }
+
+    // Board.
+    val owner = IntArray(SIZE) { -1 }
+    val level = IntArray(SIZE)
+
+    // Turn.
+    var phase = SETUP; private set
+    var current = HUMAN; private set
+    var round = 1; private set
+    var dieA = 0; private set
+    var dieB = 0; private set
+    var pot = POT_SEED; private set
+    /** Spaces left to move, and which way (1 or -1). */
+    var stepsLeft = 0; private set
+    private var moveDir = 1
+    private var hop = 0f
+    private var wait = 0f
+    /** Moves the AI speed up. */
+    var fast = false
+
+    // The Surprise card on show, and what it was worth.
+    var card = -1; private set
+    var cardValue = 0; private set
+    private var pendingMove = 0
+
+    // A rival's offer for one of your lots.
+    var offerLot = -1; private set
+    var offerPrice = 0; private set
+
+    /** Newest first. Not saved. */
+    val log = ArrayDeque<String>()
+
+    override val isGameOver get() = phase == OVER
+    override val hasProgress get() = phase != SETUP
+    override var paused = false
+
+    init { reset() }
+
+    override fun reset() {
+        phase = SETUP
+        paused = false
+        current = HUMAN
+        round = 1
+        pot = POT_SEED
+        dieA = 0; dieB = 0
+        stepsLeft = 0; moveDir = 1; hop = 0f; wait = 0f
+        card = -1; cardValue = 0; pendingMove = 0
+        offerLot = -1; offerPrice = 0
+        for (p in 0 until MAX_PLAYERS) {
+            cash[p] = START_CASH
+            pos[p] = 0
+            out[p] = p >= players
+            shield[p] = false
+            steer[p] = START_STEER
+            lastOffer[p] = -99
+        }
+        owner.fill(-1)
+        level.fill(0)
+        log.clear()
+    }
+
+    // ---- Setup ----
+
+    /** Picks 1 to 3 rivals. Only before the game starts. */
+    fun setRivals(n: Int) {
+        if (phase != SETUP) return
+        players = n.coerceIn(1, MAX_PLAYERS - 1) + 1
+        for (p in 0 until MAX_PLAYERS) out[p] = p >= players
+    }
+
+    fun setRounds(n: Int) {
+        if (phase == SETUP) maxRounds = n.coerceIn(3, 50)
+    }
+
+    fun start() {
+        if (phase != SETUP) return
+        reset()
+        note("Round 1 of $maxRounds. Your turn first.")
+        phase = ROLL
+    }
+
+    // ---- Facts ----
+
+    val isHumanTurn get() = current == HUMAN && phase != SETUP && phase != OVER
+
+    fun rent(space: Int): Int {
+        val o = owner[space]
+        if (o < 0) return 0
+        val set = if (owner[partner(space)] == o) 2 else 1
+        return baseRent(space) * LEVEL_MULT[level[space]] * set
+    }
+
+    /** Rent this lot would charge if [player] owned it at [lvl]. */
+    fun rentAt(space: Int, lvl: Int, player: Int): Int {
+        val set = if (owner[partner(space)] == player) 2 else 1
+        return baseRent(space) * LEVEL_MULT[lvl] * set
+    }
+
+    fun ownsDistrict(player: Int, space: Int) = owner[space] == player && owner[partner(space)] == player
+    fun wouldComplete(player: Int, space: Int) = owner[partner(space)] == player
+    fun lotValue(space: Int) = price(space) + level[space] * upgradeCost(space)
+    fun lotsOf(player: Int) = (0 until SIZE).filter { owner[it] == player }
+    fun netWorth(player: Int) = if (out[player] && player < players) 0 else cash[player] + lotsOf(player).sumOf { lotValue(it) }
+    fun upgradesOf(player: Int) = lotsOf(player).sumOf { level[it] }
+    fun alive() = (0 until players).filter { !out[it] }
+
+    /** Players in finishing order, best first. */
+    fun standings(): List<Int> = (0 until players).sortedWith(
+        compareByDescending<Int> { if (out[it]) -1 else netWorth(it) }.thenBy { it }
+    )
+
+    val humanWon get() = phase == OVER && !out[HUMAN] && standings().first() == HUMAN
+
+    /** The distances you can pick from after a roll: the total, plus each die if you have a steer token. */
+    fun moveOptions(): List<Int> = when {
+        dieA == 0 -> emptyList()
+        steer[current] > 0 -> listOf(dieA, dieB, dieA + dieB).distinct().sorted()
+        else -> listOf(dieA + dieB)
+    }
+
+    /** Whether moving [steps] would use up a steer token. */
+    fun usesSteer(steps: Int) = steps != dieA + dieB
+
+    fun destination(player: Int, steps: Int) = (pos[player] + steps).mod(SIZE)
+
+    // ---- Player actions ----
+
+    fun roll() {
+        if (phase != ROLL) return
+        dieA = random.nextInt(1, 7)
+        dieB = random.nextInt(1, 7)
+        note("${name(current)} rolled $dieA and $dieB.")
+        phase = CHOOSE
+        wait = AI_THINK
+    }
+
+    fun choose(steps: Int) {
+        if (phase != CHOOSE || steps !in moveOptions()) return
+        if (usesSteer(steps)) {
+            steer[current]--
+            note("${name(current)} steered: moving $steps instead of ${dieA + dieB}.")
+        }
+        startMove(steps)
+    }
+
+    /** Buys the lot you're on. */
+    fun buy() {
+        if (phase != BUY) return
+        val s = pos[current]
+        if (owner[s] < 0 && cash[current] >= price(s)) {
+            cash[current] -= price(s)
+            owner[s] = current
+            note(
+                "${name(current)} bought ${NAMES[s]} for \$${price(s)}." +
+                    if (ownsDistrict(current, s)) " That's all of ${DISTRICT_NAMES[DISTRICT[s]]}: rent doubled!" else ""
+            )
+        }
+        endTurn()
+    }
+
+    fun upgrade() {
+        if (phase != UPGRADE) return
+        val s = pos[current]
+        if (owner[s] == current && level[s] < MAX_LEVEL && cash[current] >= upgradeCost(s)) {
+            cash[current] -= upgradeCost(s)
+            level[s]++
+            note("${name(current)} upgraded ${NAMES[s]} to level ${level[s]}. Rent is now \$${rent(s)}.")
+        }
+        endTurn()
+    }
+
+    /** Passes on buying or upgrading. */
+    fun pass() {
+        if (phase == BUY || phase == UPGRADE) endTurn()
+    }
+
+    fun dismissCard() {
+        if (phase != CARD) return
+        card = -1
+        if (pendingMove != 0) {
+            val m = pendingMove
+            pendingMove = 0
+            startMove(m)
+        } else endTurn()
+    }
+
+    fun acceptOffer() {
+        if (phase != OFFER) return
+        val buyer = current
+        if (owner[offerLot] == HUMAN && cash[buyer] >= offerPrice) {
+            cash[buyer] -= offerPrice
+            cash[HUMAN] += offerPrice
+            owner[offerLot] = buyer
+            note("You sold ${NAMES[offerLot]} to ${name(buyer)} for \$$offerPrice.")
+        }
+        closeOffer()
+    }
+
+    fun declineOffer() {
+        if (phase != OFFER) return
+        note("You turned down ${name(current)}'s offer for ${NAMES[offerLot]}.")
+        closeOffer()
+    }
+
+    private fun closeOffer() {
+        offerLot = -1
+        offerPrice = 0
+        phase = ROLL
+        wait = AI_THINK
+    }
+
+    /**
+     * What the owner of a rival's lot wants for it, or null if it isn't for sale to you.
+     * Rivals ask more for a lot that would finish your district, and much more to break up theirs.
+     */
+    fun quote(space: Int): Int? {
+        val o = owner[space]
+        if (o <= HUMAN || KIND[space] != LOT) return null
+        var f = 1.6f + GREED[o]
+        if (ownsDistrict(o, space)) f = 3.2f + GREED[o]
+        else if (wouldComplete(HUMAN, space)) f = 2.3f + GREED[o]
+        return round10(lotValue(space) * f)
+    }
+
+    /** Whether you can buy [space] from its owner right now. */
+    fun canBuyOut(space: Int): Boolean {
+        val q = quote(space) ?: return false
+        return current == HUMAN && phase == ROLL && cash[HUMAN] >= q
+    }
+
+    fun buyOut(space: Int) {
+        if (!canBuyOut(space)) return
+        val q = quote(space)!!
+        val o = owner[space]
+        cash[HUMAN] -= q
+        cash[o] += q
+        owner[space] = HUMAN
+        note(
+            "You bought ${NAMES[space]} from ${name(o)} for \$$q." +
+                if (ownsDistrict(HUMAN, space)) " ${DISTRICT_NAMES[DISTRICT[space]]} is all yours!" else ""
+        )
+    }
+
+    // ---- Game loop ----
+
+    fun update(dt: Float) {
+        if (paused || phase == SETUP || phase == OVER) return
+        val t = dt * if (fast) 2.5f else 1f
+        if (phase == MOVING) {
+            hop += t
+            while (hop >= HOP_TIME && phase == MOVING) {
+                hop -= HOP_TIME
+                step()
+            }
+            return
+        }
+        if (phase == OFFER) return // Waits for you.
+        if (current != HUMAN || phase == END) {
+            wait -= t
+            if (wait <= 0f) aiStep()
+        }
+    }
+
+    /** Runs the whole of the current AI decision straight away. For tests and bots. */
+    fun aiStep() {
+        val p = current
+        when (phase) {
+            ROLL -> {
+                if (p != HUMAN && makeOffer(p)) return
+                roll()
+            }
+            CHOOSE -> choose(bestMove(p))
+            BUY -> if (wantsToBuy(p, pos[p])) buy() else {
+                note("${name(p)} passed on ${NAMES[pos[p]]}.")
+                endTurn()
+            }
+            UPGRADE -> if (wantsToUpgrade(p, pos[p])) upgrade() else endTurn()
+            CARD -> dismissCard()
+            END -> nextTurn()
+        }
+    }
+
+    private fun startMove(steps: Int) {
+        stepsLeft = kotlin.math.abs(steps)
+        moveDir = if (steps < 0) -1 else 1
+        hop = 0f
+        phase = MOVING
+    }
+
+    private fun step() {
+        val p = current
+        pos[p] = (pos[p] + moveDir).mod(SIZE)
+        stepsLeft--
+        if (pos[p] == 0 && moveDir > 0) {
+            cash[p] += PAYDAY
+            note("${name(p)} passed Start: +\$$PAYDAY payday.")
+        }
+        if (stepsLeft <= 0) land()
+    }
+
+    private fun land() {
+        val p = current
+        val s = pos[p]
+        wait = AI_THINK
+        when (KIND[s]) {
+            LOT -> {
+                val o = owner[s]
+                when {
+                    o < 0 && cash[p] >= price(s) -> phase = BUY
+                    o < 0 -> {
+                        note("${name(p)} can't afford ${NAMES[s]} (\$${price(s)}).")
+                        endTurn()
+                    }
+                    o == p && level[s] < MAX_LEVEL && cash[p] >= upgradeCost(s) -> phase = UPGRADE
+                    o == p -> endTurn()
+                    else -> {
+                        val r = rent(s)
+                        if (shield[p]) {
+                            shield[p] = false
+                            note("${name(p)}'s rent shield blocked \$$r rent to ${name(o)}.")
+                        } else {
+                            note("${name(p)} paid ${name(o)} \$$r rent for ${NAMES[s]}.")
+                            pay(p, o, r)
+                        }
+                        endTurn()
+                    }
+                }
+            }
+            EVENT -> drawCard()
+            TAX_SPACE -> {
+                note("${name(p)} got a parking fine: \$$TAX into the jackpot.")
+                pay(p, POT, TAX)
+                endTurn()
+            }
+            JACKPOT -> {
+                note("${name(p)} won the jackpot: \$$pot!")
+                cash[p] += pot
+                pot = POT_SEED
+                endTurn()
+            }
+            STORM -> {
+                val bill = STORM_PER_LEVEL * upgradesOf(p)
+                if (bill > 0) {
+                    note("Storm damage! ${name(p)} paid \$$bill in repairs.")
+                    pay(p, POT, bill)
+                } else note("A storm rolls past ${name(p)}. Nothing to repair.")
+                endTurn()
+            }
+            PARTY_SPACE -> {
+                note("${name(p)} threw a block party: \$$PARTY from everyone.")
+                for (o in alive()) if (o != p) pay(o, p, PARTY)
+                endTurn()
+            }
+            else -> {
+                // Start and the Café hand out steer tokens.
+                if (steer[p] < MAX_STEER) {
+                    steer[p]++
+                    note("${name(p)} ${if (s == 0) "landed on Start" else "stopped for a coffee"} and got a steer token.")
+                } else if (s != 0) note("${name(p)} stopped for a coffee.")
+                endTurn()
+            }
+        }
+    }
+
+    private fun drawCard() {
+        val p = current
+        card = random.nextInt(CARD_COUNT)
+        cardValue = 0
+        pendingMove = 0
+        when (card) {
+            CARD_VIRAL -> { cardValue = 100; cash[p] += 100 }
+            CARD_POTHOLE -> { cardValue = 50; pay(p, POT, 50) }
+            CARD_TAILWIND -> pendingMove = 3
+            CARD_WALLET -> pendingMove = -2
+            CARD_GARAGE_SALE -> { cardValue = 20; for (o in alive()) if (o != p) pay(o, p, 20) }
+            CARD_INSPECTOR -> { cardValue = 20 * upgradesOf(p); pay(p, POT, cardValue) }
+            CARD_HANDY -> {
+                val lot = lotsOf(p).filter { level[it] < MAX_LEVEL }.minByOrNull { price(it) }
+                if (lot != null) { level[lot]++; cardValue = lot } else { cardValue = -1; cash[p] += 50 }
+            }
+            CARD_TAXI -> pendingMove = SIZE - pos[p]
+            CARD_SHIELD -> shield[p] = true
+            CARD_SCRATCH -> { cardValue = 10 * random.nextInt(1, 21); cash[p] += cardValue }
+        }
+        note("${name(p)} drew a Surprise: ${cardTitle()}.")
+        if (phase == OVER) return
+        phase = CARD
+        wait = AI_THINK * 1.6f
+    }
+
+    fun cardTitle(): String = when (card) {
+        CARD_VIRAL -> "Food truck goes viral"
+        CARD_POTHOLE -> "Pothole repairs"
+        CARD_TAILWIND -> "Tailwind"
+        CARD_WALLET -> "Forgot your wallet"
+        CARD_GARAGE_SALE -> "Garage sale"
+        CARD_INSPECTOR -> "Inspector visit"
+        CARD_HANDY -> "Handy neighbour"
+        CARD_TAXI -> "Taxi!"
+        CARD_SHIELD -> "Rent shield"
+        CARD_SCRATCH -> "Scratch card"
+        else -> ""
+    }
+
+    fun cardText(): String = when (card) {
+        CARD_VIRAL -> "Everyone wants a taco. Collect \$100."
+        CARD_POTHOLE -> "Pay \$50 into the jackpot."
+        CARD_TAILWIND -> "Whoosh. Move forward 3 spaces."
+        CARD_WALLET -> "Head back 2 spaces to fetch it."
+        CARD_GARAGE_SALE -> "Every other player buys some junk: collect \$20 from each."
+        CARD_INSPECTOR -> if (cardValue > 0) "Pay \$20 per upgrade you own: \$$cardValue." else "Nothing to inspect. You pay nothing."
+        CARD_HANDY -> if (cardValue >= 0) "Free upgrade on ${NAMES[cardValue]}." else "Nothing to fix up, so they leave you \$50."
+        CARD_TAXI -> "Ride straight to Start and collect your payday."
+        CARD_SHIELD -> "The next rent you'd pay is waived."
+        CARD_SCRATCH -> "You scratch... and win \$$cardValue!"
+        else -> ""
+    }
+
+    private fun endTurn() {
+        if (phase == OVER) return
+        phase = END
+        wait = END_PAUSE
+    }
+
+    private fun nextTurn() {
+        dieA = 0; dieB = 0
+        if (out[HUMAN] || (1 until players).all { out[it] }) { finish(); return }
+        do {
+            current = (current + 1) % players
+            if (current == HUMAN) round++
+        } while (out[current])
+        if (round > maxRounds) {
+            round = maxRounds
+            finish()
+            return
+        }
+        if (current == HUMAN) note("Round $round of $maxRounds. Your turn.")
+        phase = ROLL
+        wait = AI_THINK
+    }
+
+    private fun finish() {
+        phase = OVER
+        val first = standings().first()
+        note(
+            when {
+                out[HUMAN] -> "You went broke. ${name(first)} wins."
+                first == HUMAN -> "You win with \$${netWorth(HUMAN)}!"
+                else -> "${name(first)} wins with \$${netWorth(first)}."
+            }
+        )
+    }
+
+    // ---- Money ----
+
+    private fun pay(from: Int, to: Int, amount: Int) {
+        if (amount <= 0) return
+        raise(from, amount)
+        val paid = min(cash[from], amount)
+        cash[from] -= paid
+        when {
+            to >= 0 -> cash[to] += paid
+            to == POT -> pot += paid
+        }
+        if (paid < amount) goBroke(from)
+    }
+
+    /** Sells upgrades, then lots, back to the bank at half price until [p] has [amount]. */
+    private fun raise(p: Int, amount: Int) {
+        while (cash[p] < amount) {
+            val lots = lotsOf(p)
+            if (lots.isEmpty()) return
+            val up = lots.filter { level[it] > 0 }.minByOrNull { upgradeCost(it) }
+            if (up != null) {
+                level[up]--
+                cash[p] += upgradeCost(up) / 2
+                note("${name(p)} sold an upgrade on ${NAMES[up]} for \$${upgradeCost(up) / 2}.")
+            } else {
+                val lot = lots.minBy { price(it) }
+                owner[lot] = -1
+                cash[p] += price(lot) / 2
+                note("${name(p)} sold ${NAMES[lot]} to the bank for \$${price(lot) / 2}.")
+            }
+        }
+    }
+
+    private fun goBroke(p: Int) {
+        out[p] = true
+        cash[p] = 0
+        for (s in 0 until SIZE) if (owner[s] == p) { owner[s] = -1; level[s] = 0 }
+        note("${name(p)} is broke and out of the game!")
+        if (p == HUMAN || alive().size <= 1) finish()
+    }
+
+    // ---- AI ----
+
+    /** How good landing [steps] ahead would be for [p]. */
+    fun moveScore(p: Int, steps: Int): Float {
+        val s = destination(p, steps)
+        var score = if (pos[p] + steps >= SIZE) PAYDAY.toFloat() else 0f
+        score += when (KIND[s]) {
+            LOT -> {
+                val o = owner[s]
+                when {
+                    o < 0 && cash[p] >= price(s) ->
+                        price(s) * 0.25f + (if (wouldComplete(p, s)) 120f else 0f) +
+                            (if (owner[partner(s)] >= 0 && owner[partner(s)] != p) 30f else 0f)
+                    o < 0 -> 0f
+                    o == p -> if (level[s] < MAX_LEVEL && cash[p] >= upgradeCost(s)) 40f + rentAt(s, level[s] + 1, p) * 0.3f else 0f
+                    shield[p] -> 0f
+                    else -> -rent(s).toFloat() * 1.2f
+                }
+            }
+            JACKPOT -> pot.toFloat()
+            TAX_SPACE -> -TAX.toFloat()
+            STORM -> -(STORM_PER_LEVEL * upgradesOf(p)).toFloat()
+            PARTY_SPACE -> PARTY * (alive().size - 1f)
+            EVENT -> 15f
+            else -> 0f
+        }
+        return score
+    }
+
+    fun bestMove(p: Int): Int {
+        val opts = moveOptions()
+        // Rex gambles a little; the others pick the best-looking space.
+        val noise = if (p == 2) 40f else 8f
+        val total = dieA + dieB
+        val best = opts.maxBy { moveScore(p, it) + random.nextFloat() * noise }
+        // Tokens are scarce: only steer when it's clearly worth it.
+        return if (best != total && moveScore(p, best) - moveScore(p, total) < STEER_WORTH) total else best
+    }
+
+    fun wantsToBuy(p: Int, s: Int): Boolean {
+        if (owner[s] >= 0 || cash[p] < price(s)) return false
+        val reserve = if (wouldComplete(p, s)) BUY_RESERVE[p] / 3 else BUY_RESERVE[p]
+        return cash[p] - price(s) >= reserve
+    }
+
+    fun wantsToUpgrade(p: Int, s: Int): Boolean =
+        owner[s] == p && level[s] < MAX_LEVEL && cash[p] - upgradeCost(s) >= UPGRADE_RESERVE[p]
+
+    /** Lets AI [p] offer to buy a lot of yours that would finish one of its districts. */
+    private fun makeOffer(p: Int): Boolean {
+        if (round - lastOffer[p] < OFFER_GAP) return false
+        val wanted = lotsOf(HUMAN).filter { wouldComplete(p, it) }.maxByOrNull { price(it) } ?: return false
+        val price = round10(lotValue(wanted) * (1.7f - GREED[p]))
+        if (cash[p] - price < BUY_RESERVE[p] / 2) return false
+        lastOffer[p] = round
+        offerLot = wanted
+        offerPrice = price
+        phase = OFFER
+        note("${name(p)} wants to buy ${NAMES[wanted]} from you for \$$price.")
+        return true
+    }
+
+    fun name(p: Int) = PLAYER_NAMES[p]
+
+    private fun note(text: String) {
+        log.addFirst(text)
+        while (log.size > 30) log.removeLast()
+    }
+
+    // ---- Saving ----
+
+    override fun save(out: SaveWriter) {
+        out.int(SAVE_VERSION)
+        out.int(players); out.int(maxRounds); out.int(phase); out.int(current); out.int(round)
+        out.int(dieA); out.int(dieB); out.int(pot); out.int(stepsLeft); out.int(moveDir)
+        out.float(hop); out.float(wait); out.bool(fast)
+        out.int(card); out.int(cardValue); out.int(pendingMove); out.int(offerLot); out.int(offerPrice)
+        for (p in 0 until MAX_PLAYERS) {
+            out.int(cash[p]); out.int(pos[p]); out.bool(this.out[p]); out.bool(shield[p]); out.int(lastOffer[p]); out.int(steer[p])
+        }
+        for (s in 0 until SIZE) { out.int(owner[s]); out.int(level[s]) }
+    }
+
+    override fun load(input: SaveReader) {
+        check(input.int() == SAVE_VERSION) { "Old save" }
+        players = input.int().coerceIn(2, MAX_PLAYERS); maxRounds = input.int()
+        phase = input.int(); current = input.int(); round = input.int()
+        dieA = input.int(); dieB = input.int(); pot = input.int(); stepsLeft = input.int(); moveDir = input.int()
+        hop = input.float(); wait = input.float(); fast = input.bool()
+        card = input.int(); cardValue = input.int(); pendingMove = input.int(); offerLot = input.int(); offerPrice = input.int()
+        for (p in 0 until MAX_PLAYERS) {
+            cash[p] = input.int(); pos[p] = input.int(); out[p] = input.bool(); shield[p] = input.bool(); lastOffer[p] = input.int(); steer[p] = input.int()
+        }
+        for (s in 0 until SIZE) { owner[s] = input.int(); level[s] = input.int() }
+        log.clear()
+        note(if (phase == SETUP) "Pick your rivals and game length." else "Welcome back. Round $round of $maxRounds.")
+    }
+}

@@ -1,0 +1,181 @@
+package com.thomasgleiforst.androidgame.boomtown
+
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.BUY
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.CARD
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.CHOOSE
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.HUMAN
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.LOT
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.MOVING
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.OFFER
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.OVER
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.ROLL
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.SETUP
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.UPGRADE
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.random.Random
+
+class BoomtownStateTest {
+
+    /** Plays your turns the way the AI would, and turns down every offer. */
+    private fun playToEnd(game: BoomtownState, maxTicks: Int = 200_000) {
+        var ticks = 0
+        while (game.phase != OVER && ticks++ < maxTicks) {
+            if (game.phase == OFFER) { game.declineOffer(); continue }
+            if (game.current == HUMAN && game.phase != MOVING) game.aiStep()
+            else game.update(0.1f)
+        }
+    }
+
+    private fun newGame(seed: Int, rivals: Int = 3, rounds: Int = 15) = BoomtownState(Random(seed)).apply {
+        setRivals(rivals)
+        setRounds(rounds)
+        start()
+    }
+
+    @Test
+    fun boardHasSixDistrictsOfTwo() {
+        val lots = (0 until BoomtownState.SIZE).filter { BoomtownState.KIND[it] == LOT }
+        assertEquals(12, lots.size)
+        lots.forEach { assertEquals(BoomtownState.DISTRICT[it], BoomtownState.DISTRICT[BoomtownState.partner(it)]) }
+    }
+
+    @Test
+    fun gamesFinishWithinTheRoundLimit() {
+        repeat(40) { seed ->
+            val game = newGame(seed, rivals = 1 + seed % 3, rounds = BoomtownState.ROUND_CHOICES[seed % 3])
+            playToEnd(game)
+            assertEquals("seed $seed", OVER, game.phase)
+            assertTrue(game.round <= game.maxRounds)
+            // Money never goes negative and only live players own lots.
+            for (p in 0 until game.players) assertTrue(game.cash[p] >= 0)
+            for (s in 0 until BoomtownState.SIZE) {
+                val o = game.owner[s]
+                if (o >= 0) assertFalse(game.out[o])
+            }
+        }
+    }
+
+    @Test
+    fun balanceReport() {
+        var humanWins = 0
+        var broke = 0
+        var games = 0
+        val worth = mutableListOf<Int>()
+        val low = mutableListOf<Int>()
+        repeat(200) { seed ->
+            val game = newGame(1000 + seed, rivals = 3, rounds = 15)
+            playToEnd(game)
+            games++
+            if (game.humanWon) humanWins++
+            broke += (0 until game.players).count { game.out[it] }
+            worth += game.netWorth(HUMAN)
+            low += (0 until game.players).minOf { game.netWorth(it) }
+        }
+        println("Boomtown, 3 rivals, 15 rounds: bot won $humanWins/$games, players broke $broke, " +
+            "median net worth ${worth.sorted()[worth.size / 2]}, median poorest ${low.sorted()[low.size / 2]}")
+        // Four equal-ish players: the bot shouldn't win nearly always or nearly never.
+        assertTrue(humanWins in 20..120)
+    }
+
+    @Test
+    fun youPickOneDieOrTheSum() {
+        val game = newGame(3)
+        game.roll()
+        assertEquals(CHOOSE, game.phase)
+        val opts = game.moveOptions()
+        assertTrue(game.dieA in opts && game.dieB in opts && game.dieA + game.dieB in opts)
+        game.choose(99)
+        assertEquals(CHOOSE, game.phase)
+        game.choose(opts.first())
+        assertEquals(MOVING, game.phase)
+    }
+
+    @Test
+    fun buyingAndUpgradingAndRent() {
+        val game = newGame(5, rivals = 1)
+        // Walk to Puddle Lane (space 1) and buy it.
+        game.roll(); game.choose(game.moveOptions().first())
+        forceLand(game, 1)
+        assertEquals(BUY, game.phase)
+        game.buy()
+        assertEquals(HUMAN, game.owner[1])
+        assertEquals(BoomtownState.START_CASH - 60, game.cash[HUMAN])
+        assertEquals(BoomtownState.baseRent(1), game.rent(1))
+        game.owner[2] = HUMAN
+        assertEquals(BoomtownState.baseRent(1) * 2, game.rent(1))
+    }
+
+    @Test
+    fun landingOnYourOwnLotOffersAnUpgrade() {
+        val game = newGame(6, rivals = 1)
+        game.owner[1] = HUMAN
+        game.roll(); game.choose(game.moveOptions().first())
+        forceLand(game, 1)
+        assertEquals(UPGRADE, game.phase)
+        game.upgrade()
+        assertEquals(1, game.level[1])
+        assertEquals(BoomtownState.baseRent(1) * BoomtownState.LEVEL_MULT[1], game.rent(1))
+    }
+
+    @Test
+    fun buyingOutARival() {
+        val game = newGame(7, rivals = 2)
+        game.owner[8] = 1
+        val q = game.quote(8)!!
+        assertTrue(q > BoomtownState.price(8))
+        assertTrue(game.canBuyOut(8))
+        game.buyOut(8)
+        assertEquals(HUMAN, game.owner[8])
+        assertEquals(BoomtownState.START_CASH - q, game.cash[HUMAN])
+        assertEquals(BoomtownState.START_CASH + q, game.cash[1])
+        // A rival asks a lot more to break up a full district.
+        game.owner[11] = 2; game.owner[13] = 2
+        assertTrue(game.quote(11)!! >= BoomtownState.price(11) * 3)
+    }
+
+    @Test
+    fun saveAndLoadRestoresTheGame() {
+        val game = newGame(9)
+        repeat(300) { if (game.phase == OFFER) game.declineOffer() else if (game.current == HUMAN && game.phase != MOVING) game.aiStep() else game.update(0.1f) }
+        val copy = BoomtownState(Random(1))
+        assertTrue(copy.loadFromString(game.saveToString()))
+        assertEquals(game.saveToString(), copy.saveToString())
+        assertTrue(copy.hasProgress)
+    }
+
+    @Test
+    fun setupIsNotProgress() {
+        val game = BoomtownState()
+        assertEquals(SETUP, game.phase)
+        assertFalse(game.hasProgress)
+        game.setRivals(2)
+        game.start()
+        assertEquals(ROLL, game.phase)
+        assertEquals(3, game.players)
+    }
+
+    @Test
+    fun cardsResolve() {
+        // Drawing many cards never leaves the game stuck.
+        val game = newGame(11)
+        var cards = 0
+        var ticks = 0
+        while (game.phase != OVER && ticks++ < 100_000) {
+            if (game.phase == CARD) cards++
+            if (game.phase == OFFER) game.declineOffer()
+            else if (game.current == HUMAN && game.phase != MOVING) game.aiStep() else game.update(0.1f)
+        }
+        assertTrue(cards > 0)
+    }
+
+    /** Puts the mover one space before [space] with one step to go, then lets it land. */
+    private fun forceLand(game: BoomtownState, space: Int) {
+        game.pos[game.current] = (space - 1).mod(BoomtownState.SIZE)
+        val f = BoomtownState::class.java.getDeclaredField("stepsLeft").apply { isAccessible = true }
+        f.setInt(game, 1)
+        game.update(BoomtownState.HOP_TIME + 0.001f)
+    }
+}
