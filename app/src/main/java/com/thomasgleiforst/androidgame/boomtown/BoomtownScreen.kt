@@ -851,8 +851,8 @@ private fun DebtBox(state: BoomtownState) {
     val short = owed - state.cash[HUMAN]
     Title("You owe ${money(owed)} to ${state.payeeName(state.debtTo)}", Color(0xFFFF8A65))
     Hint(
-        "You have ${money(state.cash[HUMAN])}, so raise ${money(short)} more. Sell what you like: " +
-            "the debt is paid as soon as you have enough."
+        "You have ${money(state.cash[HUMAN])}, so raise ${money(short)} more. Sell a ★ or a lot to the bank " +
+            "at half price, or sell a lot to a rival. It's paid as soon as you have enough."
     )
     if (state.cash[HUMAN] + state.bankValue(HUMAN) < owed && state.lotsOf(HUMAN).none { state.rivalBid(it) != null }) {
         Hint("Even selling everything to the bank won't cover it.")
@@ -875,10 +875,10 @@ private fun DebtBox(state: BoomtownState) {
             }
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (state.level[s] > 0) SellChip("Sell a ★  +${money(state.upgradeRefund(s))}") { state.sellUpgrade(s) }
-                SellChip("To bank  +${money(state.lotRefund(s))}") { state.sellToBank(s) }
+                if (state.level[s] > 0) SellChip("Sell ★ +${money(state.upgradeRefund(s))}") { state.sellUpgrade(s) }
+                SellChip("Bank +${money(state.lotRefund(s))}") { state.sellToBank(s) }
                 state.rivalBid(s)?.let { (r, bid) ->
-                    SellChip("To ${PLAYER_NAMES[r]}  +${money(bid)}", playerColors[r]) { state.sellToRival(s) }
+                    SellChip("${PLAYER_NAMES[r]} +${money(bid)}", playerColors[r]) { state.sellToRival(s) }
                 }
             }
         }
