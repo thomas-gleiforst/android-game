@@ -160,8 +160,8 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
         ) {
             val f = frame
             val wide = maxWidth > maxHeight
+            val boardSize = if (wide) min(maxHeight, maxWidth * 0.58f) else min(maxWidth, maxHeight * 0.56f)
             if (wide) {
-                val boardSize = min(maxHeight, maxWidth * 0.58f)
                 Row {
                     Board(state, f, boardSize, selected, onTap)
                     Spacer(Modifier.width(10.dp))
@@ -177,7 +177,7 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
                     Header(state, f)
                     Players(state, f)
                     Spacer(Modifier.height(6.dp))
-                    Board(state, f, min(maxWidth, maxHeight * 0.56f), selected, onTap)
+                    Board(state, f, boardSize, selected, onTap)
                     Spacer(Modifier.height(6.dp))
                     Panel(state, f, selected, best, wins, newBest, restart, Modifier.weight(1f))
                 }
