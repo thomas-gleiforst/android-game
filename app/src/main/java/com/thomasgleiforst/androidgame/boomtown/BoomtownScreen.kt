@@ -1,6 +1,7 @@
 package com.thomasgleiforst.androidgame.boomtown
 
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -39,6 +40,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -90,6 +96,8 @@ import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
+import kotlin.math.PI
+import kotlin.math.sin
 
 private val bg = Color(0xFF14161F)
 private val tile = Color(0xFF232836)
@@ -105,12 +113,44 @@ private val districtColors = listOf(
 
 private fun money(v: Int) = "\$" + "%,d".format(v)
 
-/** Where space [i] sits on the 6 x 6 ring. Start is bottom right; play runs clockwise from there. */
-private fun gridPos(i: Int): Pair<Int, Int> = when (i) {
-    in 0..5 -> (5 - i) to 5
-    in 6..10 -> 0 to (10 - i)
-    in 11..15 -> (i - 10) to 0
-    else -> 5 to (i - 15)
+/**
+ * Where space [i] sits on a ring [cols] wide and [rows] tall. Start is bottom right, and play
+ * runs left along the bottom, up the left side, across the top and down the right side.
+ */
+private fun gridPos(i: Int, cols: Int, rows: Int): Pair<Int, Int> {
+    val left = cols - 1
+    val top = left + rows - 1
+    val right = top + cols - 1
+    return when {
+        i <= left -> (left - i) to (rows - 1)
+        i <= top -> 0 to (rows - 1 - (i - left))
+        i <= right -> (i - top) to 0
+        else -> (cols - 1) to (i - right)
+    }
+}
+
+/** The board's shape: tall on phones, wide in landscape, square otherwise. */
+private class BoardShape(availW: Dp, availH: Dp) {
+    val cols: Int
+    val rows: Int
+    val cellW: Dp
+    val cellH: Dp
+
+    init {
+        when {
+            availH > availW * 1.15f -> { cols = 5; rows = 7 }
+            availW > availH * 1.15f -> { cols = 7; rows = 5 }
+            else -> { cols = 6; rows = 6 }
+        }
+        var w = availW / cols
+        val h = min(availH / rows, w * 1.05f)
+        if (h < w * 0.75f) w = h / 0.75f
+        cellW = w
+        cellH = h
+    }
+
+    val width get() = cellW * cols
+    val height get() = cellH * rows
 }
 
 private fun icon(kind: Int) = when (kind) {
@@ -124,6 +164,55 @@ private fun icon(kind: Int) = when (kind) {
     else -> ""
 }
 
+/** Where things are on screen, in pixels from the game's top-left, so coins can fly between them. */
+private class Spots {
+    var root = Offset.Zero
+    val cards = Array(MAX_PLAYERS) { Rect.Zero }
+    var board = Offset.Zero
+    var cellW = 0f
+    var cellH = 0f
+    var cols = 6
+    var rows = 6
+
+    fun card(p: Int) = cards[p].center - root
+    fun cell(i: Int): Offset {
+        val (gx, gy) = gridPos(i, cols, rows)
+        return board - root + Offset((gx + 0.5f) * cellW, (gy + 0.5f) * cellH)
+    }
+}
+
+private const val FLIGHT = 0.75f
+private const val FLOAT = 1.5f
+
+private class Flight(val from: Offset, val to: Offset, val amount: Int, val start: Float)
+private class Floater(val player: Int, var amount: Int, val start: Float)
+
+/** Coins in the air and the +/- amounts rising off the player cards. */
+private class Effects {
+    var clock = 0f
+    val flights = mutableListOf<Flight>()
+    val floaters = mutableListOf<Floater>()
+
+    fun take(state: BoomtownState, spots: Spots) {
+        while (state.fx.isNotEmpty()) {
+            val m = state.fx.removeFirst()
+            val from = if (m.from >= 0) spots.card(m.from) else spots.cell(m.space)
+            val to = if (m.to >= 0) spots.card(m.to) else spots.cell(m.space)
+            flights += Flight(from, to, m.amount, clock)
+            if (m.from >= 0) floater(m.from, -m.amount, clock)
+            if (m.to >= 0) floater(m.to, m.amount, clock + FLIGHT)
+        }
+        flights.removeAll { clock - it.start > FLIGHT }
+        floaters.removeAll { clock - it.start > FLOAT }
+    }
+
+    /** Several payments at once (a block party) add up into one number. */
+    private fun floater(p: Int, amount: Int, start: Float) {
+        val same = floaters.firstOrNull { it.player == p && kotlin.math.abs(it.start - start) < 0.1f && (it.amount > 0) == (amount > 0) }
+        if (same != null) same.amount += amount else floaters += Floater(p, amount, start)
+    }
+}
+
 @Composable
 fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
     val scores = rememberHighScores()
@@ -131,9 +220,13 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
     var wins by remember { mutableIntStateOf(scores.best(WINS_KEY)) }
     var newBest by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(-1) }
+    val spots = remember { Spots() }
+    val effects = remember { Effects() }
     val frame by rememberGameLoop { dt ->
         val wasOver = state.isGameOver
         state.update(dt)
+        if (!state.paused) effects.clock += dt
+        effects.take(state, spots)
         if (!wasOver && state.isGameOver) {
             if (!state.out[HUMAN]) {
                 val previous = best
@@ -152,38 +245,82 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
     }
 
     GameFrame(onExit, background = bg, game = state) {
+        // Read every frame, so the pause screen comes and goes with the game.
+        val f = frame
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
+                .onGloballyPositioned { spots.root = it.positionInRoot() }
                 .safeDrawingPadding()
                 .padding(8.dp)
         ) {
-            val f = frame
             val wide = maxWidth > maxHeight
-            val boardSize = if (wide) min(maxHeight, maxWidth * 0.58f) else min(maxWidth, maxHeight * 0.56f)
             if (wide) {
+                val shape = BoardShape(maxWidth * 0.6f, maxHeight)
                 Row {
-                    Board(state, f, boardSize, selected, onTap)
+                    Board(state, f, shape, selected, spots, onTap)
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f).fillMaxHeight()) {
                         Header(state, f)
-                        Players(state, f)
+                        Players(state, f, spots)
                         Spacer(Modifier.height(8.dp))
                         Panel(state, f, selected, best, wins, newBest, restart, Modifier.weight(1f))
                     }
                 }
             } else {
+                // Leave room for the header, players and a panel big enough for the buttons.
+                val shape = BoardShape(maxWidth, (maxHeight - 360.dp).coerceAtLeast(maxWidth * 0.8f))
                 Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                     Header(state, f)
-                    Players(state, f)
+                    Players(state, f, spots)
                     Spacer(Modifier.height(6.dp))
-                    Board(state, f, boardSize, selected, onTap)
+                    Board(state, f, shape, selected, spots, onTap)
                     Spacer(Modifier.height(6.dp))
                     Panel(state, f, selected, best, wins, newBest, restart, Modifier.weight(1f))
                 }
             }
         }
+        MoneyLayer(effects, spots, f)
         if (state.paused) PausedOverlay { state.paused = false }
+    }
+}
+
+@Composable
+private fun MoneyLayer(effects: Effects, spots: Spots, frame: Long) {
+    check(frame >= 0)
+    val density = LocalDensity.current
+    val now = effects.clock
+    Box(Modifier.fillMaxSize()) {
+        for (fl in effects.flights) {
+            val t = ((now - fl.start) / FLIGHT).coerceIn(0f, 1f)
+            val e = t * t * (3 - 2 * t)
+            val lift = with(density) { 50.dp.toPx() } * sin(PI.toFloat() * t)
+            val p = Offset(fl.from.x + (fl.to.x - fl.from.x) * e, fl.from.y + (fl.to.y - fl.from.y) * e - lift)
+            with(density) {
+                Text(
+                    "🪙 ${money(fl.amount)}",
+                    color = Color(0xFF3E2C00), fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+                    modifier = Modifier
+                        .offset(p.x.toDp() - 30.dp, p.y.toDp() - 12.dp)
+                        .background(gold, RoundedCornerShape(50))
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                )
+            }
+        }
+        for (fl in effects.floaters) {
+            val age = now - fl.start
+            if (age < 0f) continue
+            val t = age / FLOAT
+            val c = spots.card(fl.player)
+            with(density) {
+                Text(
+                    (if (fl.amount > 0) "+" else "−") + money(kotlin.math.abs(fl.amount)),
+                    color = (if (fl.amount > 0) Color(0xFF69F0AE) else Color(0xFFFF5252)).copy(alpha = (1f - t * t).coerceIn(0f, 1f)),
+                    fontSize = 18.sp, fontWeight = FontWeight.Black, maxLines = 1,
+                    modifier = Modifier.offset(c.x.toDp() - 10.dp, c.y.toDp() - 8.dp - 34.dp * t),
+                )
+            }
+        }
     }
 }
 
@@ -198,38 +335,44 @@ private fun Header(state: BoomtownState, frame: Long) {
         if (state.phase != SETUP) {
             Spacer(Modifier.width(12.dp))
             Text("Round ${state.round}/${state.maxRounds}", color = muted, fontSize = 14.sp)
+            Spacer(Modifier.width(10.dp))
+            Text("💰 ${money(state.pot)}", color = gold, fontSize = 14.sp)
         }
     }
 }
 
 @Composable
-private fun Players(state: BoomtownState, frame: Long) {
+private fun Players(state: BoomtownState, frame: Long, spots: Spots) {
     check(frame >= 0)
     if (state.phase == SETUP) return
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         for (p in 0 until state.players) {
             val active = p == state.current && state.phase != OVER
             val c = playerColors[p]
+            // Rolls the number up or down, so you can see money come and go.
+            val shown by animateIntAsState(state.cash[p], tween(700), label = "cash$p")
             Column(
                 Modifier
                     .weight(1f)
+                    .onGloballyPositioned { spots.cards[p] = it.boundsInRoot() }
                     .background(if (active) c.copy(alpha = 0.18f) else panel, RoundedCornerShape(10.dp))
                     .border(if (active) 2.dp else 0.dp, if (active) c else Color.Transparent, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(10.dp).background(c, CircleShape))
+                    Box(Modifier.size(9.dp).background(c, CircleShape))
                     Spacer(Modifier.width(5.dp))
-                    Text(PLAYER_NAMES[p], color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                }
-                if (state.out[p]) {
-                    Text("Broke", color = Color(0xFFEF5350), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                } else {
-                    Text(money(state.cash[p]), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    Text(
-                        "🧭${state.steer[p]}" + if (state.shield[p]) " 🛡" else "",
+                    Text(PLAYER_NAMES[p], color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.weight(1f))
+                    if (!state.out[p]) Text(
+                        "🧭${state.steer[p]}" + if (state.shield[p]) "🛡" else "",
                         color = muted, fontSize = 11.sp, maxLines = 1,
                     )
+                }
+                if (state.out[p]) {
+                    Text("Broke", color = Color(0xFFEF5350), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Text(money(shown), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
@@ -237,19 +380,32 @@ private fun Players(state: BoomtownState, frame: Long) {
 }
 
 @Composable
-private fun Board(state: BoomtownState, frame: Long, size: Dp, selected: Int, onTap: (Int) -> Unit) {
+private fun Board(state: BoomtownState, frame: Long, shape: BoardShape, selected: Int, spots: Spots, onTap: (Int) -> Unit) {
     check(frame >= 0)
-    val cell = size / 6
+    val cw = shape.cellW
+    val ch = shape.cellH
+    val cols = shape.cols
+    val rows = shape.rows
     val choosing = state.phase == CHOOSE && state.current == HUMAN
     val targets = if (choosing) state.moveOptions().associateBy { state.destination(HUMAN, it) } else emptyMap()
-    Box(Modifier.size(size)) {
+    Box(
+        Modifier
+            .size(shape.width, shape.height)
+            .onGloballyPositioned {
+                spots.board = it.positionInRoot()
+                spots.cellW = it.size.width / cols.toFloat()
+                spots.cellH = it.size.height / rows.toFloat()
+                spots.cols = cols
+                spots.rows = rows
+            }
+    ) {
         for (i in 0 until SIZE) {
-            val (gx, gy) = gridPos(i)
+            val (gx, gy) = gridPos(i, cols, rows)
             SpaceCell(
-                state, i, cell, selected = i == selected, step = targets[i],
+                state, i, cw, ch, selected = i == selected, step = targets[i],
                 modifier = Modifier
-                    .offset(cell * gx, cell * gy)
-                    .size(cell)
+                    .offset(cw * gx, ch * gy)
+                    .size(cw, ch)
                     .padding(1.5.dp)
                     .clickable {
                         val steps = targets[i]
@@ -257,27 +413,34 @@ private fun Board(state: BoomtownState, frame: Long, size: Dp, selected: Int, on
                     },
             )
         }
-        Box(Modifier.offset(cell, cell).size(cell * 4).padding(6.dp)) {
-            Centre(state, cell)
+        Box(Modifier.offset(cw, ch).size(cw * (cols - 2), ch * (rows - 2)).padding(6.dp)) {
+            Centre(state, min(cw, ch))
         }
         val hop = (HOP_TIME * 1000 * (if (state.fast) 0.4f else 0.85f)).toInt()
+        val tok = min(cw * 0.26f, ch * 0.3f)
+        val gap = 2.dp
         for (p in 0 until MAX_PLAYERS) {
-            val (gx, gy) = gridPos(state.pos[p])
-            val tokenSize = cell * 0.32f
-            val x by animateDpAsState(cell * gx + cell * (0.12f + 0.44f * (p % 2)), tween(hop), label = "x$p")
-            val y by animateDpAsState(cell * gy + cell * (0.34f + 0.32f * (p / 2)), tween(hop), label = "y$p")
+            val here = state.pos[p]
+            val (gx, gy) = gridPos(here, cols, rows)
+            // Share the cell with anyone else standing on it, side by side.
+            val others = (0 until state.players).filter { !state.out[it] && state.pos[it] == here }
+            val k = others.indexOf(p).coerceAtLeast(0)
+            val n = others.size.coerceAtLeast(1)
+            val startX = (cw - tok * n - gap * (n - 1)) / 2
+            val x by animateDpAsState(cw * gx + startX + (tok + gap) * k, tween(hop), label = "x$p")
+            val y by animateDpAsState(ch * gy + ch * 0.56f - tok / 2, tween(hop), label = "y$p")
             if (p < state.players && !state.out[p] && state.phase != SETUP) {
                 Box(
                     Modifier
                         .offset(x, y)
-                        .size(tokenSize)
+                        .size(tok)
                         .background(playerColors[p], CircleShape)
                         .border(1.5.dp, Color.White, CircleShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         PLAYER_NAMES[p].take(1), color = Color(0xFF101418),
-                        fontSize = (tokenSize.value * 0.55f).sp, fontWeight = FontWeight.Bold,
+                        fontSize = (tok.value * 0.55f).sp, lineHeight = (tok.value * 0.6f).sp, fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -286,7 +449,7 @@ private fun Board(state: BoomtownState, frame: Long, size: Dp, selected: Int, on
 }
 
 @Composable
-private fun SpaceCell(state: BoomtownState, i: Int, cell: Dp, selected: Boolean, step: Int?, modifier: Modifier) {
+private fun SpaceCell(state: BoomtownState, i: Int, cw: Dp, ch: Dp, selected: Boolean, step: Int?, modifier: Modifier) {
     val kind = KIND[i]
     val o = state.owner[i]
     val shape = RoundedCornerShape(6.dp)
@@ -296,11 +459,12 @@ private fun SpaceCell(state: BoomtownState, i: Int, cell: Dp, selected: Boolean,
         o >= 0 -> playerColors[o]
         else -> Color.Transparent
     }
-    val small = (cell.value * 0.13f).coerceIn(7f, 15f).sp
+    val small = kotlin.math.min(cw.value * 0.14f, ch.value * 0.16f).coerceIn(7f, 15f).sp
     Box(
         modifier
             .background(tile, shape)
-            .border(if (borderColor == Color.Transparent) 0.dp else if (step != null) 2.5.dp else 2.dp, borderColor, shape)
+            .background(if (o >= 0) playerColors[o].copy(alpha = 0.16f) else Color.Transparent, shape)
+            .border(if (borderColor == Color.Transparent) 0.dp else if (step != null || selected) 2.5.dp else 2.dp, borderColor, shape)
     ) {
         if (kind == LOT) {
             val d = DISTRICT[i]
@@ -308,7 +472,7 @@ private fun SpaceCell(state: BoomtownState, i: Int, cell: Dp, selected: Boolean,
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(cell * 0.2f)
+                        .height(ch * 0.17f)
                         .background(districtColors[d], RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -318,7 +482,7 @@ private fun SpaceCell(state: BoomtownState, i: Int, cell: Dp, selected: Boolean,
                 }
                 Text(
                     NAMES[i], color = Color.White, fontSize = small, lineHeight = small * 1.1f,
-                    textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Clip,
+                    textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp),
                 )
                 Spacer(Modifier.weight(1f))
@@ -330,12 +494,13 @@ private fun SpaceCell(state: BoomtownState, i: Int, cell: Dp, selected: Boolean,
                 )
             }
         } else {
-            Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                Text(icon(kind), fontSize = (cell.value * 0.28f).sp, lineHeight = (cell.value * 0.32f).sp)
+            Column(Modifier.fillMaxSize().padding(vertical = 2.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(icon(kind), fontSize = (ch.value * 0.22f).sp, lineHeight = (ch.value * 0.26f).sp)
+                Spacer(Modifier.weight(1f))
                 Text(
                     if (kind == JACKPOT) money(state.pot) else NAMES[i],
                     color = if (kind == JACKPOT) gold else muted, fontSize = small, lineHeight = small,
-                    textAlign = TextAlign.Center, maxLines = 2,
+                    textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -378,13 +543,19 @@ private fun Centre(state: BoomtownState, cell: Dp) {
                 else -> if (who == HUMAN) "Your turn" else "${PLAYER_NAMES[who]}'s turn"
             },
             color = if (state.phase == OVER) gold else playerColors[who],
-            fontSize = (cell.value * 0.24f).coerceIn(13f, 26f).sp, fontWeight = FontWeight.Bold,
+            fontSize = (cell.value * 0.26f).coerceIn(14f, 26f).sp, fontWeight = FontWeight.Bold,
         )
         Spacer(Modifier.height(4.dp))
-        Text(
-            state.log.firstOrNull() ?: "", color = Color.White,
-            fontSize = (cell.value * 0.16f).coerceIn(10f, 18f).sp, textAlign = TextAlign.Center, maxLines = 3,
-        )
+        // The latest news in white, with the two before it fading out underneath.
+        state.log.take(3).forEachIndexed { k, line ->
+            Text(
+                line,
+                color = if (k == 0) Color.White else Color.White.copy(alpha = 0.55f - 0.2f * k),
+                fontSize = (cell.value * (if (k == 0) 0.17f else 0.15f)).coerceIn(10f, 18f).sp,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
     }
 }
 
@@ -406,6 +577,7 @@ private fun Die(value: Int, size: Dp) {
         pips.forEach { (dx, dy) -> drawCircle(Color(0xFF101418), r, Offset(c + dx * a, c + dy * a)) }
     }
 }
+
 
 // ---- The panel under (or beside) the board ----
 
@@ -438,6 +610,7 @@ private fun Panel(
             human && state.phase == ROLL -> {
                 Title("Your turn")
                 BigButton("Roll the dice 🎲") { state.roll() }
+                BuildBox(state)
                 if (selected >= 0 && KIND[selected] == LOT && state.owner[selected] > HUMAN) BuyOutBox(state, selected)
                 else Hint("Tip: tap a rival's lot to make them an offer before you roll.")
             }
@@ -458,7 +631,8 @@ private fun Panel(
             human && state.phase == UPGRADE -> {
                 val s = state.pos[HUMAN]
                 val next = state.level[s] + 1
-                Title("Upgrade ${NAMES[s]} to ★$next for ${money(upgradeCost(s))}?")
+                Title("Upgrade ${NAMES[s]} to ★$next for ${money(BoomtownState.landingCost(s))}?")
+                Hint("You landed on your own lot, so this upgrade is half price.")
                 Hint("Rent goes from ${money(state.rent(s))} to ${money(state.rentAt(s, next, HUMAN))}. Storms cost ${money(STORM_PER_LEVEL)} per star.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     BigButton("Upgrade", Modifier.weight(1f)) { state.upgrade() }
@@ -467,7 +641,7 @@ private fun Panel(
             }
             else -> {
                 val who = state.current
-                Title(if (who == HUMAN) "Moving…" else "${PLAYER_NAMES[who]} is playing…", playerColors[who])
+                Title(if (who == HUMAN) "On your way…" else "${PLAYER_NAMES[who]} is playing…", playerColors[who])
             }
         }
         if (state.phase != SETUP) {
@@ -504,13 +678,54 @@ private fun Setup(state: BoomtownState, best: Int, wins: Int) {
     Hint(
         "• Roll two dice and move the total. Spend a 🧭 steer token to move by just one die instead. " +
             "Land exactly on Start or the Café for another.\n" +
-            "• Land on a lot for sale to buy it. Land on your own lot to upgrade it (up to ★★★).\n" +
+            "• Land on a lot for sale to buy it.\n" +
+            "• Before you roll, build one ★ upgrade on any lot you own (up to ★★★). Landing on your own lot offers one at half price.\n" +
             "• Own both lots of a colour and their rent doubles.\n" +
             "• Before you roll, tap a rival's lot to buy it from them. They'll make you offers too.\n" +
             "• Out of cash? Upgrades, then lots, are sold to the bank at half price. Can't pay at all and you're out.\n" +
             "• Highest net worth (cash + lots + upgrades) after the last round wins."
     )
     Hint("Rivals: Penny is a careful saver, Rex buys everything, Juno loves building.")
+}
+
+/** Your lots you can build on before rolling. */
+@Composable
+private fun BuildBox(state: BoomtownState) {
+    val mine = state.lotsOf(HUMAN)
+    when {
+        mine.isEmpty() -> return
+        state.builtThisTurn -> Hint("Built this turn ✓  One upgrade per turn.")
+        else -> {
+            val lots = state.buildable()
+            if (lots.isEmpty()) {
+                Hint(
+                    if (mine.all { state.level[it] >= MAX_LEVEL }) "All your lots are fully built."
+                    else "Not enough cash to build an upgrade right now."
+                )
+                return
+            }
+            Text("Build one upgrade before you roll:", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            for (s in lots) {
+                val next = state.level[s] + 1
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Color(0xFF2A3142), RoundedCornerShape(10.dp))
+                        .clickable { state.build(s) }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(12.dp).background(districtColors[DISTRICT[s]], RoundedCornerShape(3.dp)))
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${NAMES[s]} → ${"★".repeat(next)}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text("Rent ${money(state.rent(s))} → ${money(state.rentAt(s, next, HUMAN))}", color = muted, fontSize = 12.sp)
+                    }
+                    Text(money(upgradeCost(s)), color = gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -551,7 +766,7 @@ private fun outcome(state: BoomtownState, steps: Int): String {
             o < 0 && state.cash[p] >= price(s) ->
                 "For sale, ${money(price(s))}" + if (state.wouldComplete(p, s)) " · completes your set!" else ""
             o < 0 -> "For sale, ${money(price(s))} (can't afford)"
-            o == p -> if (state.level[s] < MAX_LEVEL) "Your lot · upgrade for ${money(upgradeCost(s))}" else "Your lot, fully built"
+            o == p -> if (state.level[s] < MAX_LEVEL) "Your lot · half-price upgrade, ${money(BoomtownState.landingCost(s))}" else "Your lot, fully built"
             state.shield[p] -> "${PLAYER_NAMES[o]}'s lot · your shield blocks the rent"
             else -> "Pay ${money(state.rent(s))} rent to ${PLAYER_NAMES[o]}"
         }
@@ -662,7 +877,7 @@ private fun SpaceInfo(state: BoomtownState, s: Int) {
             )
             Text(
                 "Rent: " + (0..MAX_LEVEL).joinToString("  ") { lv -> (if (lv == 0) "" else "★$lv ") + money(baseRent(s) * LEVEL_MULT[lv]) } +
-                    "\nDoubled with the full set. Upgrades cost ${money(upgradeCost(s))} each.",
+                    "\nDoubled with the full set. Upgrades cost ${money(upgradeCost(s))} each, half if you land here.",
                 color = muted, fontSize = 12.sp,
             )
         } else {
@@ -685,7 +900,8 @@ private fun SpaceInfo(state: BoomtownState, s: Int) {
 
 @Composable
 private fun Log(state: BoomtownState) {
-    val lines = state.log.drop(1).take(4)
+    // The newest three are in the middle of the board.
+    val lines = state.log.drop(3).take(4)
     if (lines.isEmpty()) return
     Column {
         lines.forEach { Text("· $it", color = Color(0xFF8A96A3), fontSize = 12.sp, maxLines = 2) }

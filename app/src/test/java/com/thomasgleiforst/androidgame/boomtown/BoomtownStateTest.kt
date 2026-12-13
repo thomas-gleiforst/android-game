@@ -121,6 +121,33 @@ class BoomtownStateTest {
     }
 
     @Test
+    fun buildOneUpgradeBeforeRolling() {
+        val game = newGame(8, rivals = 1)
+        game.owner[1] = HUMAN; game.owner[4] = HUMAN
+        assertEquals(listOf(1, 4), game.buildable())
+        game.build(1)
+        assertEquals(1, game.level[1])
+        assertEquals(BoomtownState.START_CASH - BoomtownState.upgradeCost(1), game.cash[HUMAN])
+        // Only one build per turn, and not after rolling.
+        assertFalse(game.canBuild(4))
+        assertTrue(game.buildable().isEmpty())
+        game.roll()
+        assertFalse(game.canBuild(4))
+        assertTrue(game.fx.any { it.from == HUMAN && it.amount == BoomtownState.upgradeCost(1) })
+    }
+
+    @Test
+    fun landingUpgradeIsHalfPrice() {
+        val game = newGame(12, rivals = 1)
+        game.owner[1] = HUMAN
+        game.roll(); game.choose(game.moveOptions().first())
+        forceLand(game, 1)
+        val before = game.cash[HUMAN]
+        game.upgrade()
+        assertEquals(before - BoomtownState.landingCost(1), game.cash[HUMAN])
+    }
+
+    @Test
     fun buyingOutARival() {
         val game = newGame(7, rivals = 2)
         game.owner[8] = 1
