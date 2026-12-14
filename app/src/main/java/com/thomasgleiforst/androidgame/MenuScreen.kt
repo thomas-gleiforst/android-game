@@ -143,7 +143,7 @@ fun MenuScreen(
             }
             if (onDevTools != null) {
                 OutlinedButton(onClick = onDevTools) {
-                    Text("Dev tools: reset scores and coins", color = Color(0xFF90A4AE))
+                    Text("Dev tools: reset one game or all", color = Color(0xFF90A4AE))
                 }
             }
         }
