@@ -341,8 +341,11 @@ private fun Header(state: BoomtownState, frame: Long) {
                 Spacer(Modifier.width(8.dp))
                 Text("Rent ×${"%.1f".format(state.boom())}", color = Color(0xFFFF8A65), fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
-            Spacer(Modifier.width(10.dp))
-            Text("💰 ${money(state.pot)}", color = gold, fontSize = 14.sp)
+            // The jackpot is on the board too, so it gives way to the rent multiplier.
+            if (state.boom() == 1f) {
+                Spacer(Modifier.width(10.dp))
+                Text("💰 ${money(state.pot)}", color = gold, fontSize = 14.sp, maxLines = 1)
+            }
         }
     }
 }
