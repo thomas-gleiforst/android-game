@@ -223,9 +223,51 @@ class BoomtownStateTest {
     }
 
     @Test
+    fun buyingEverythingDoesNotWinEveryGame() {
+        // The exploit: buy every rival lot you can afford, then sit back.
+        fun play(buyer: Boolean): Int {
+            var wins = 0
+            repeat(150) { seed ->
+                val game = newGame(3000 + seed, rivals = 3, rounds = 0)
+                var ticks = 0
+                while (game.phase != OVER && ticks++ < 2_000_000) {
+                    if (game.phase == OFFER) { game.declineOffer(); continue }
+                    if (game.phase == BoomtownState.DEBT) { game.autoSettle(); continue }
+                    if (buyer && game.current == HUMAN && game.phase == ROLL) {
+                        val lot = (0 until BoomtownState.SIZE).filter { game.canBuyOut(it) && game.cash[HUMAN] - game.quote(it)!! >= 150 }
+                            .minByOrNull { game.quote(it)!! }
+                        if (lot != null) game.buyOut(lot)
+                    }
+                    if (game.current == HUMAN && game.phase != MOVING) game.aiStep() else game.update(0.1f)
+                }
+                if (game.humanWon) wins++
+            }
+            return wins
+        }
+        val plain = play(false)
+        val buyer = play(true)
+        println("Boomtown endless, 3 rivals: plain bot won $plain/150, buy-everything bot won $buyer/150")
+        assertTrue(buyer < 100)
+    }
+
+    @Test
+    fun rivalsKeepTheirLastLotAndTheirPairs() {
+        val game = newGame(7, rivals = 2)
+        game.owner[8] = 1
+        assertEquals(null, game.quote(8))
+        assertTrue(game.refusal(8)!!.contains("last lot"))
+        game.owner[11] = 1; game.owner[13] = 1
+        assertTrue(game.refusal(11)!!.contains("pair"))
+        // Nearly broke, they'll sell anything.
+        game.cash[1] = 50
+        assertTrue(game.quote(11) != null)
+    }
+
+    @Test
     fun buyingOutARival() {
         val game = newGame(7, rivals = 2)
         game.owner[8] = 1
+        game.owner[1] = 1; game.owner[4] = 1
         val q = game.quote(8)!!
         assertTrue(q > BoomtownState.price(8))
         assertTrue(game.canBuyOut(8))
@@ -233,9 +275,11 @@ class BoomtownStateTest {
         assertEquals(HUMAN, game.owner[8])
         assertEquals(BoomtownState.START_CASH - q, game.cash[HUMAN])
         assertEquals(BoomtownState.START_CASH + q, game.cash[1])
-        // A rival asks a lot more to break up a full district.
-        game.owner[11] = 2; game.owner[13] = 2
-        assertTrue(game.quote(11)!! >= BoomtownState.price(11) * 3)
+        // One buy-out per turn, and Penny now charges more.
+        assertFalse(game.canBuyOut(1))
+        val again = game.quote(1)!!
+        game.boughtFrom[1] = 0
+        assertTrue(again > game.quote(1)!!)
     }
 
     @Test

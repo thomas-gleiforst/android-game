@@ -53,7 +53,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         /** How much better a one-die move must look before an AI spends a steer token on it. */
         private const val STEER_WORTH = 70f
         const val WINS_KEY = "BOOMTOWN_WINS"
-        private const val SAVE_VERSION = 4
+        private const val SAVE_VERSION = 5
         /** In endless games, rent starts rising after this round, so someone does go broke. */
         const val BOOM_START = 10
         const val BOOM_STEP = 0.1f
@@ -156,6 +156,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     /** Steer tokens: each lets you move by one die instead of the total. */
     val steer = IntArray(MAX_PLAYERS)
     private val lastOffer = IntArray(MAX_PLAYERS) { -99 }
+    /** How many lots you've bought from each rival. Each one makes them charge you more. */
+    val boughtFrom = IntArray(MAX_PLAYERS)
 
     // Board.
     val owner = IntArray(SIZE) { -1 }
@@ -193,6 +195,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
 
     /** Whether the player whose turn it is has already built an upgrade before rolling. */
     var builtThisTurn = false; private set
+    /** You may buy one lot from a rival per turn. */
+    var boughtThisTurn = false; private set
     /** The lot built on this turn, or -1. Not saved. */
     var builtLot = -1; private set
 
@@ -238,7 +242,9 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             shield[p] = false
             steer[p] = START_STEER
             lastOffer[p] = -99
+            boughtFrom[p] = 0
         }
+        boughtThisTurn = false
         owner.fill(-1)
         level.fill(0)
         log.clear()
@@ -428,23 +434,47 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         wait = AI_THINK
     }
 
+    /** A rival this short of cash will sell almost anything, at a fair price. */
+    private fun desperate(p: Int) = cash[p] < 120
+
+    /** Why the owner of [space] won't sell it to you, or null if they will. */
+    fun refusal(space: Int): String? {
+        val o = owner[space]
+        if (o <= HUMAN || KIND[space] != LOT) return null
+        if (desperate(o)) return null
+        return when {
+            lotsOf(o).size <= 1 -> "${name(o)} won't sell their last lot."
+            ownsDistrict(o, space) -> "${name(o)} won't break up their ${DISTRICT_NAMES[DISTRICT[space]]} pair."
+            else -> null
+        }
+    }
+
     /**
-     * What the owner of a rival's lot wants for it, or null if it isn't for sale to you.
-     * Rivals ask more for a lot that would finish your district, and much more to break up theirs.
+     * What the owner of a rival's lot wants for it, or null if they won't sell. The price starts
+     * at the lot's cost plus a couple of rounds of rent, then climbs: if it would finish your pair,
+     * if they're down to their last two lots, each time you've bought from them before, and the
+     * further ahead of the rivals you are. A rival who's nearly broke sells at a fair price.
      */
     fun quote(space: Int): Int? {
         val o = owner[space]
-        if (o <= HUMAN || KIND[space] != LOT) return null
+        if (o <= HUMAN || KIND[space] != LOT || refusal(space) != null) return null
+        val value = lotValue(space) + rent(space) * 2
+        if (desperate(o)) return round10(value * 1.2f)
         var f = 1.6f + GREED[o]
-        if (ownsDistrict(o, space)) f = 3.2f + GREED[o]
-        else if (wouldComplete(HUMAN, space)) f = 2.3f + GREED[o]
-        return round10(lotValue(space) * f)
+        if (wouldComplete(HUMAN, space)) f += 0.7f
+        if (lotsOf(o).size == 2) f += 0.8f
+        f *= 1f + 0.35f * boughtFrom[o]
+        val rivals = alive().filter { it != HUMAN }
+        val avg = rivals.map { netWorth(it) }.average().toFloat().coerceAtLeast(1f)
+        val lead = netWorth(HUMAN) / avg
+        if (lead > 1f) f *= 1f + (lead - 1f) * 0.8f
+        return round10(value * f)
     }
 
     /** Whether you can buy [space] from its owner right now. */
     fun canBuyOut(space: Int): Boolean {
         val q = quote(space) ?: return false
-        return current == HUMAN && phase == ROLL && cash[HUMAN] >= q
+        return current == HUMAN && phase == ROLL && !boughtThisTurn && cash[HUMAN] >= q
     }
 
     fun buyOut(space: Int) {
@@ -455,6 +485,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         cash[o] += q
         moneyFx(HUMAN, o, q, space)
         owner[space] = HUMAN
+        boughtFrom[o]++
+        boughtThisTurn = true
         note(
             "You bought ${NAMES[space]} from ${name(o)} for \$$q." +
                 if (ownsDistrict(HUMAN, space)) " ${DISTRICT_NAMES[DISTRICT[space]]} is all yours!" else ""
@@ -673,6 +705,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         )
         builtThisTurn = false
         builtLot = -1
+        boughtThisTurn = false
         phase = ROLL
         wait = AI_THINK
     }
@@ -907,8 +940,13 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     /** Lets AI [p] offer to buy a lot of yours that would finish one of its districts. */
     private fun makeOffer(p: Int): Boolean {
         if (round - lastOffer[p] < OFFER_GAP) return false
-        val wanted = lotsOf(HUMAN).filter { wouldComplete(p, it) }.maxByOrNull { price(it) } ?: return false
-        val price = round10(lotValue(wanted) * (1.7f - GREED[p]))
+        // Mostly lots that finish one of their pairs; a rival with cash and next to no lots
+        // will also try to buy its way back in.
+        val completing = lotsOf(HUMAN).filter { wouldComplete(p, it) }.maxByOrNull { price(it) }
+        val wanted = completing
+            ?: (if (lotsOf(p).size <= 1 && cash[p] > 500) lotsOf(HUMAN).filter { level[it] == 0 }.maxByOrNull { price(it) } else null)
+            ?: return false
+        val price = round10(lotValue(wanted) * ((if (completing != null) 1.7f else 1.5f) - GREED[p]))
         if (cash[p] - price < BUY_RESERVE[p] / 2) return false
         lastOffer[p] = round
         offerLot = wanted
@@ -933,7 +971,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         out.int(dieA); out.int(dieB); out.int(pot); out.int(stepsLeft); out.int(moveDir)
         out.float(hop); out.float(wait); out.bool(fast); out.bool(builtThisTurn); out.bool(setsOnly)
         out.int(card); out.int(cardValue); out.int(pendingMove); out.int(offerLot); out.int(offerPrice)
-        out.int(debtOwed); out.int(debtTo); out.int(debtResume)
+        out.int(debtOwed); out.int(debtTo); out.int(debtResume); out.bool(boughtThisTurn)
+        for (p in 0 until MAX_PLAYERS) out.int(boughtFrom[p])
         for (p in 0 until MAX_PLAYERS) {
             out.int(cash[p]); out.int(pos[p]); out.bool(this.out[p]); out.bool(shield[p]); out.int(lastOffer[p]); out.int(steer[p])
         }
@@ -948,7 +987,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         hop = input.float(); wait = input.float(); fast = input.bool(); builtThisTurn = input.bool()
         val sets = input.bool()
         card = input.int(); cardValue = input.int(); pendingMove = input.int(); offerLot = input.int(); offerPrice = input.int()
-        debtOwed = input.int(); debtTo = input.int(); debtResume = input.int()
+        debtOwed = input.int(); debtTo = input.int(); debtResume = input.int(); boughtThisTurn = input.bool()
+        for (p in 0 until MAX_PLAYERS) boughtFrom[p] = input.int()
         for (p in 0 until MAX_PLAYERS) {
             cash[p] = input.int(); pos[p] = input.int(); out[p] = input.bool(); shield[p] = input.bool(); lastOffer[p] = input.int(); steer[p] = input.int()
         }

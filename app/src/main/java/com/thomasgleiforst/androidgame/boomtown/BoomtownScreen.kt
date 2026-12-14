@@ -703,7 +703,7 @@ private fun Setup(state: BoomtownState, best: Int, wins: Int) {
             "• Land on a lot for sale to buy it.\n" +
             "• Before you roll, build one ★ upgrade on a lot you own (up to ★★★). Landing on your own lot offers one at half price.\n" +
             "• Own both lots of a colour and their rent doubles.\n" +
-            "• Before you roll, tap a rival's lot to buy it from them. They'll make you offers too.\n" +
+            "• Before you roll, tap a rival's lot to buy it from them (one per turn). Prices rise as you pull ahead, and nobody sells their last lot or breaks up a pair unless they're nearly broke. They'll make you offers too.\n" +
             "• Can't pay? You choose what to sell: upgrades or lots to the bank at half price, or a lot to a rival who wants it. Can't raise enough and you're out.\n" +
             "• Highest net worth (cash + lots + upgrades) after the last round wins. In Endless, the last player standing wins."
     )
@@ -829,16 +829,30 @@ private fun outcome(state: BoomtownState, steps: Int): String {
 @NonSkippableComposable
 private fun BuyOutBox(state: BoomtownState, s: Int) {
     val o = state.owner[s]
-    val q = state.quote(s) ?: return
     Title("${NAMES[s]} · ${PLAYER_NAMES[o]}'s lot", playerColors[o])
+    val q = state.quote(s)
+    if (q == null) {
+        Hint((state.refusal(s) ?: "${PLAYER_NAMES[o]} won't sell it.") + " Rent here is ${money(state.rent(s))}.")
+        return
+    }
+    val reasons = buildList {
+        if (state.wouldComplete(HUMAN, s)) add("it would finish your ${DISTRICT_NAMES[DISTRICT[s]]}")
+        if (state.lotsOf(o).size == 2) add("it's one of their last two lots")
+        if (state.boughtFrom[o] > 0) add("you've bought from them before")
+    }
     Hint(
-        "${PLAYER_NAMES[o]} would sell it for ${money(q)}" + when {
-            state.ownsDistrict(o, s) -> ", a steep price because it breaks up their ${DISTRICT_NAMES[DISTRICT[s]]}."
-            state.wouldComplete(HUMAN, s) -> ". They know it would complete your ${DISTRICT_NAMES[DISTRICT[s]]}."
-            else -> "."
-        } + " Rent here is ${money(state.rent(s))}."
+        "${PLAYER_NAMES[o]} wants ${money(q)}" +
+            (if (reasons.isEmpty()) "." else ", more because " + reasons.joinToString(" and ") + ".") +
+            " The further ahead you are, the more rivals ask. Rent here is ${money(state.rent(s))}."
     )
-    BigButton(if (state.canBuyOut(s)) "Buy it for ${money(q)}" else "Not enough cash (${money(q)})", enabled = state.canBuyOut(s)) {
+    BigButton(
+        when {
+            state.boughtThisTurn -> "One buy-out per turn"
+            state.canBuyOut(s) -> "Buy it for ${money(q)}"
+            else -> "Not enough cash (${money(q)})"
+        },
+        enabled = state.canBuyOut(s),
+    ) {
         state.buyOut(s)
     }
 }
