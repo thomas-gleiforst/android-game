@@ -1,6 +1,7 @@
 package com.thomasgleiforst.androidgame
 
 import androidx.compose.ui.graphics.toArgb
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState
 import com.thomasgleiforst.androidgame.common.HighScores
 import com.thomasgleiforst.androidgame.common.ScoreEntry
 import com.thomasgleiforst.androidgame.common.ScoreText
@@ -31,8 +32,10 @@ class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
             if (solved > 0) listOf("Zen: $solved boards solved") else emptyList()
         }
         Game.BOOMTOWN -> {
-            val wins = scores.best(BOOMTOWN_WINS_KEY)
-            if (wins > 0) listOf("Wins: $wins") else emptyList()
+            val perLength = BoomtownState.ROUND_CHOICES.filter { scores.best(BoomtownState.bestKey(it)) > 0 }
+                .map { "${BoomtownState.roundsLabel(it)}: ${ScoreText.value(scores.best(BoomtownState.bestKey(it)), game.scoreLabel)}" }
+            val wins = scores.best(BoomtownState.WINS_KEY)
+            perLength + if (wins > 0) listOf("Wins: $wins") else emptyList()
         }
         else -> emptyList()
     }
@@ -42,7 +45,5 @@ class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
         const val OVERFLOW_ZEN_KEY = "OVERFLOW_ZEN"
         /** Where Lumen counts every board solved in Zen mode (LumenState.ZEN_SOLVED_KEY). */
         const val LUMEN_ZEN_KEY = "LUMEN_ZEN"
-        /** Where Boomtown counts games won (BoomtownState.WINS_KEY). */
-        const val BOOMTOWN_WINS_KEY = "BOOMTOWN_WINS"
     }
 }

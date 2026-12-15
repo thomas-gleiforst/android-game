@@ -53,6 +53,10 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         /** How much better a one-die move must look before an AI spends a steer token on it. */
         private const val STEER_WORTH = 70f
         const val WINS_KEY = "BOOMTOWN_WINS"
+
+        /** Where the best net worth for games of [rounds] rounds (0 for endless) is kept. */
+        fun bestKey(rounds: Int) = if (rounds == 0) "BOOMTOWN_ENDLESS" else "BOOMTOWN_$rounds"
+        fun roundsLabel(rounds: Int) = if (rounds == 0) "Endless" else "$rounds rounds"
         private const val SAVE_VERSION = 5
         /** In endless games, rent starts rising after this round, so someone does go broke. */
         const val BOOM_START = 10
