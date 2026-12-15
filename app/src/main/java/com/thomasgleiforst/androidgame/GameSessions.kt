@@ -51,8 +51,9 @@ class GameSessions(context: Context) {
 
     /** Whether the menu should offer to resume [game]. */
     fun inProgress(game: Game): Boolean {
-        live[game]?.let { return it.hasProgress && !it.isGameOver }
-        return prefs.contains(game.name)
+        live[game]?.let { return it.offerResume }
+        // Only a game with a save can be resumed; load it to ask (Lumen's Zen runs say no).
+        return prefs.contains(game.name) && get(game).offerResume
     }
 
     /** Called when leaving a game for the menu. */

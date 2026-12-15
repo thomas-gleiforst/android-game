@@ -8,6 +8,8 @@ interface SavableGame {
     val isGameOver: Boolean
     /** True once the player has done something worth resuming. */
     val hasProgress: Boolean
+    /** Whether the menu marks this game with "Resume". */
+    val offerResume: Boolean get() = hasProgress && !isGameOver
     /** While true, update() does nothing. */
     var paused: Boolean
     fun reset()

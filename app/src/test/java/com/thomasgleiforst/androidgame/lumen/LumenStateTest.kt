@@ -146,11 +146,21 @@ class LumenStateTest {
         // The mode is locked once the run has started.
         game.zen = false
         assertTrue(game.zen)
+        // Nothing to pause or resume in Zen, but the run is still saved.
+        game.paused = true
+        assertFalse(game.paused)
+        assertTrue(game.hasProgress)
+        assertFalse(game.offerResume)
         // It survives a save.
         val copy = LumenState(Random(1))
         assertTrue(copy.loadFromString(game.saveToString()))
         assertTrue(copy.zen)
         assertEquals(3, copy.solvedCount)
+        assertFalse(copy.offerResume)
+        // A timed run does offer to resume.
+        val timed = LumenState(Random(3))
+        timed.skip()
+        assertTrue(timed.offerResume)
     }
 
     @Test
