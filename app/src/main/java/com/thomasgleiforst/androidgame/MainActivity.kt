@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.thomasgleiforst.androidgame.dodge.DodgeScreen
+import com.thomasgleiforst.androidgame.boomtown.BoomtownScreen
 import com.thomasgleiforst.androidgame.cascade.CascadeScreen
 import com.thomasgleiforst.androidgame.common.BugReport
 import com.thomasgleiforst.androidgame.common.GameLog
@@ -88,6 +89,7 @@ class MainActivity : ComponentActivity() {
                         Game.CASCADE -> CascadeScreen(sessions.cascade, onExit = exit)
                         Game.OVERFLOW -> OverflowScreen(sessions.overflow, onExit = exit)
                         Game.LUMEN -> LumenScreen(sessions.lumen, onExit = exit)
+                        Game.BOOMTOWN -> BoomtownScreen(sessions.boomtown, onExit = exit)
                     }
                 }
             }

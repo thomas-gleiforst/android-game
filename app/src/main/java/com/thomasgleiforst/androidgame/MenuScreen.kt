@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
@@ -61,6 +62,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Lumen",
         "Turn mirrors to steer a laser through every crystal, and keep it off the mines. Solve boards fast to win more time, or relax in Zen.",
         "pts", Color(0xFFFFCA28),
+    ),
+    BOOMTOWN(
+        "Boomtown",
+        "Buy up a little town against 1 to 3 AI rivals. Charge rent, upgrade by landing on your own lots, steer your dice, and haggle for the lots you need. Games last 10 to 20 rounds.",
+        "net worth", Color(0xFFFFD54F),
     ),
     DODGE(
         "Dodge",
@@ -133,6 +139,10 @@ fun MenuScreen(
                         if (game == Game.OVERFLOW) {
                             val zen = scores.best(OverflowState.ZEN_BEST_KEY)
                             if (zen > 0) Text("Zen best: $zen ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
+                        }
+                        if (game == Game.BOOMTOWN) {
+                            val wins = scores.best(BoomtownState.WINS_KEY)
+                            if (wins > 0) Text("Wins: $wins", color = Color(0xFF90A4AE), fontSize = 13.sp)
                         }
                         if (game == Game.LUMEN) {
                             val solved = scores.best(LumenState.ZEN_SOLVED_KEY)

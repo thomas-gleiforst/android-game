@@ -30,6 +30,10 @@ class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
             val solved = scores.best(LUMEN_ZEN_KEY)
             if (solved > 0) listOf("Zen: $solved boards solved") else emptyList()
         }
+        Game.BOOMTOWN -> {
+            val wins = scores.best(BOOMTOWN_WINS_KEY)
+            if (wins > 0) listOf("Wins: $wins") else emptyList()
+        }
         else -> emptyList()
     }
 
@@ -38,5 +42,7 @@ class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
         const val OVERFLOW_ZEN_KEY = "OVERFLOW_ZEN"
         /** Where Lumen counts every board solved in Zen mode (LumenState.ZEN_SOLVED_KEY). */
         const val LUMEN_ZEN_KEY = "LUMEN_ZEN"
+        /** Where Boomtown counts games won (BoomtownState.WINS_KEY). */
+        const val BOOMTOWN_WINS_KEY = "BOOMTOWN_WINS"
     }
 }

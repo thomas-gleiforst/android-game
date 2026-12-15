@@ -35,6 +35,7 @@ import com.thomasgleiforst.androidgame.common.rememberHighScores
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.hillrider.Part
+import com.thomasgleiforst.androidgame.boomtown.BoomtownState
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 
@@ -79,11 +80,15 @@ fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
                 ScoreRow("Lumen Zen", scores.best(LumenState.ZEN_SOLVED_KEY), "boards solved") {
                     act("reset Lumen Zen count") { scores.reset(LumenState.ZEN_SOLVED_KEY) }()
                 }
+                ScoreRow("Boomtown wins", scores.best(BoomtownState.WINS_KEY), "wins") {
+                    act("reset Boomtown wins") { scores.reset(BoomtownState.WINS_KEY) }()
+                }
                 DevButtons {
                     DevButton("Reset all best scores", act("reset all best scores") {
                         Game.entries.forEach { scores.reset(it.name) }
                         scores.reset(OverflowState.ZEN_BEST_KEY)
                         scores.reset(LumenState.ZEN_SOLVED_KEY)
+                        scores.reset(BoomtownState.WINS_KEY)
                     })
                 }
             }
