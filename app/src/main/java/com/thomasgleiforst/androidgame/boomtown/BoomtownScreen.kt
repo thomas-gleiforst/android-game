@@ -245,6 +245,11 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
         selected = -1
         if (again) state.start()
     }
+    val keepPlaying = {
+        state.keepPlaying()
+        newBest = false
+        selected = -1
+    }
 
     GameFrame(onExit, background = bg, game = state) {
         // Read every frame, so the pause screen comes and goes with the game.
@@ -268,7 +273,7 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
                         Header(state, f)
                         Players(state, f, spots)
                         Spacer(Modifier.height(8.dp))
-                        Panel(state, f, selected, best, wins, newBest, restart, Modifier.weight(1f))
+                        Panel(state, f, selected, best, wins, newBest, restart, keepPlaying, Modifier.weight(1f))
                     }
                 }
             } else {
@@ -280,7 +285,7 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Board(state, f, shape, selected, spots, onTap)
                     Spacer(Modifier.height(6.dp))
-                    Panel(state, f, selected, best, wins, newBest, restart, Modifier.weight(1f))
+                    Panel(state, f, selected, best, wins, newBest, restart, keepPlaying, Modifier.weight(1f))
                 }
             }
         }
@@ -606,6 +611,7 @@ private fun Panel(
     wins: Int,
     newBest: Boolean,
     restart: (Boolean) -> Unit,
+    keepPlaying: () -> Unit,
     modifier: Modifier,
 ) {
     check(frame >= 0)
@@ -620,7 +626,7 @@ private fun Panel(
         val human = state.current == HUMAN
         when {
             state.phase == SETUP -> Setup(state, best, wins)
-            state.phase == OVER -> GameOver(state, best, wins, newBest, restart)
+            state.phase == OVER -> GameOver(state, best, wins, newBest, restart, keepPlaying)
             state.phase == BoomtownState.DEBT -> DebtBox(state)
             state.phase == OFFER -> OfferBox(state)
             state.phase == CARD -> CardBox(state)
@@ -957,7 +963,7 @@ private fun CardBox(state: BoomtownState) {
 
 @Composable
 @NonSkippableComposable
-private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolean, restart: (Boolean) -> Unit) {
+private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolean, restart: (Boolean) -> Unit, keepPlaying: () -> Unit) {
     Title(if (state.humanWon) "You win! 🎉" else if (state.out[HUMAN]) "You went broke" else "Game over")
     state.standings().forEachIndexed { k, p ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -976,6 +982,10 @@ private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolea
         )
     }
     Hint("Wins so far: $wins")
+    if (state.canKeepPlaying) {
+        BigButton("Keep playing: Endless ∞") { keepPlaying() }
+        Hint("Carry on from here until one player is left. Rents start rising 10% a round. This game's score above is already saved.")
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BigButton("Rematch", Modifier.weight(1f)) { restart(true) }
         QuietButton("Change setup", Modifier.weight(1f)) { restart(false) }
