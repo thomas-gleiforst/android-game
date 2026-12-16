@@ -100,6 +100,32 @@ class BoomtownStateTest {
     }
 
     @Test
+    fun keepPlayingTurnsAFinishedGameEndless() {
+        var continued = 0
+        repeat(20) { seed ->
+            val game = newGame(700 + seed, rivals = 3, rounds = 15)
+            playToEnd(game)
+            if (!game.canKeepPlaying) return@repeat
+            assertEquals(15, game.round)
+            game.keepPlaying()
+            continued++
+            assertTrue(game.endless)
+            assertEquals(16, game.round)
+            assertEquals(HUMAN, game.current)
+            assertEquals(ROLL, game.phase)
+            // Rents don't jump straight to round-16 endless levels.
+            assertEquals(1.1f, game.boom(), 0.001f)
+            val copy = BoomtownState()
+            assertTrue(copy.loadFromString(game.saveToString()))
+            assertEquals(game.saveToString(), copy.saveToString())
+            playToEnd(game, maxTicks = 2_000_000)
+            assertEquals(OVER, game.phase)
+            assertTrue(game.out[HUMAN] || game.alive() == listOf(HUMAN))
+        }
+        assertTrue(continued > 10)
+    }
+
+    @Test
     fun setsOnlyNeedsTheWholePair() {
         val game = BoomtownState(Random(4)).apply { setRivals(1); setsOnly = true; start() }
         assertTrue(game.setsOnly)

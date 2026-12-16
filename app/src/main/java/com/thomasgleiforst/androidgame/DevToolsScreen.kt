@@ -83,12 +83,19 @@ fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
                 ScoreRow("Boomtown wins", scores.best(BoomtownState.WINS_KEY), "wins") {
                     act("reset Boomtown wins") { scores.reset(BoomtownState.WINS_KEY) }()
                 }
+                BoomtownState.ROUND_CHOICES.forEach { r ->
+                    val key = BoomtownState.bestKey(r)
+                    ScoreRow("Boomtown ${BoomtownState.roundsLabel(r).lowercase()}", scores.best(key), Game.BOOMTOWN.scoreLabel) {
+                        act("reset Boomtown $key best") { scores.reset(key) }()
+                    }
+                }
                 DevButtons {
                     DevButton("Reset all best scores", act("reset all best scores") {
                         Game.entries.forEach { scores.reset(it.name) }
                         scores.reset(OverflowState.ZEN_BEST_KEY)
                         scores.reset(LumenState.ZEN_SOLVED_KEY)
                         scores.reset(BoomtownState.WINS_KEY)
+                        BoomtownState.ROUND_CHOICES.forEach { scores.reset(BoomtownState.bestKey(it)) }
                     })
                 }
             }

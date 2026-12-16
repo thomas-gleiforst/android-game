@@ -65,8 +65,8 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
     BOOMTOWN(
         "Boomtown",
-        "Buy up a little town against 1 to 3 AI rivals. Charge rent, upgrade by landing on your own lots, steer your dice, and haggle for the lots you need. Games last 10 to 20 rounds.",
-        "net worth", Color(0xFFFFD54F),
+        "Buy up a little town against 1 to 3 AI rivals. Charge rent, build up your lots, steer your dice, and haggle for the lots you need. Play 10, 15 or 20 rounds, or endlessly until one player is left.",
+        "net worth", Color(0xFFF06292),
     ),
     DODGE(
         "Dodge",
@@ -141,6 +141,10 @@ fun MenuScreen(
                             if (zen > 0) Text("Zen best: $zen ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
                         }
                         if (game == Game.BOOMTOWN) {
+                            val perLength = BoomtownState.ROUND_CHOICES
+                                .filter { scores.best(BoomtownState.bestKey(it)) > 0 }
+                                .joinToString("  ·  ") { "${BoomtownState.roundsLabel(it)} \$" + "%,d".format(scores.best(BoomtownState.bestKey(it))) }
+                            if (perLength.isNotEmpty()) Text(perLength, color = Color(0xFF90A4AE), fontSize = 13.sp)
                             val wins = scores.best(BoomtownState.WINS_KEY)
                             if (wins > 0) Text("Wins: $wins", color = Color(0xFF90A4AE), fontSize = 13.sp)
                         }

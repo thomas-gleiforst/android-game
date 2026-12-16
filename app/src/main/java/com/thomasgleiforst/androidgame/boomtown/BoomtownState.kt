@@ -53,7 +53,11 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         /** How much better a one-die move must look before an AI spends a steer token on it. */
         private const val STEER_WORTH = 70f
         const val WINS_KEY = "BOOMTOWN_WINS"
-        private const val SAVE_VERSION = 5
+
+        /** Where the best net worth for games of [rounds] rounds (0 for endless) is kept. */
+        fun bestKey(rounds: Int) = if (rounds == 0) "BOOMTOWN_ENDLESS" else "BOOMTOWN_$rounds"
+        fun roundsLabel(rounds: Int) = if (rounds == 0) "Endless" else "$rounds rounds"
+        private const val SAVE_VERSION = 6
         /** In endless games, rent starts rising after this round, so someone does go broke. */
         const val BOOM_START = 10
         const val BOOM_STEP = 0.1f
@@ -145,6 +149,8 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     /** 0 means no limit: the game goes on until one player is left. */
     var maxRounds = 15; private set
     val endless get() = maxRounds == 0
+    /** Rents rise each round after this one in endless games: round 10, or the round you kept playing from. */
+    var boomFrom = BOOM_START; private set
     /** When true, you can only upgrade lots once you own their whole colour pair. */
     var setsOnly = false
         set(value) { if (phase == SETUP) field = value }
@@ -233,6 +239,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         card = -1; cardValue = 0; pendingMove = 0
         offerLot = -1; offerPrice = 0
         builtThisTurn = false
+        boomFrom = BOOM_START
         debtOwed = 0; debtTo = BANK; debtResume = RESUME_END
         fx.clear()
         for (p in 0 until MAX_PLAYERS) {
@@ -277,7 +284,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
     fun roundText() = if (endless) "Round $round" else "Round $round of $maxRounds"
 
     /** How much endless games have pushed rents up by now. */
-    fun boom(): Float = if (endless && round > BOOM_START) 1f + BOOM_STEP * (round - BOOM_START) else 1f
+    fun boom(): Float = if (endless && round > boomFrom) 1f + BOOM_STEP * (round - boomFrom) else 1f
 
     fun rent(space: Int): Int {
         val o = owner[space]
@@ -701,13 +708,35 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
             return
         }
         if (current == HUMAN) note(
-            "${roundText()}. Your turn." + if (endless && round > BOOM_START) " Boom! Rents are up to ${(boom() * 100).roundToInt()}%." else ""
+            "${roundText()}. Your turn." + if (endless && round > boomFrom) " Boom! Rents are up to ${(boom() * 100).roundToInt()}%." else ""
         )
         builtThisTurn = false
         builtLot = -1
         boughtThisTurn = false
         phase = ROLL
         wait = AI_THINK
+    }
+
+    /** Whether a finished game of set length can carry on as an endless one. */
+    val canKeepPlaying get() = phase == OVER && !endless && !out[HUMAN] && alive().size > 1
+
+    /**
+     * Carries a finished game on as an endless one, from the next round, with your turn first.
+     * Rents start rising from here rather than jumping to where an endless game would be by now.
+     */
+    fun keepPlaying() {
+        if (!canKeepPlaying) return
+        maxRounds = 0
+        boomFrom = round
+        round++
+        current = HUMAN
+        dieA = 0; dieB = 0
+        builtThisTurn = false
+        builtLot = -1
+        boughtThisTurn = false
+        phase = ROLL
+        note("Endless from here: last player standing wins. Rents rise 10% a round from now on.")
+        note("${roundText()}. Your turn.")
     }
 
     private fun finish() {
@@ -971,7 +1000,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         out.int(dieA); out.int(dieB); out.int(pot); out.int(stepsLeft); out.int(moveDir)
         out.float(hop); out.float(wait); out.bool(fast); out.bool(builtThisTurn); out.bool(setsOnly)
         out.int(card); out.int(cardValue); out.int(pendingMove); out.int(offerLot); out.int(offerPrice)
-        out.int(debtOwed); out.int(debtTo); out.int(debtResume); out.bool(boughtThisTurn)
+        out.int(debtOwed); out.int(debtTo); out.int(debtResume); out.bool(boughtThisTurn); out.int(boomFrom)
         for (p in 0 until MAX_PLAYERS) out.int(boughtFrom[p])
         for (p in 0 until MAX_PLAYERS) {
             out.int(cash[p]); out.int(pos[p]); out.bool(this.out[p]); out.bool(shield[p]); out.int(lastOffer[p]); out.int(steer[p])
@@ -987,7 +1016,7 @@ class BoomtownState(private val random: Random = Random.Default) : SavableGame {
         hop = input.float(); wait = input.float(); fast = input.bool(); builtThisTurn = input.bool()
         val sets = input.bool()
         card = input.int(); cardValue = input.int(); pendingMove = input.int(); offerLot = input.int(); offerPrice = input.int()
-        debtOwed = input.int(); debtTo = input.int(); debtResume = input.int(); boughtThisTurn = input.bool()
+        debtOwed = input.int(); debtTo = input.int(); debtResume = input.int(); boughtThisTurn = input.bool(); boomFrom = input.int()
         for (p in 0 until MAX_PLAYERS) boughtFrom[p] = input.int()
         for (p in 0 until MAX_PLAYERS) {
             cash[p] = input.int(); pos[p] = input.int(); out[p] = input.bool(); shield[p] = input.bool(); lastOffer[p] = input.int(); steer[p] = input.int()

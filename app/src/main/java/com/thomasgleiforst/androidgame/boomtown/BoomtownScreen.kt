@@ -217,7 +217,6 @@ private class Effects {
 @Composable
 fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
     val scores = rememberHighScores()
-    var best by remember { mutableIntStateOf(scores.best(Game.BOOMTOWN.name)) }
     var wins by remember { mutableIntStateOf(scores.best(WINS_KEY)) }
     var newBest by remember { mutableStateOf(false) }
     var selected by remember { mutableIntStateOf(-1) }
@@ -230,9 +229,11 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
         effects.take(state, spots)
         if (!wasOver && state.isGameOver) {
             if (!state.out[HUMAN]) {
-                val previous = best
-                best = scores.submit(Game.BOOMTOWN.name, state.netWorth(HUMAN))
-                newBest = best > previous
+                // Each game length keeps its own best; the menu's headline best is the top of them.
+                val key = BoomtownState.bestKey(state.maxRounds)
+                val previous = scores.best(key)
+                newBest = scores.submit(key, state.netWorth(HUMAN)) > previous
+                scores.submit(Game.BOOMTOWN.name, state.netWorth(HUMAN))
             }
             if (state.humanWon) wins = scores.submit(WINS_KEY, wins + 1)
         }
@@ -244,10 +245,17 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
         selected = -1
         if (again) state.start()
     }
+    val keepPlaying = {
+        state.keepPlaying()
+        newBest = false
+        selected = -1
+    }
 
     GameFrame(onExit, background = bg, game = state) {
         // Read every frame, so the pause screen comes and goes with the game.
         val f = frame
+        // The best for the rounds setting picked (or being played).
+        val best = scores.best(BoomtownState.bestKey(state.maxRounds))
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -265,7 +273,7 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
                         Header(state, f)
                         Players(state, f, spots)
                         Spacer(Modifier.height(8.dp))
-                        Panel(state, f, selected, best, wins, newBest, restart, Modifier.weight(1f))
+                        Panel(state, f, selected, best, wins, newBest, restart, keepPlaying, Modifier.weight(1f))
                     }
                 }
             } else {
@@ -277,7 +285,7 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
                     Spacer(Modifier.height(6.dp))
                     Board(state, f, shape, selected, spots, onTap)
                     Spacer(Modifier.height(6.dp))
-                    Panel(state, f, selected, best, wins, newBest, restart, Modifier.weight(1f))
+                    Panel(state, f, selected, best, wins, newBest, restart, keepPlaying, Modifier.weight(1f))
                 }
             }
         }
@@ -603,6 +611,7 @@ private fun Panel(
     wins: Int,
     newBest: Boolean,
     restart: (Boolean) -> Unit,
+    keepPlaying: () -> Unit,
     modifier: Modifier,
 ) {
     check(frame >= 0)
@@ -617,7 +626,7 @@ private fun Panel(
         val human = state.current == HUMAN
         when {
             state.phase == SETUP -> Setup(state, best, wins)
-            state.phase == OVER -> GameOver(state, best, wins, newBest, restart)
+            state.phase == OVER -> GameOver(state, best, wins, newBest, restart, keepPlaying)
             state.phase == BoomtownState.DEBT -> DebtBox(state)
             state.phase == OFFER -> OfferBox(state)
             state.phase == CARD -> CardBox(state)
@@ -698,7 +707,7 @@ private fun Setup(state: BoomtownState, best: Int, wins: Int) {
         else "Upgrade any lot you own. Quick and punchy."
     )
     BigButton("Start") { state.start() }
-    if (best > 0 || wins > 0) Hint("Best net worth ${money(best)} · Wins $wins")
+    if (best > 0 || wins > 0) Hint("Best for ${BoomtownState.roundsLabel(state.maxRounds).lowercase()}: ${money(best)} · Wins $wins")
     Text("How it works", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Hint(
         "• Roll two dice and move the total. Spend a 🧭 steer token to move by just one die instead. " +
@@ -954,7 +963,7 @@ private fun CardBox(state: BoomtownState) {
 
 @Composable
 @NonSkippableComposable
-private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolean, restart: (Boolean) -> Unit) {
+private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolean, restart: (Boolean) -> Unit, keepPlaying: () -> Unit) {
     Title(if (state.humanWon) "You win! 🎉" else if (state.out[HUMAN]) "You went broke" else "Game over")
     state.standings().forEachIndexed { k, p ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -966,9 +975,17 @@ private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolea
         }
     }
     if (!state.out[HUMAN]) {
-        Hint(if (newBest) "New best net worth: ${money(best)}!" else "Your net worth ${money(state.netWorth(HUMAN))} · best ${money(best)}")
+        val length = BoomtownState.roundsLabel(state.maxRounds).lowercase()
+        Hint(
+            if (newBest) "New best for $length: ${money(best)}!"
+            else "Your net worth ${money(state.netWorth(HUMAN))} · best for $length ${money(best)}"
+        )
     }
     Hint("Wins so far: $wins")
+    if (state.canKeepPlaying) {
+        BigButton("Keep playing: Endless ∞") { keepPlaying() }
+        Hint("Carry on from here until one player is left. Rents start rising 10% a round. This game's score above is already saved.")
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         BigButton("Rematch", Modifier.weight(1f)) { restart(true) }
         QuietButton("Change setup", Modifier.weight(1f)) { restart(false) }
