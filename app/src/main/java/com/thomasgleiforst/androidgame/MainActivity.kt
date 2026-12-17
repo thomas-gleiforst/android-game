@@ -29,6 +29,7 @@ import com.thomasgleiforst.androidgame.lumen.LumenScreen
 import com.thomasgleiforst.androidgame.merge.MergeScreen
 import com.thomasgleiforst.androidgame.overflow.OverflowScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
+import com.thomasgleiforst.androidgame.wordvault.WordVaultScreen
 
 class MainActivity : ComponentActivity() {
     private lateinit var sessions: GameSessions
@@ -90,6 +91,7 @@ class MainActivity : ComponentActivity() {
                         Game.OVERFLOW -> OverflowScreen(sessions.overflow, onExit = exit)
                         Game.LUMEN -> LumenScreen(sessions.lumen, onExit = exit)
                         Game.BOOMTOWN -> BoomtownScreen(sessions.boomtown, onExit = exit)
+                        Game.WORD_VAULT -> WordVaultScreen(sessions.wordVault, onExit = exit)
                     }
                 }
             }

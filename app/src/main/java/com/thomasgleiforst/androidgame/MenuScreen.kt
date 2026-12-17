@@ -68,6 +68,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Buy up a little town against 1 to 3 AI rivals. Charge rent, build up your lots, steer your dice, and haggle for the lots you need. Play 10, 15 or 20 rounds, or endlessly until one player is left.",
         "net worth", Color(0xFFF06292),
     ),
+    WORD_VAULT(
+        "Word Vault",
+        "Crack secret words one vault after another. Coloured letters show what's right and what's close. Fewer guesses and longer streaks score more; fail a vault and you lose a key.",
+        "pts", Color(0xFFE0B354),
+    ),
     DODGE(
         "Dodge",
         "Drag to dodge falling blocks. They keep getting faster.",

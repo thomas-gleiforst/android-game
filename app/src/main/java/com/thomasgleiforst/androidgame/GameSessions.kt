@@ -11,6 +11,8 @@ import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.towers.TowersState
+import com.thomasgleiforst.androidgame.wordvault.WordBank
+import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 import kotlin.random.Random
 
 /**
@@ -18,7 +20,7 @@ import kotlin.random.Random
  * resumes where you left off, and writes it to the device so it also survives the app
  * being closed. Finished games aren't saved; reopening one starts fresh.
  */
-class GameSessions(context: Context) {
+class GameSessions(private val context: Context) {
     private val prefs = context.getSharedPreferences("saved_games", Context.MODE_PRIVATE)
     private val live = mutableMapOf<Game, SavableGame>()
 
@@ -30,6 +32,13 @@ class GameSessions(context: Context) {
     val overflow get() = get(Game.OVERFLOW) as OverflowState
     val lumen get() = get(Game.LUMEN) as LumenState
     val boomtown get() = get(Game.BOOMTOWN) as BoomtownState
+    val wordVault get() = get(Game.WORD_VAULT) as WordVaultState
+
+    /** Word lists bundled in the app, read the first time Word Vault opens. */
+    private val words by lazy {
+        fun read(name: String) = context.assets.open("words/$name").bufferedReader().use { it.readText() }
+        WordBank.fromText(answers = read("answers.txt"), valid = read("valid.txt"))
+    }
 
     private fun get(game: Game): SavableGame = live.getOrPut(game) {
         val state = when (game) {
@@ -41,6 +50,7 @@ class GameSessions(context: Context) {
             Game.OVERFLOW -> OverflowState(freshRandom())
             Game.LUMEN -> LumenState(freshRandom())
             Game.BOOMTOWN -> BoomtownState(freshRandom())
+            Game.WORD_VAULT -> WordVaultState(words, freshRandom())
         }
         prefs.getString(game.name, null)?.let {
             if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")
