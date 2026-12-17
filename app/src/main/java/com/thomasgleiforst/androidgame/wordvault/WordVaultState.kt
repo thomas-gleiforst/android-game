@@ -133,10 +133,18 @@ class WordVaultState(
         return false
     }
 
-    private fun crack() {
-        val base = (MAX_GUESSES + 1 - guesses.size) * length * 10
+    /** What cracking this vault would score if the next guess is right, with [hints] hints taken. */
+    fun pointsIfCrackedNext(hints: Int = hinted.size): Int = pointsFor(guesses.size + 1, hints)
+
+    private fun pointsFor(guessCount: Int, hints: Int): Int {
+        val base = (MAX_GUESSES + 1 - guessCount) * length * 10
         var points = (base * multiplier).toInt()
-        repeat(hinted.size) { points /= 2 }
+        repeat(hints) { points /= 2 }
+        return points
+    }
+
+    private fun crack() {
+        val points = pointsFor(guesses.size, hinted.size)
         lastPoints = points
         score += points
         cracked++

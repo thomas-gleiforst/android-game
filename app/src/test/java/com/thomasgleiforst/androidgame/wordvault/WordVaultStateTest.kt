@@ -105,7 +105,10 @@ class WordVaultStateTest {
     @Test
     fun hintsRevealLettersAndHalvePoints() {
         val s = WordVaultState(small, Random(6))
+        assertEquals(6 * 4 * 10, s.pointsIfCrackedNext())
+        assertEquals(6 * 4 * 10 / 2, s.pointsIfCrackedNext(hints = 1))
         s.hint()
+        assertEquals(6 * 4 * 10 / 2, s.pointsIfCrackedNext())
         assertEquals(1, s.hinted.size)
         assertEquals(CORRECT, s.keyMarks()[s.secret[s.hinted.first()]])
         s.hint(); s.hint(); s.hint()

@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -112,6 +114,30 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
         }
     }
     val animating = reveal.value < 1f
+    var askHint by remember { mutableStateOf(false) }
+
+    if (askHint && state.canHint) {
+        val now = state.pointsIfCrackedNext()
+        val after = state.pointsIfCrackedNext(state.hinted.size + 1)
+        AlertDialog(
+            onDismissRequest = { askHint = false },
+            containerColor = Color(0xFF1E232B),
+            title = { Text("Use a hint?", color = Color.White) },
+            text = {
+                Text(
+                    "A hint shows you one letter, but halves what this vault is worth. " +
+                        "Cracking it on your next guess would score ${"%,d".format(after)} points instead of ${"%,d".format(now)}.",
+                    color = Dim,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { askHint = false; act { state.hint() } }) { Text("Use hint", color = Gold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { askHint = false }) { Text("Cancel", color = Dim) }
+            },
+        )
+    }
 
     GameFrame(onExit, background = Bg, game = state) {
         Column(
@@ -138,7 +164,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             }
             Spacer(Modifier.height(6.dp))
             Status(state, tick, animating, newBest, best,
-                onHint = { act { state.hint() } },
+                onHint = { askHint = true },
                 onNext = { act { state.next() } },
                 onRestart = { act { state.reset() } },
             )
@@ -301,7 +327,7 @@ private fun Status(
                     modifier = Modifier.weight(1f),
                 )
                 if (state.canHint) {
-                    Pill(if (state.hinted.isEmpty()) "Hint (½ points)" else "Another hint", Color(0xFF2A313B), Gold, onHint)
+                    Pill(if (state.hinted.isEmpty()) "Hint" else "Another hint", Color(0xFF2A313B), Gold, onHint)
                 }
             }
             state.phase == Phase.CRACKED -> Banner(
