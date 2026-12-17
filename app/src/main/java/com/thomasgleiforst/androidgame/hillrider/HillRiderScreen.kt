@@ -270,7 +270,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 result?.unlockedMap?.let { m ->
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "New map unlocked: ${m.title}!\n${m.blurb}. Parts and build limit start over there.",
+                        "New map unlocked: ${m.title}!\n${m.blurb}. Coins, cars, parts and build limit start over there, but you can clone a car across.",
                         color = Color(0xFFFFE082), fontSize = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center,
                     )
                 }
@@ -376,6 +376,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                                         garage.selectMap(m)
                                         state.nextCheckpoint = 0
                                         val ownCar = garage.sendTo(state)
+                                        wallet = garage.coins
                                         state.reset()
                                         camera[0] = state.carX
                                         camera[1] = state.carY

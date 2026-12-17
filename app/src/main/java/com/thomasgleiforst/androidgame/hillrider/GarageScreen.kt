@@ -106,6 +106,9 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
     var tip by remember { mutableStateOf<String?>(null) }
     var buying by remember { mutableStateOf<Part?>(null) }
     var pickingCar by remember { mutableStateOf(false) }
+    var cloning by remember { mutableStateOf(false) }
+    /** A car on another map, waiting for the player to confirm cloning it here. */
+    var cloneFrom by remember { mutableStateOf<Pair<HillMap, Int>?>(null) }
     var helping by remember { mutableStateOf(false) }
     var gridRoot by remember { mutableStateOf(Offset.Zero) }
     var gridSize by remember { mutableStateOf(IntSize.Zero) }
@@ -375,8 +378,9 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                     Text("Snow chains go on wheels: drop them on a wheel, or pick them and tap wheels, to fit or remove them. Each chained wheel costs 2 build points, grips a little on ice, drags less in snow and mud, and is a bit slower.")
                     Text("Each part uses build points (the number on its tile). Spend coins on a higher build limit or on new parts.")
                     Text("Each coin on the road can only be picked up once per map. Every run also pays 1 coin for each ${HillRiderState.BONUS_METRES} m driven, and harder maps pay more for both.")
-                    Text("Parts and the build limit are unlocked separately on each map. You're building for ${garage.map.title}.")
+                    Text("Each map has its own coins, cars, parts and build limit. You're building for ${garage.map.title}.")
                     Text("Tap the Car button at the top to switch between up to ${Garage.SLOTS} cars. Each remembers its own best.")
+                    Text("To bring a car from another map, tap the Car button, then Clone from another map. Its parts may need unlocking here.")
                 }
             },
             confirmButton = { TextButton(onClick = { helping = false }) { Text("Got it") } },
@@ -408,9 +412,64 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                         }
                     }
                     Text("An empty slot starts as a copy of the car you're on.", color = Muted, fontSize = 12.sp)
+                    if (HillMap.ORDER.any { m -> m != garage.map && (0 until Garage.SLOTS).any { garage.hasCar(it, m) } }) {
+                        OutlinedButton(onClick = { pickingCar = false; cloning = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Clone from another map", color = Color.White)
+                        }
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { pickingCar = false }) { Text("Close") } },
+        )
+    }
+
+    if (cloning) {
+        AlertDialog(
+            onDismissRequest = { cloning = false },
+            title = { Text("Clone a car") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Copy a car you built on another map onto ${garage.map.title}.", color = Muted, fontSize = 12.sp)
+                    for (m in HillMap.ORDER) {
+                        if (m == garage.map) continue
+                        val cars = (0 until Garage.SLOTS).filter { garage.hasCar(it, m) }
+                        if (cars.isEmpty()) continue
+                        Text(m.title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        for (slot in cars) {
+                            SlotTile(slot = slot, selected = false, saved = true, best = garage.best(slot, m)) {
+                                cloning = false
+                                cloneFrom = m to slot
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { cloning = false }) { Text("Close") } },
+        )
+    }
+
+    cloneFrom?.let { (m, slot) ->
+        val target = garage.cloneTarget
+        val replacing = garage.hasCar(target)
+        AlertDialog(
+            onDismissRequest = { cloneFrom = null },
+            title = { Text("Clone ${m.title} car ${slot + 1}?") },
+            text = {
+                Text(
+                    if (replacing) "Every slot here is full, so this replaces Car ${target + 1} on ${garage.map.title} and its best."
+                    else "It goes into Car ${target + 1} on ${garage.map.title}."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    garage.cloneCar(m, slot)
+                    design = garage.design
+                    tip = "Car ${target + 1}: cloned from ${m.title}"
+                    version++
+                    cloneFrom = null
+                }) { Text(if (replacing) "Replace" else "Clone") }
+            },
+            dismissButton = { TextButton(onClick = { cloneFrom = null }) { Text("Cancel") } },
         )
     }
 

@@ -238,7 +238,8 @@ class GarageTest {
         g.selectMap(HillMap.MUD)
         assertFalse(g.owns(Part.SPRING))
         assertEquals(0, g.limitLevel)
-        // The car is kept, but can't go in the mud until its parts are bought there too.
+        // A cloned car can't go in the mud until its parts are bought there too.
+        g.cloneCar(HillMap.MEADOW, 0)
         assertEquals(sprung, g.design)
         assertTrue(g.problems(sprung).any { "Spring" in it })
         val rider = HillRiderState()
@@ -246,6 +247,7 @@ class GarageTest {
         assertEquals(Design.STARTER, rider.nextDesign)
         assertEquals(Garage.NO_SLOT, rider.nextSlot)
         assertEquals(HillMap.MUD, rider.nextMap)
+        g.addCoins(Part.SPRING.price)
         assertTrue(g.unlock(Part.SPRING))
         assertTrue(g.problems(sprung).none { "Not unlocked" in it })
         g.selectMap(HillMap.MEADOW)
@@ -273,6 +275,7 @@ class GarageTest {
         val second = HillMap.MEADOW.next!!
         assertTrue(g.unlocked(second))
         g.selectMap(second)
+        g.addCoins(Part.SPRING.price)
         assertTrue(g.unlock(Part.SPRING))
 
         g.resetBests(HillMap.MEADOW)
@@ -290,5 +293,106 @@ class GarageTest {
 
         g.setCoins(0)
         assertEquals(0, g.coins)
+    }
+
+    @Test
+    fun eachMapHasItsOwnWallet() {
+        val g = Garage(MapStore())
+        g.addCoins(500)
+        g.recordRun(HillMap.MEADOW, 0, HillMap.UNLOCK_DISTANCE)
+        g.selectMap(HillMap.MUD)
+        assertEquals(0, g.coins)
+        g.addCoins(70)
+        assertFalse(g.unlock(Part.SPRING))
+        assertEquals(70, g.coinsOn(HillMap.MUD))
+        assertEquals(500, g.coinsOn(HillMap.MEADOW))
+        g.selectMap(HillMap.MEADOW)
+        assertEquals(500, g.coins)
+    }
+
+    @Test
+    fun runsPayTheMapTheyWereOn() {
+        val g = Garage(MapStore())
+        g.recordRun(HillMap.MEADOW, 0, HillMap.UNLOCK_DISTANCE)
+        g.selectMap(HillMap.MUD)
+        val rider = HillRiderState()
+        g.sendTo(rider)
+        rider.reset()
+        g.selectMap(HillMap.MEADOW) // switched map before the run paid out
+        val before = g.coinsOn(HillMap.MEADOW)
+        rider.gas = true
+        repeat(240) { rider.update(1f / 60f) }
+        assertTrue(rider.runEarnings > 0)
+        g.payOut(rider)
+        assertEquals(before, g.coinsOn(HillMap.MEADOW))
+        assertEquals(rider.runEarnings, g.coinsOn(HillMap.MUD))
+    }
+
+    @Test
+    fun carsStayOnTheirMapUntilCloned() {
+        val g = Garage(MapStore())
+        val a = Design.STARTER.with(Placed(0, 3, Part.BLOCK))
+        val b = Design.STARTER.with(Placed(1, 3, Part.BLOCK))
+        g.saveDesign(a)
+        g.select(2)
+        g.saveDesign(b)
+        g.recordRun(HillMap.MEADOW, 2, 1000)
+        g.selectMap(HillMap.MUD)
+        assertEquals(Design.STARTER, g.design)
+        assertEquals(0, g.selected)
+        assertFalse(g.hasCar(0))
+        assertEquals(0, g.cloneTarget)
+        g.cloneCar(HillMap.MEADOW, 2)
+        assertEquals(b, g.design)
+        assertEquals(0, g.selected)
+        assertEquals(0, g.best(0))
+        assertEquals(1, g.cloneTarget)
+        // Editing the clone leaves the original alone.
+        g.saveDesign(a)
+        assertEquals(b, g.design(2, HillMap.MEADOW))
+        g.selectMap(HillMap.MEADOW)
+        assertEquals(2, g.selected)
+        assertEquals(b, g.design)
+    }
+
+    @Test
+    fun cloningIntoFullGarageReplacesTheOpenCar() {
+        val g = Garage(MapStore())
+        g.saveDesign(Design.STARTER.with(Placed(0, 3, Part.BLOCK)))
+        g.recordRun(HillMap.MEADOW, 0, 1000)
+        g.selectMap(HillMap.MUD)
+        g.saveDesign(Design.STARTER)
+        for (slot in 0 until Garage.SLOTS) g.select(slot)
+        g.select(3)
+        g.recordRun(HillMap.MUD, 3, 400)
+        assertEquals(3, g.cloneTarget)
+        g.cloneCar(HillMap.MEADOW, 0)
+        assertEquals(Design.STARTER.with(Placed(0, 3, Part.BLOCK)), g.design)
+        assertEquals(0, g.best(3))
+    }
+
+    @Test
+    fun olderSavesKeepTheirCarsOnMapsAlreadyOpen() {
+        val store = MapStore()
+        val old = Design.STARTER.with(Placed(0, 3, Part.BLOCK))
+        // A save from when cars and coins were shared, with the Mud open and car 2 selected.
+        Garage(store).apply {
+            select(1)
+            saveDesign(old)
+            addCoins(15_000)
+            recordRun(HillMap.MEADOW, 1, 1000)
+        }
+        store.map.remove("cars_per_map_v1")
+        val g = Garage(store)
+        assertEquals(15_000, g.coinsOn(HillMap.MEADOW))
+        assertEquals(0, g.coinsOn(HillMap.MUD))
+        g.selectMap(HillMap.MUD)
+        assertEquals(1, g.selected)
+        assertEquals(old, g.design)
+        // Maps opened later start empty.
+        g.recordRun(HillMap.MUD, 1, 1000)
+        g.selectMap(HillMap.ICE)
+        assertFalse(g.hasCar(1))
+        assertEquals(Design.STARTER, g.design)
     }
 }

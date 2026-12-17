@@ -101,7 +101,7 @@ fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
             }
 
             Section("Hill Rider money") {
-                Line("Coins: ${garage.coins}")
+                Line("Coins on ${garage.map.title} (the map you're on): ${garage.coins}")
                 DevButtons {
                     DevButton("Set to 0", act("coins to 0") { garage.setCoins(0) })
                     DevButton("+100", act("+100 coins") { garage.addCoins(100) })
@@ -114,7 +114,7 @@ fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
                 HillMap.ORDER.forEach { m ->
                     val state = if (garage.unlocked(m)) "open" else "locked"
                     val parts = Part.entries.count { it.price > 0 && garage.owns(it, m) }
-                    Line("${m.title}: $state, best ${garage.mapBest(m)} m, $parts parts bought, build limit ${garage.buildLimitOn(m)}")
+                    Line("${m.title}: $state, ${garage.coinsOn(m)} coins, best ${garage.mapBest(m)} m, $parts parts bought, build limit ${garage.buildLimitOn(m)}")
                     DevButtons {
                         DevButton("Reset bests", act("reset ${m.title} bests") { garage.resetBests(m) })
                         DevButton("Reset parts and limit", act("reset ${m.title} parts") { garage.resetParts(m) })

@@ -3,17 +3,23 @@ package com.thomasgleiforst.androidgame.hillrider
 import com.thomasgleiforst.androidgame.common.KeyValueStore
 
 /**
- * Hill Rider's wallet, maps, cars and bests, kept in [store]. Coins and cars are shared, but
- * each map has its own part unlocks and build limit, so a new map means buying parts again.
+ * Hill Rider's wallets, maps, cars and bests, kept in [store]. Each map has its own wallet,
+ * cars, part unlocks and build limit, so a new map starts from scratch. A car can be cloned
+ * over from another map with [cloneCar].
  */
 class Garage(private val store: KeyValueStore) {
 
     init {
         refundOldUpgrades()
         refundBuildAreas()
+        splitCarsPerMap()
     }
 
-    val coins get() = store.getInt(COINS, 0)
+    /** Coins in the wallet of the map you're on. */
+    val coins get() = coinsOn(map)
+
+    /** Coins in [m]'s wallet. */
+    fun coinsOn(m: HillMap) = store.getInt(key(COINS, m), 0)
 
     /** The map you're driving and building for. */
     val map: HillMap get() = HillMap.entries.getOrElse(store.getInt(MAP, 0)) { HillMap.MEADOW }.takeIf { unlocked(it) } ?: HillMap.MEADOW
@@ -41,8 +47,8 @@ class Garage(private val store: KeyValueStore) {
 
     fun owns(part: Part, m: HillMap = map) = part.price == 0 || store.getInt(key("part_${part.name}", m), 0) == 1
 
-    fun addCoins(amount: Int) {
-        if (amount > 0) store.putInt(COINS, coins + amount)
+    fun addCoins(amount: Int, m: HillMap = map) {
+        if (amount > 0) store.putInt(key(COINS, m), coinsOn(m) + amount)
     }
 
     /*
@@ -61,7 +67,7 @@ class Garage(private val store: KeyValueStore) {
             if (id < 0) continue
             store.putInt(coinKey(rider.map, id), store.getInt(coinKey(rider.map, id), 0) or coinBit(id))
         }
-        addCoins(rider.runEarnings)
+        addCoins(rider.runEarnings, rider.map)
     }
 
     /** Buys [part] so it can be placed. Returns false if it can't be afforded. */
@@ -103,11 +109,11 @@ class Garage(private val store: KeyValueStore) {
     /** The saved car, if it's ready to drive. */
     fun drivable(): Design? = design.takeIf { problems(it).isEmpty() }
 
-    /** Which car slot is open in the garage and gets driven. */
-    val selected get() = store.getInt(SLOT, 0).coerceIn(0, SLOTS - 1)
+    /** Which car slot on this map is open in the garage and gets driven. */
+    val selected get() = store.getInt(key(SLOT), 0).coerceIn(0, SLOTS - 1)
 
-    /** True once something has been saved in [slot]. */
-    fun hasCar(slot: Int) = store.getInt(sizeKey(slot), -1) >= 0
+    /** True once something has been saved in [slot] on [m]. */
+    fun hasCar(slot: Int, m: HillMap = map) = store.getInt(sizeKey(slot, m), -1) >= 0
 
     /**
      * Opens [slot]. An empty slot starts as a copy of the car you were on, so it's easy to
@@ -116,24 +122,39 @@ class Garage(private val store: KeyValueStore) {
     fun select(slot: Int) {
         if (slot !in 0 until SLOTS || slot == selected) return
         if (!hasCar(slot)) saveDesign(design, slot)
-        store.putInt(SLOT, slot)
+        store.putInt(key(SLOT), slot)
+    }
+
+    /** The slot a car cloned onto this map lands in: the first empty one, else the open one. */
+    val cloneTarget get() = (0 until SLOTS).firstOrNull { !hasCar(it) } ?: selected
+
+    /**
+     * Copies the car in [slot] on [from] onto this map, into [cloneTarget], and opens it. Its
+     * best here starts again. Parts it uses may still need unlocking on this map.
+     */
+    fun cloneCar(from: HillMap, slot: Int) {
+        if (from == map || !hasCar(slot, from)) return
+        val target = cloneTarget
+        saveDesign(design(slot, from), target)
+        store.putInt(key("car_best_$target"), 0)
+        store.putInt(key(SLOT), target)
     }
 
     /** The car you built in the open slot, or the starter car. */
     val design: Design get() = design(selected)
 
-    /** The car saved in [slot], or the starter car. */
-    fun design(slot: Int): Design {
-        val n = store.getInt(sizeKey(slot), -1)
+    /** The car saved in [slot] on [m], or the starter car. */
+    fun design(slot: Int, m: HillMap = map): Design {
+        val n = store.getInt(sizeKey(slot, m), -1)
         if (n < 0) return Design.STARTER
-        return Design.decode(List(n) { store.getInt(cellKey(slot, it), 0) })
+        return Design.decode(List(n) { store.getInt(cellKey(slot, it, m), 0) })
             .let { d -> Design.of(d.parts.filter { it.col < columns && it.row < rows }) }
     }
 
-    fun saveDesign(design: Design, slot: Int = selected) {
+    fun saveDesign(design: Design, slot: Int = selected, m: HillMap = map) {
         val codes = design.encode()
-        codes.forEachIndexed { i, c -> store.putInt(cellKey(slot, i), c) }
-        store.putInt(sizeKey(slot), codes.size)
+        codes.forEachIndexed { i, c -> store.putInt(cellKey(slot, i, m), c) }
+        store.putInt(sizeKey(slot, m), codes.size)
     }
 
     /** Furthest distance driven with the car in [slot] on [m]. */
@@ -191,7 +212,8 @@ class Garage(private val store: KeyValueStore) {
     /** The build limit on [m], whichever map is selected. */
     fun buildLimitOn(m: HillMap) = START_LIMIT + LIMIT_STEP * store.getInt(key(LIMIT, m), 0)
 
-    fun setCoins(amount: Int) = store.putInt(COINS, amount.coerceAtLeast(0))
+    /** Sets the wallet of the map you're on. */
+    fun setCoins(amount: Int) = store.putInt(key(COINS), amount.coerceAtLeast(0))
 
     /** Clears the map best and every car best on [m]. */
     fun resetBests(m: HillMap) {
@@ -212,12 +234,27 @@ class Garage(private val store: KeyValueStore) {
     }
 
     // Slot 0 keeps the keys used before there were slots, so older saves carry over.
-    private fun sizeKey(slot: Int) = if (slot == 0) DESIGN_SIZE else "car${slot}_size"
-    private fun cellKey(slot: Int, i: Int) = if (slot == 0) "design_$i" else "car${slot}_$i"
+    private fun sizeKey(slot: Int, m: HillMap) = key(if (slot == 0) DESIGN_SIZE else "car${slot}_size", m)
+    private fun cellKey(slot: Int, i: Int, m: HillMap) = key(if (slot == 0) "design_$i" else "car${slot}_$i", m)
+
+    /**
+     * Cars used to be shared by every map; they now live on the Meadow's keys. Maps that were
+     * already open get a copy of them, once, so nobody loses a car they were driving there.
+     * The wallet stays on the Meadow.
+     */
+    private fun splitCarsPerMap() {
+        if (store.getInt(CARS_PER_MAP, 0) == 1) return
+        store.putInt(CARS_PER_MAP, 1)
+        val open = HillMap.entries.filter { it != HillMap.MEADOW && unlocked(it) }
+        for (m in open) {
+            for (slot in 0 until SLOTS) if (hasCar(slot, HillMap.MEADOW)) saveDesign(design(slot, HillMap.MEADOW), slot, m)
+            store.putInt(key(SLOT, m), store.getInt(SLOT, 0))
+        }
+    }
 
     private fun spend(price: Int): Boolean {
         if (coins < price) return false
-        store.putInt(COINS, coins - price)
+        store.putInt(key(COINS), coins - price)
         return true
     }
 
@@ -239,7 +276,7 @@ class Garage(private val store: KeyValueStore) {
             for (l in 0 until level) refund += base * (l + 1) * (l + 1)
             if (level > 0) store.putInt(name, 0)
         }
-        addCoins(refund)
+        addCoins(refund, HillMap.MEADOW)
         store.putInt(REFUNDED, 1)
     }
 
@@ -247,7 +284,7 @@ class Garage(private val store: KeyValueStore) {
     private fun refundBuildAreas() {
         val level = store.getInt(OLD_AREA, 0)
         if (level <= 0) return
-        addCoins(OLD_AREA_PRICES.take(level + 1).sum())
+        addCoins(OLD_AREA_PRICES.take(level + 1).sum(), HillMap.MEADOW)
         store.putInt(OLD_AREA, 0)
     }
 
@@ -262,6 +299,7 @@ class Garage(private val store: KeyValueStore) {
         private const val MAPS_REACHED = "maps_reached"
         private const val IMPORTED_BEST = "imported_old_best"
         private const val REFUNDED = "refunded_v1_garage"
+        private const val CARS_PER_MAP = "cars_per_map_v1"
 
         const val COLUMNS = 12
         const val ROWS = 7
