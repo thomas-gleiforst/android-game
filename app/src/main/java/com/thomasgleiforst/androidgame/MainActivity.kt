@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.thomasgleiforst.androidgame.alchemy.AlchemyScreen
 import com.thomasgleiforst.androidgame.dodge.DodgeScreen
 import com.thomasgleiforst.androidgame.boomtown.BoomtownScreen
 import com.thomasgleiforst.androidgame.cascade.CascadeScreen
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
                         Game.LUMEN -> LumenScreen(sessions.lumen, onExit = exit)
                         Game.BOOMTOWN -> BoomtownScreen(sessions.boomtown, onExit = exit)
                         Game.WORD_VAULT -> WordVaultScreen(sessions.wordVault, onExit = exit)
+                        Game.WORD_ALCHEMY -> AlchemyScreen(sessions.alchemy, onExit = exit)
                     }
                 }
             }

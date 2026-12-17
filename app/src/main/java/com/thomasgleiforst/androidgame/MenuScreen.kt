@@ -73,6 +73,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Crack secret words one vault after another. Coloured letters show what's right and what's close. Fewer guesses and longer streaks score more; fail a vault and you lose a key.",
         "pts", Color(0xFFE0B354),
     ),
+    WORD_ALCHEMY(
+        "Word Alchemy",
+        "Turn one word into another, one real word at a time: change, add or drop a letter, or shuffle them all. Every word costs a drop of elixir, and short, clever chains pour it back.",
+        "pts", Color(0xFFB388FF),
+    ),
     DODGE(
         "Dodge",
         "Drag to dodge falling blocks. They keep getting faster.",
