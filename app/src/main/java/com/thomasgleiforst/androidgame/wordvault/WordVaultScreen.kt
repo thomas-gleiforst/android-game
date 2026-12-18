@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -215,7 +216,8 @@ private fun Header(state: WordVaultState, best: Int, tick: Int) {
                         fontSize = 18.sp,
                         modifier = Modifier
                             .padding(start = 2.dp)
-                            .graphicsLayer { alpha = if (i < state.keys) 1f else 0.18f },
+                            // Not a graphicsLayer block: keys isn't Compose state, so one would never rerun.
+                            .alpha(if (i < state.keys) 1f else 0.18f),
                     )
                 }
             }

@@ -63,10 +63,13 @@ fun Lucky21Screen(state: Lucky21State, onExit: () -> Unit) {
     val scores = rememberHighScores()
     var best by remember { mutableIntStateOf(scores.best(Game.LUCKY_21.name)) }
     var newBest by remember { mutableStateOf(false) }
+    // The run usually ends on a tap (a bust), not in update(), so check every frame
+    // whether a finished run still needs its score recorded.
+    var recorded by remember { mutableStateOf(false) }
     val frame by rememberGameLoop { dt ->
-        val wasOver = state.isGameOver
         state.update(dt)
-        if (!wasOver && state.isGameOver) {
+        if (state.isGameOver && !recorded) {
+            recorded = true
             val previous = best
             best = scores.submit(Game.LUCKY_21.name, state.score)
             newBest = best > previous
@@ -75,6 +78,7 @@ fun Lucky21Screen(state: Lucky21State, onExit: () -> Unit) {
     val restart = {
         state.reset()
         newBest = false
+        recorded = false
     }
 
     GameFrame(onExit, background = Felt, game = state) {
@@ -133,13 +137,13 @@ private fun Header(state: Lucky21State, frame: Long, best: Int) {
         Column(horizontalAlignment = Alignment.End) {
             Row {
                 repeat(Lucky21State.MAX_HEARTS) { i ->
+                    // Worked out here rather than in a graphicsLayer block: hearts isn't
+                    // Compose state, so a layer block would never run again when one is lost.
                     Text(
                         "\u2665",
-                        color = Bad,
+                        color = if (i < state.hearts) Bad else Color(0x33FFFFFF),
                         fontSize = 22.sp,
-                        modifier = Modifier
-                            .padding(start = 2.dp)
-                            .graphicsLayer { alpha = if (i < state.hearts) 1f else 0.2f },
+                        modifier = Modifier.padding(start = 2.dp),
                     )
                 }
             }
