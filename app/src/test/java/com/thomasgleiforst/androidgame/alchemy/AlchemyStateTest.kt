@@ -86,7 +86,8 @@ class AlchemyStateTest {
         }
         assertEquals(Phase.SOLVED, s.phase)
         assertEquals(par, s.moves)
-        assertEquals(minOf(AlchemyState.MAX_DROPS, drops - par + (par + 2)), s.drops)
+        // Finishing at par pours back exactly what it cost.
+        assertEquals(drops, s.drops)
         assertTrue(s.lastPoints > 0)
         assertEquals(s.lastPoints, s.score)
     }
@@ -198,6 +199,8 @@ class AlchemyStateTest {
             s.next()
         }
         assertEquals(25, s.solved)
+        // Playing at par every time neither gains nor loses drops.
+        assertEquals(AlchemyState.START_DROPS, s.drops)
         println("25 recipes in ${System.currentTimeMillis() - start} ms, score ${s.score}, drops ${s.drops}")
     }
 }

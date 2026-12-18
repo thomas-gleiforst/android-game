@@ -11,7 +11,8 @@ import kotlin.random.Random
  * Each recipe gives a start word and a goal word. Every step must be a real word made by one
  * move: change a letter, add a letter, drop a letter, or shuffle all the letters into a new
  * word. Par is the fewest moves it can be done in. Every step costs a drop of elixir from the
- * flask, and finishing a recipe pours some back (more for finishing near par). The run ends
+ * flask, and finishing a recipe pours back as many drops as its par, so every move over par
+ * is a drop lost for good. The run ends
  * when the flask runs dry. Points reward short chains and flair: using several kinds of move
  * in one recipe. A hint shows the next word on a shortest path but halves the recipe's points.
  */
@@ -197,8 +198,8 @@ class AlchemyState(
         return points
     }
 
-    /** Drops poured back for finishing in [moves] moves. */
-    fun dropsFor(moves: Int) = par + 2 - (if (moves - par >= 3) 1 else 0)
+    /** Drops poured back for finishing a recipe: its par, so a chain at par costs nothing. */
+    fun dropsFor() = par
 
     private fun finish() {
         val kinds = movesUsed().toSet().size
@@ -206,7 +207,7 @@ class AlchemyState(
         score += lastPoints
         solved++
         val before = drops
-        drops = (drops + dropsFor(moves)).coerceAtMost(MAX_DROPS)
+        drops = (drops + dropsFor()).coerceAtMost(MAX_DROPS)
         lastDrops = drops - before
         phase = Phase.SOLVED
     }
