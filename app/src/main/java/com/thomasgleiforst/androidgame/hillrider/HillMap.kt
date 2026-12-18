@@ -69,7 +69,7 @@ enum class HillMap(
         MEADOW, ICE -> hills(x)
         MUD -> hills(x) * 0.9f
         POTHOLES -> hills(x) * 0.6f - pothole(x)
-        RAMPS -> hills(x) * 0.4f + if (gap(x)) -CANYON_DEPTH else smoothRamp(x)
+        RAMPS -> hills(x) * 0.4f * calm(x) + if (gap(x)) -CANYON_DEPTH else smoothRamp(x)
     }
 
     /**
@@ -304,25 +304,59 @@ enum class HillMap(
                     start >= CHAINS_FROM -> runLength(start)
                     else -> 0
                 }
-                val width = min(9f, 2.5f + start / 220f) * if (tight) CHAIN_WIDTH else 1f
+                val width = canyonWidth(start) * if (tight) CHAIN_WIDTH else 1f
                 ramps += Ramp(start, min(2.4f, 1.0f + start / 900f), width, follow)
             }
         }
+
+        /**
+         * How wide an ordinary canyon starting at [start] is. They widen steadily, so how far
+         * you get depends on how fast your car is: the starter car runs out of speed around
+         * 450 m, an extra engine helps a little, and reaching 1000 m takes track tires or a turbo.
+         */
+        fun canyonWidth(start: Float) = min(MAX_WIDTH, 3f + start / 33f)
+
+        /** The widest a canyon gets. Kicker, canyon and landing still fit inside [RAMP_SPACING]. */
+        private const val MAX_WIDTH = 34f
+
+        /**
+         * How much of the hills are left at [x], from 0 to 1. The road flattens out on the way
+         * into each kicker and over the jump, so a car arrives with its wheels down and every
+         * launch comes down to speed rather than a lucky bump.
+         */
+        private fun calm(x: Float): Float = synchronized(ramps) {
+            val i = rampIndexAt(x)
+            val r = ramps.getOrNull(i)
+            val next = ramps[i + 1]
+            if (r != null && x <= r.end) return 0f
+            val after = if (r == null) 1f else ((x - r.end) / CALM).coerceIn(0f, 1f)
+            val before = ((next.start - FLAT - x) / CALM).coerceIn(0f, 1f)
+            val t = min(after, before)
+            t * t * (3f - 2f * t)
+        }
+
+        /** Length of road over which the hills fade out before a kicker and back in after a landing. */
+        private const val CALM = 16f
+        /** Dead flat road before each kicker. */
+        private const val FLAT = 10f
 
         /** How many ramps follow the ordinary one at [start] back to back: 1, then 2, up to 4. */
         private fun runLength(start: Float) = (1 + ((start - CHAINS_FROM) / 200f).toInt()).coerceAtMost(4)
 
         /** The ramp whose stretch of road [x] is on: the last one starting at or before it. */
-        private fun rampAt(x: Float): Ramp? = synchronized(ramps) {
+        private fun rampAt(x: Float): Ramp? = synchronized(ramps) { ramps.getOrNull(rampIndexAt(x)) }
+
+        /** Index of [rampAt]'s ramp, or -1 before the first. Ramps are laid out a bit past [x]. */
+        private fun rampIndexAt(x: Float): Int = synchronized(ramps) {
             rampsUpTo(x)
-            if (ramps[0].start > x) return null
+            if (ramps[0].start > x) return -1
             var lo = 0
             var hi = ramps.size - 1
             while (lo < hi) {
                 val mid = (lo + hi + 1) / 2
                 if (ramps[mid].start <= x) lo = mid else hi = mid - 1
             }
-            ramps[lo]
+            lo
         }
 
         private fun rampsBetween(from: Float, to: Float): List<Ramp> = synchronized(ramps) {
