@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -94,7 +95,7 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
                 // Takes the spare width, so a longer score doesn't push the Next preview around.
                 Column(Modifier.weight(1f)) {
                     Text("${state.score}", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                    Text("Best $best  ·  Level ${state.level}", color = Color(0xFFB0BEC5), fontSize = 13.sp)
+                    Text("Best $best  ·  ${BotScores.bar(Game.CASCADE.name, state.score)}  ·  Level ${state.level}", color = Color(0xFFB0BEC5), fontSize = 13.sp)
                 }
                 Spacer(Modifier.width(20.dp))
                 Text("Next", color = Color(0xFFB0BEC5), fontSize = 13.sp)
@@ -235,7 +236,8 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
 
         if (state.isGameOver.also { frame }) {
             Text(
-                "Topped out!\n${state.score} points" + (if (newBest) "  New best!" else "") + "\nTap to play again",
+                "Topped out!\n${state.score} points" + (if (newBest) "  New best!" else "") +
+                    BotScores.verdictLine(Game.CASCADE.name, state.score) + "\nTap to play again",
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,

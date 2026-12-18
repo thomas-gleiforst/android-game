@@ -28,7 +28,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.rememberHighScores
+import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 
@@ -150,6 +152,17 @@ fun MenuScreen(
                         if (best > 0) {
                             Spacer(Modifier.height(8.dp))
                             Text("Best: $best ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
+                        }
+                        val bot = when (game) {
+                            // The bot drove the starter car on the first map.
+                            Game.HILL_RIDER -> "Bot: ${BotScores.of(game.name)} m on ${HillMap.MEADOW.title} with the starter car"
+                            Game.BOOMTOWN -> "Bot vs 3 rivals: " + BoomtownState.ROUND_CHOICES.filter { BotScores.has(BoomtownState.bestKey(it)) }
+                                .joinToString("  ·  ") { "${BoomtownState.roundsLabel(it)} \$" + "%,d".format(BotScores.of(BoomtownState.bestKey(it))) }
+                            else -> BotScores.menuLine(game.name, best, game.scoreLabel)
+                        }
+                        if (bot.isNotEmpty()) {
+                            if (best <= 0) Spacer(Modifier.height(8.dp))
+                            Text(bot, color = if (BotScores.beaten(game.name, best) && game != Game.HILL_RIDER && game != Game.BOOMTOWN) Color(0xFFA5D6A7) else Color(0xFF90A4AE), fontSize = 13.sp)
                         }
                         if (game == Game.OVERFLOW) {
                             val zen = scores.best(OverflowState.ZEN_BEST_KEY)

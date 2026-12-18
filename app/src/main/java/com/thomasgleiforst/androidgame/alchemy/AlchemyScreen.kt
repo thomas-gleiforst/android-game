@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
 import com.thomasgleiforst.androidgame.alchemy.AlchemyState.Phase
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import kotlin.math.sin
@@ -176,6 +177,7 @@ private fun Header(state: AlchemyState, best: Int, tick: Int) {
                 "Score ${fmt(state.score)}   Best ${fmt(maxOf(best, state.score))}",
                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
             )
+            Text(BotScores.bar(Game.WORD_ALCHEMY.name, state.score), color = Dim, fontSize = 13.sp)
         }
         Flask(state.drops)
     }
@@ -378,7 +380,8 @@ private fun Status(
             )
             Phase.OVER -> Banner(
                 title = (if (newBest) "New best! " else "") + "The flask is dry",
-                subtitle = "${state.solved} recipes, ${fmt(state.score)} points (best ${fmt(maxOf(best, state.score))})",
+                subtitle = "${state.solved} recipes, ${fmt(state.score)} points (best ${fmt(maxOf(best, state.score))})" +
+                    BotScores.verdictLine(Game.WORD_ALCHEMY.name, state.score),
                 titleColor = Gold,
                 button = "New run", onClick = onRestart,
             )

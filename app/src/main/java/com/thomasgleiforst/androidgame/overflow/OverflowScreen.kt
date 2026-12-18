@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -182,7 +183,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("${state.score}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text(if (state.zen) "Zen best $best" else "Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                    Text(if (state.zen) "Zen best $best" else "Best $best  ·  ${BotScores.bar(Game.OVERFLOW.name, state.score)}", color = Color(0xFFB0BEC5), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(20.dp))
                 Column {
@@ -352,7 +353,8 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
 
         if (state.isGameOver.also { frame }) {
             Text(
-                (if (state.zen) "All full!" else "Overflow!") + "\n${state.score} points" + (if (newBest) "  New best!" else "") + "\nTap to play again",
+                (if (state.zen) "All full!" else "Overflow!") + "\n${state.score} points" + (if (newBest) "  New best!" else "") +
+                    (if (state.zen) "" else BotScores.verdictLine(Game.OVERFLOW.name, state.score)) + "\nTap to play again",
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,

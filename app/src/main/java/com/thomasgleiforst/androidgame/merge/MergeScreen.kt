@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
@@ -170,7 +171,7 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("${board.score - pending}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-                    Text("Best $best", color = Color(0xFFB0BEC5), fontSize = 14.sp)
+                    Text("Best $best  ·  ${BotScores.bar(Game.DROP_MERGE.name, board.score - pending)}", color = Color(0xFFB0BEC5), fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(24.dp))
                 Text("Next", color = Color(0xFFB0BEC5), fontSize = 14.sp)
@@ -349,7 +350,8 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
 
         if (board.isGameOver.also { moves } && replay == null) {
             Text(
-                "Board full!\n${board.score} points" + (if (newBest) "  New best!" else "") + "\nTap to play again",
+                "Board full!\n${board.score} points" + (if (newBest) "  New best!" else "") +
+                    BotScores.verdictLine(Game.DROP_MERGE.name, board.score) + "\nTap to play again",
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,

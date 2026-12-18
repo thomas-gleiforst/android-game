@@ -93,6 +93,7 @@ import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.baseRent
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.partner
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.price
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState.Companion.upgradeCost
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -708,6 +709,11 @@ private fun Setup(state: BoomtownState, best: Int, wins: Int) {
     )
     BigButton("Start") { state.start() }
     if (best > 0 || wins > 0) Hint("Best for ${BoomtownState.roundsLabel(state.maxRounds).lowercase()}: ${money(best)} · Wins $wins")
+    val botKey = BoomtownState.bestKey(state.maxRounds)
+    if (BotScores.has(botKey)) {
+        Hint("Bot's best net worth for ${BoomtownState.roundsLabel(state.maxRounds).lowercase()} against 3 rivals: ${money(BotScores.of(botKey))}" +
+            if (BotScores.beaten(botKey, best)) " · beaten ✓" else "")
+    }
     Text("How it works", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
     Hint(
         "• Roll two dice and move the total. Spend a 🧭 steer token to move by just one die instead. " +
@@ -980,6 +986,8 @@ private fun GameOver(state: BoomtownState, best: Int, wins: Int, newBest: Boolea
             if (newBest) "New best for $length: ${money(best)}!"
             else "Your net worth ${money(state.netWorth(HUMAN))} · best for $length ${money(best)}"
         )
+        val verdict = BotScores.verdict(BoomtownState.bestKey(state.maxRounds), state.netWorth(HUMAN), ::money)
+        if (verdict.isNotEmpty()) Hint(verdict)
     }
     Hint("Wins so far: $wins")
     if (state.canKeepPlaying) {
