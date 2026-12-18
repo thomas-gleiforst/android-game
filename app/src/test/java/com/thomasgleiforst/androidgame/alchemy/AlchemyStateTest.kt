@@ -86,13 +86,31 @@ class AlchemyStateTest {
         }
         assertEquals(Phase.SOLVED, s.phase)
         assertEquals(par, s.moves)
-        // Finishing at par pours back exactly what it cost.
-        assertEquals(drops, s.drops)
+        // Finishing at par pours back what the moves cost; each hint's drop stays spent.
+        assertEquals(drops - par * AlchemyState.HINT_COST, s.drops)
         assertTrue(s.lastPoints > 0)
         assertEquals(s.lastPoints, s.score)
     }
 
     private fun assertNotNullAndGet(w: String?): String { assertNotNull(w); return w!! }
+
+    @Test
+    fun hintsCostADropAndNeedOneLeftToPlay() {
+        val s = AlchemyState(small, Random(9))
+        s.hint()
+        assertEquals(AlchemyState.START_DROPS - 1, s.drops)
+        assertEquals(1, s.hintsUsed)
+        assertFalse(s.canHint) // Already showing one.
+        // Burn drops down to 1 by bouncing between two words.
+        val a = s.current
+        val b = small.neighbours(a).first { it != s.goal }
+        while (s.drops > 1) { assertTrue(s.play(b)); s.undo() }
+        assertEquals(a, s.current)
+        assertFalse(s.canHint)
+        s.hint()
+        assertEquals(1, s.drops)
+        assertEquals(1, s.hintsUsed)
+    }
 
     @Test
     fun repeatsAreRefusedAndUndoKeepsTheSpentDrop() {
@@ -175,11 +193,9 @@ class AlchemyStateTest {
             assertTrue(words.isCommon(s.start) && words.isCommon(s.goal))
             // No way through any words beats par, and the hint path matches it.
             assertFalse(words.reachableWithin(s.start, s.goal, s.par - 1))
-            assertEquals(s.par + 1, words.path(s.start, s.goal)!!.size)
-            while (s.phase == Phase.PLAYING) {
-                s.hint()
-                assertTrue(s.play(s.hintWord!!))
-            }
+            val path = words.path(s.start, s.goal)!!
+            assertEquals(s.par + 1, path.size)
+            path.drop(1).forEach { assertTrue(s.play(it)) }
             s.next()
         }
         assertEquals(listOf(2, 2, 3), pars.take(3))
@@ -187,14 +203,12 @@ class AlchemyStateTest {
     }
 
     @Test
-    fun aBotFollowingHintsKeepsGoing() {
-        val s = AlchemyState(realWords(), Random(12))
+    fun aBotPlayingAtParKeepsGoing() {
+        val words = realWords()
+        val s = AlchemyState(words, Random(12))
         val start = System.currentTimeMillis()
         repeat(25) {
-            while (s.phase == Phase.PLAYING) {
-                s.hint()
-                assertTrue(s.play(s.hintWord!!))
-            }
+            words.path(s.start, s.goal)!!.drop(1).forEach { assertTrue(s.play(it)) }
             assertEquals(Phase.SOLVED, s.phase)
             s.next()
         }

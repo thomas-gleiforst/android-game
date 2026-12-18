@@ -14,7 +14,8 @@ import kotlin.random.Random
  * flask, and finishing a recipe pours back as many drops as its par, so every move over par
  * is a drop lost for good. The run ends
  * when the flask runs dry. Points reward short chains and flair: using several kinds of move
- * in one recipe. A hint shows the next word on a shortest path but halves the recipe's points.
+ * in one recipe. A hint shows the next word on a shortest path, costs a drop and halves the
+ * recipe's points.
  */
 class AlchemyState(
     private val words: WordGraph,
@@ -151,9 +152,10 @@ class AlchemyState(
     }
 
     val canUndo get() = phase == Phase.PLAYING && chain.size > 1
-    val canHint get() = phase == Phase.PLAYING && hintWord == null
+    /** A hint needs a drop to pay for it and still leaves one to play the word it shows. */
+    val canHint get() = phase == Phase.PLAYING && hintWord == null && drops > HINT_COST
 
-    /** Shows the next word on a shortest path from here. Halves this recipe's points. */
+    /** Shows the next word on a shortest path from here. Costs [HINT_COST] drop and halves this recipe's points. */
     fun hint() {
         if (!canHint) return
         val path = words.path(current, goal)
@@ -163,6 +165,7 @@ class AlchemyState(
         }
         hintWord = path[1]
         hintsUsed++
+        drops -= HINT_COST
         message = null
     }
 
@@ -275,6 +278,7 @@ class AlchemyState(
         const val START_DROPS = 10
         const val MAX_DROPS = 15
         const val SKIP_COST = 3
+        const val HINT_COST = 1
         /** Extra points for each kind of move beyond the first used in one recipe. */
         const val FLAIR_BONUS = 0.25
         private const val SAVE_VERSION = 1

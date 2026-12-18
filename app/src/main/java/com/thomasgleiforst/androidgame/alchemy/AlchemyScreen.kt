@@ -99,7 +99,7 @@ fun AlchemyScreen(state: AlchemyState, onExit: () -> Unit) {
     when (ask) {
         "hint" -> Confirm(
             title = "Use a hint?",
-            text = "A hint shows the next word on a shortest way to ${state.goal.uppercase()}, but halves what this recipe is worth.",
+            text = "A hint shows the next word on a shortest way to ${state.goal.uppercase()}. It costs ${AlchemyState.HINT_COST} drop of elixir and halves what this recipe is worth.",
             yes = "Show me",
             onYes = { ask = null; act { state.hint() } },
             onNo = { ask = null },
