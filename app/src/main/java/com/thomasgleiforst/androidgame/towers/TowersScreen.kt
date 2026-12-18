@@ -59,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -141,6 +142,7 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
                 Stat("Lives", "${state.lives}", Color(0xFFEF9A9A))
                 Stat("Wave", "${state.wave}", Color.White)
                 Stat("Best", "$best", Muted)
+                Stat("Bot", if (BotScores.beaten(Game.TINY_TOWERS.name, state.wave)) "Beaten!" else "${BotScores.of(Game.TINY_TOWERS.name)}", Muted)
             }
             FitText(
                 state.message.ifEmpty {
@@ -199,6 +201,7 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
             ) {
                 Text(
                     "Overrun!\nYou reached wave ${state.wave}" + (if (newBest) "\nNew best!" else "") +
+                        BotScores.verdictLine(Game.TINY_TOWERS.name, state.wave) { "wave $it" } +
                         "\n${state.totalKills} enemies popped\n\nTap to play again",
                     color = Color.White,
                     fontSize = 26.sp,

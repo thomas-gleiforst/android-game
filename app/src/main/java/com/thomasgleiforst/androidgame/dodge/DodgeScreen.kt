@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -72,7 +73,7 @@ fun DodgeScreen(state: DodgeState, onExit: () -> Unit) {
         }
 
         Text(
-            text = "Score ${state.score.toInt()}   Best $best".also { frame },
+            text = "Score ${state.score.toInt()}   Best $best   ${BotScores.bar(Game.DODGE.name, state.score.toInt())}".also { frame },
             color = Color.White,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
@@ -84,7 +85,8 @@ fun DodgeScreen(state: DodgeState, onExit: () -> Unit) {
 
         if (state.isGameOver.also { frame }) {
             Text(
-                text = (if (newBest) "New best!\n" else "") + "Game over\nTap to play again",
+                text = (if (newBest) "New best!\n" else "") + "Game over, ${state.score.toInt()} s" +
+                    BotScores.verdictLine(Game.DODGE.name, state.score.toInt()) { "$it s" } + "\nTap to play again",
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,

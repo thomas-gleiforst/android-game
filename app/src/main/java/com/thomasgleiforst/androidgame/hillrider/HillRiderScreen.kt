@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -181,6 +182,10 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 color = Color.White, fontSize = 14.sp,
             )
             Text("${state.map.title} best ${garage.mapBest(state.map)} m", color = Color.White, fontSize = 14.sp)
+            // The bot drove the starter car on the first map, so that's where it's a fair target.
+            if (state.map == HillMap.MEADOW && !state.practice) {
+                Text(BotScores.bar(Game.HILL_RIDER.name, state.distance) { "$it m" }, color = Color.White, fontSize = 14.sp)
+            }
             if (state.practice) Text("Practice from ${state.checkpoint} m", color = Color(0xFFFFE082), fontSize = 14.sp)
             Canvas(Modifier.padding(top = 8.dp).size(140.dp, 14.dp)) {
                 frame
@@ -251,6 +256,12 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     },
                     color = Color.White, fontSize = 20.sp,
                 )
+                if (state.map == HillMap.MEADOW && !state.practice) {
+                    Text(
+                        BotScores.verdict(Game.HILL_RIDER.name, state.distance) { "$it m" },
+                        color = Color.White, fontSize = 15.sp, textAlign = TextAlign.Center,
+                    )
+                }
                 if (state.practice) {
                     Text(
                         "Practice from ${state.checkpoint} m: doesn't count for bests or unlocks",

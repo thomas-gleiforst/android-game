@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState.Phase
@@ -207,6 +208,7 @@ private fun Header(state: WordVaultState, best: Int, tick: Int) {
                 "Score ${"%,d".format(state.score)}   Best ${"%,d".format(maxOf(best, state.score))}",
                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
             )
+            Text(BotScores.bar(Game.WORD_VAULT.name, state.score), color = Dim, fontSize = 13.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
             Row {
@@ -346,7 +348,8 @@ private fun Status(
             )
             else -> Banner(
                 title = (if (newBest) "New best! " else "") + "Out of keys. It was ${state.secret.uppercase()}",
-                subtitle = "${state.cracked} vaults cracked, ${"%,d".format(state.score)} points (best ${"%,d".format(best)})",
+                subtitle = "${state.cracked} vaults cracked, ${"%,d".format(state.score)} points (best ${"%,d".format(best)})" +
+                    BotScores.verdictLine(Game.WORD_VAULT.name, state.score),
                 titleColor = Gold,
                 button = "New run", onClick = onRestart,
             )

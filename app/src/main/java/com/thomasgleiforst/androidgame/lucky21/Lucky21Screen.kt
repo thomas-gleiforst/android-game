@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -133,6 +134,7 @@ private fun Header(state: Lucky21State, frame: Long, best: Int) {
                 "Score ${"%,d".format(state.score)}   Best ${"%,d".format(maxOf(best, state.score))}",
                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
             )
+            Text(BotScores.bar(Game.LUCKY_21.name, state.score), color = Dim, fontSize = 13.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
             Row {
@@ -328,6 +330,11 @@ private fun Deal(
                 Text(
                     if (newBest) "New best!" else "Best ${"%,d".format(best)}",
                     color = if (newBest) Good else Dim, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    BotScores.verdict(Game.LUCKY_21.name, state.score),
+                    color = if (BotScores.beaten(Game.LUCKY_21.name, state.score)) Good else Dim, fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(10.dp))
                 Pill("Play again", Accent, restart)

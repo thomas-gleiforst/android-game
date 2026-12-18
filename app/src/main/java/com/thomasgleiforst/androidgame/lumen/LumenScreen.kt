@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
+import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
 import com.thomasgleiforst.androidgame.common.PausedOverlay
 import com.thomasgleiforst.androidgame.common.rememberGameLoop
@@ -145,7 +146,8 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
                     // The best counts the run in progress, so it climbs as soon as you pass it.
                     val shownBest = maxOf(best, state.score)
                     Text(
-                        if (state.score > best && best > 0) "New best!" else "Best $shownBest",
+                        (if (state.score > best && best > 0) "New best!" else "Best $shownBest") +
+                            "  ·  " + BotScores.bar(Game.LUMEN.name, state.score),
                         color = if (state.score > best && best > 0) Color(0xFFFFF59D) else Color(0xFFB0BEC5), fontSize = 14.sp,
                     )
                 }
@@ -255,7 +257,8 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
 
         if (state.isGameOver.also { frame }) {
             Text(
-                "Time's up!\n${state.score} points" + (if (newBest) "  New best!" else "") + "\nReached level ${state.level}\nTap to play again",
+                "Time's up!\n${state.score} points" + (if (newBest) "  New best!" else "") + "\nReached level ${state.level}" +
+                    BotScores.verdictLine(Game.LUMEN.name, state.score) + "\nTap to play again",
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
