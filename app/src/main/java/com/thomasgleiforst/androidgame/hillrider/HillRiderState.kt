@@ -420,10 +420,12 @@ class HillRiderState : SavableGame {
             if (stalledTime > STALL_LIMIT) end = End.STUCK
         }
 
-        // Spin the wheels for drawing.
+        // Spin the wheels for drawing: they roll along the ground under them, so a car on its
+        // roof (monster tyres poking above it) still turns them the right way for where it's going.
         car.hubs.forEachIndexed { i, h ->
             val (ux, uy) = hubVelocity(i)
-            hubSpin[i] -= (ux * cos(ba[h.seg]) + uy * sin(ba[h.seg])) * dt / h.radius
+            val k = map.slope(hubX(i))
+            hubSpin[i] -= (ux + uy * k) / sqrt(1f + k * k) * dt / h.radius
         }
     }
 
