@@ -26,6 +26,7 @@ import com.thomasgleiforst.androidgame.common.ScoreShare
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.GarageScreen
 import com.thomasgleiforst.androidgame.hillrider.HillRiderScreen
+import com.thomasgleiforst.androidgame.lucky21.Lucky21Screen
 import com.thomasgleiforst.androidgame.lumen.LumenScreen
 import com.thomasgleiforst.androidgame.merge.MergeScreen
 import com.thomasgleiforst.androidgame.overflow.OverflowScreen
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
                         Game.OVERFLOW -> OverflowScreen(sessions.overflow, onExit = exit)
                         Game.LUMEN -> LumenScreen(sessions.lumen, onExit = exit)
                         Game.BOOMTOWN -> BoomtownScreen(sessions.boomtown, onExit = exit)
+                        Game.LUCKY_21 -> Lucky21Screen(sessions.lucky21, onExit = exit)
                         Game.WORD_VAULT -> WordVaultScreen(sessions.wordVault, onExit = exit)
                         Game.WORD_ALCHEMY -> AlchemyScreen(sessions.alchemy, onExit = exit)
                     }
