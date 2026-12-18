@@ -7,6 +7,7 @@ import com.thomasgleiforst.androidgame.common.GameLog
 import com.thomasgleiforst.androidgame.common.SavableGame
 import com.thomasgleiforst.androidgame.dodge.DodgeState
 import com.thomasgleiforst.androidgame.hillrider.HillRiderState
+import com.thomasgleiforst.androidgame.lucky21.Lucky21State
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
@@ -32,6 +33,7 @@ class GameSessions(private val context: Context) {
     val overflow get() = get(Game.OVERFLOW) as OverflowState
     val lumen get() = get(Game.LUMEN) as LumenState
     val boomtown get() = get(Game.BOOMTOWN) as BoomtownState
+    val lucky21 get() = get(Game.LUCKY_21) as Lucky21State
     val wordVault get() = get(Game.WORD_VAULT) as WordVaultState
 
     /** Word lists bundled in the app, read the first time Word Vault opens. */
@@ -50,6 +52,7 @@ class GameSessions(private val context: Context) {
             Game.OVERFLOW -> OverflowState(freshRandom())
             Game.LUMEN -> LumenState(freshRandom())
             Game.BOOMTOWN -> BoomtownState(freshRandom())
+            Game.LUCKY_21 -> Lucky21State(freshRandom())
             Game.WORD_VAULT -> WordVaultState(words, freshRandom())
         }
         prefs.getString(game.name, null)?.let {
