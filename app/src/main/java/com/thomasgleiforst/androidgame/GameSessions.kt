@@ -1,6 +1,8 @@
 package com.thomasgleiforst.androidgame
 
 import android.content.Context
+import com.thomasgleiforst.androidgame.alchemy.AlchemyState
+import com.thomasgleiforst.androidgame.alchemy.WordGraph
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState
 import com.thomasgleiforst.androidgame.cascade.CascadeState
 import com.thomasgleiforst.androidgame.common.GameLog
@@ -33,12 +35,12 @@ class GameSessions(private val context: Context) {
     val lumen get() = get(Game.LUMEN) as LumenState
     val boomtown get() = get(Game.BOOMTOWN) as BoomtownState
     val wordVault get() = get(Game.WORD_VAULT) as WordVaultState
+    val alchemy get() = get(Game.WORD_ALCHEMY) as AlchemyState
 
-    /** Word lists bundled in the app, read the first time Word Vault opens. */
-    private val words by lazy {
-        fun read(name: String) = context.assets.open("words/$name").bufferedReader().use { it.readText() }
-        WordBank.fromText(answers = read("answers.txt"), valid = read("valid.txt"))
-    }
+    /** Word lists bundled in the app, read the first time a word game opens. */
+    private fun readWords(name: String) = context.assets.open("words/$name").bufferedReader().use { it.readText() }
+    private val words by lazy { WordBank.fromText(answers = readWords("answers.txt"), valid = readWords("valid.txt")) }
+    private val wordGraph by lazy { WordGraph.fromText(common = readWords("answers.txt"), valid = readWords("valid.txt")) }
 
     private fun get(game: Game): SavableGame = live.getOrPut(game) {
         val state = when (game) {
@@ -51,6 +53,7 @@ class GameSessions(private val context: Context) {
             Game.LUMEN -> LumenState(freshRandom())
             Game.BOOMTOWN -> BoomtownState(freshRandom())
             Game.WORD_VAULT -> WordVaultState(words, freshRandom())
+            Game.WORD_ALCHEMY -> AlchemyState(wordGraph, freshRandom())
         }
         prefs.getString(game.name, null)?.let {
             if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")
