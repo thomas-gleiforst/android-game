@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -69,6 +70,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
     // Camera, smoothed so bumps don't shake the view.
     val camera = remember { floatArrayOf(state.carX, state.carY) }
     val splashes = remember { Splashes() }
+    val measurer = rememberTextMeasurer()
 
     val frame by rememberGameLoop { dt ->
         val wasOver = state.isGameOver
@@ -108,21 +110,27 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 }
         ) {
             frame
-            drawRect(Brush.verticalGradient(listOf(Color(state.map.sky), Color(state.map.horizon))))
+            val (sky, horizon) = skyAt(state.map, camera[0])
+            drawRect(Brush.verticalGradient(listOf(sky, horizon)))
             // Zoom out for long cars.
             val ppm = min(size.width, size.height) / maxOf(10f, state.car.span * 2.2f)
             fun sx(x: Float) = (x - camera[0]) * ppm + size.width * 0.45f
             fun sy(y: Float) = size.height * 0.55f - (y - camera[1]) * ppm
-
-            if (state.map == HillMap.ICE) drawSnowfall(camera[0], ppm)
-            if (state.map == HillMap.POTHOLES) drawSkyline(camera[0], ppm)
-            if (state.map == HillMap.RAMPS) drawMesas(camera[0], ppm)
-            drawTerrain(state.map, ppm, camera[0], ::sx, ::sy)
-            if (state.map == HillMap.MUD) drawBogBubbles(state.map, ppm, camera[0], ::sx, ::sy)
-
-            // Distance posts every 50 m.
             val left = camera[0] - size.width * 0.45f / ppm
             val right = left + size.width / ppm
+
+            // On a combination map, the look of the section the camera is in.
+            val scene = state.map.sceneryAt(camera[0])
+            if (scene == HillMap.ICE) drawSnowfall(camera[0], ppm)
+            if (scene == HillMap.POTHOLES) drawSkyline(camera[0], ppm)
+            if (scene == HillMap.RAMPS) drawMesas(camera[0], ppm)
+            if (scene == HillMap.MOON) drawMoonSky(camera[0], ppm)
+            if (scene == HillMap.COASTER) drawFairground(camera[0], ppm)
+            drawTerrain(state.map, ppm, camera[0], ::sx, ::sy)
+            if (scene == HillMap.MUD || state.map.mixed) drawBogBubbles(state.map, ppm, camera[0], ::sx, ::sy)
+            drawSectionSigns(state.map, measurer, left, right, ppm, ::sx, ::sy)
+
+            // Distance posts every 50 m.
             var post = floor(left / 50f) * 50f
             while (post <= right) {
                 if (post > 0f && !state.map.gap(post)) {
@@ -154,7 +162,8 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 
             drawCar(state, ::sx, ::sy, ppm)
             splashes.draw(this, ::sx, ::sy, ppm)
-            if (state.map == HillMap.MUD) drawRain(camera[0], ppm)
+            if (scene == HillMap.MUD) drawRain(camera[0], ppm)
+            drawCaveDark(state, ppm, ::sx, ::sy)
 
             // Pedal hints.
             val pedal = Size(size.width * 0.18f, size.height * 0.14f)
@@ -492,14 +501,38 @@ private fun DrawScope.drawTerrain(
         p.lineTo(sx(to), sy(map.height(to)))
         return p
     }
+    val zones = map.zones(left, right)
+    zones.forEachIndexed { i, zone ->
+        // Each stretch in its own map's colours; a little overlap hides the seams.
+        val from = if (i == 0) left else zone.from - step
+        val to = if (i == zones.lastIndex) right else zone.to
+        drawZone(zone, map, from, to, ppm, ::outline, sx, sy)
+    }
+}
+
+/** One stretch of ground from [from] to [to], drawn the way [zone]'s own map looks. */
+private fun DrawScope.drawZone(
+    zone: HillMap.Zone,
+    map: HillMap,
+    left: Float,
+    right: Float,
+    ppm: Float,
+    outline: (Float, Float) -> Path,
+    sx: (Float) -> Float,
+    sy: (Float) -> Float,
+) {
+    val step = 0.25f
+    val look = zone.map
+    if (look == HillMap.CAVE) drawCaveRoof(map, maxOf(left, zone.from), minOf(right, zone.to), ppm, sx, sy)
     val ground = outline(left, right)
     ground.lineTo(sx(right), size.height)
     ground.lineTo(sx(left), size.height)
     ground.close()
-    drawPath(ground, Color(map.ground))
-    val thick = if (map == HillMap.ICE) 0.55f else 0.35f
-    drawPath(outline(left, right), Color(map.top), style = Stroke(width = ppm * thick))
-    if (map == HillMap.RAMPS) {
+    drawPath(ground, Color(look.ground))
+    if (look == HillMap.COASTER) drawCoasterTrack(map, left, right, ppm, sx, sy)
+    val thick = if (look == HillMap.ICE) 0.55f else 0.35f
+    drawPath(outline(left, right), Color(look.top), style = Stroke(width = ppm * thick))
+    if (look == HillMap.RAMPS) {
         // Bands of darker rock in the canyon walls, and the shadowed depths of each canyon.
         for ((depth, shade) in listOf(1.2f to 0x33000000L, 2.6f to 0x22000000L, 4.5f to 0x33000000L)) {
             val band = Path()
@@ -519,18 +552,18 @@ private fun DrawScope.drawTerrain(
             )
         }
     }
-    val len = map.patchLength
+    val len = look.patchLength
     if (len == 0f) return
     // Sheets of ice over the snow, or bogs of deep mud on the track, cut exactly at each
     // patch's edges.
     val first = floor(left / len).toInt()
     val last = floor(right / len).toInt()
     for (k in first..last) {
-        if (!map.specialPatch(k)) continue
+        if (!look.specialPatch(k, zone.from, zone.to)) continue
         val from = maxOf(left, k * len)
         val to = minOf(right, (k + 1) * len)
         val sheet = outline(from, to)
-        if (map == HillMap.ICE) {
+        if (look == HillMap.ICE) {
             drawPath(sheet, Color(HillMap.ICE_COLOUR), style = Stroke(width = ppm * thick))
             drawPath(sheet, Color(0x99FFFFFF), style = Stroke(width = ppm * 0.06f))
         } else {
@@ -661,7 +694,7 @@ private class Splashes {
             life[i] -= dt
             if (y[i] < state.map.height(x[i])) life[i] = 0f
         }
-        if (state.map != HillMap.MUD || state.isGameOver || !(state.gas || state.brake)) return
+        if (state.isGameOver || !(state.gas || state.brake)) return
         val dir = if (state.gas) -1f else 1f
         state.car.hubs.forEachIndexed { h, hub ->
             val hx = state.hubX(h)

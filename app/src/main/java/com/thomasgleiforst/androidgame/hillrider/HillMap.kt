@@ -23,6 +23,8 @@ enum class HillMap(
     val drag: Float = 0f,
     /** Coins are worth this many times more here. */
     val reward: Int = 1,
+    /** How hard things fall, in m/s². */
+    val gravity: Float = EARTH_GRAVITY,
     val sky: Long,
     val horizon: Long,
     val ground: Long,
@@ -53,7 +55,117 @@ enum class HillMap(
         "Ramps", "Canyon jumps. Come up short and you fall",
         reward = 3,
         sky = 0xFFE8743B, horizon = 0xFFFFD59A, ground = 0xFF8A3A1C, top = 0xFFC4682F,
+    ),
+    // Newer maps go after the first five so saved enum positions keep their meaning.
+    /** Low gravity over grey dust pitted with craters. */
+    MOON(
+        "Moon", "Low gravity and big craters. Long floaty jumps, easy to flip",
+        grip = 0.85f, scrape = 0.8f, reward = 2, gravity = 3.2f,
+        sky = 0xFF03050C, horizon = 0xFF1A2033, ground = 0xFF55585E, top = 0xFFA7A9AD,
+    ),
+    /** Dark tunnels with a rocky roof you can hit. */
+    CAVE(
+        "Cave", "Dark tunnels. Fly too high and you hit your head on the roof",
+        reward = 3,
+        sky = 0xFF0E0A08, horizon = 0xFF2A201A, ground = 0xFF3A2E26, top = 0xFF7A6A5B,
+    ),
+    /** Big drops, chain lifts that haul you up, and airtime humps. */
+    COASTER(
+        "Roller coaster", "Chain lifts haul you up. Then hold on for the drop",
+        reward = 3,
+        sky = 0xFF4A2C7A, horizon = 0xFFFF9E80, ground = 0xFF2A1F3D, top = 0xFFE53935,
+    ),
+    /** A combination map: stretches of Meadow, Mud, Snow & ice and Potholes in turn. */
+    ROAD_TRIP(
+        "Road trip", "Meadow, mud, snow and city streets, one after another",
+        reward = 2,
+        sky = 0xFF4FC3F7, horizon = 0xFFB3E5FC, ground = 0xFF8D6E63, top = 0xFF7CB342,
+    ),
+    /** A combination map of the hardest ground: everything but the canyon jumps. */
+    GAUNTLET(
+        "Gauntlet", "Mud, ice, moon, caves, potholes and coasters, all mixed up",
+        reward = 4,
+        sky = 0xFF4FC3F7, horizon = 0xFFB3E5FC, ground = 0xFF8D6E63, top = 0xFF7CB342,
     );
+
+    /** The maps a combination map is made of, or empty for an ordinary map. */
+    val sections: List<HillMap> get() = when (this) {
+        ROAD_TRIP -> listOf(MEADOW, MUD, ICE, POTHOLES)
+        GAUNTLET -> listOf(MUD, ICE, MOON, CAVE, POTHOLES, COASTER)
+        else -> emptyList()
+    }
+
+    /** True for a combination map, made of sections of other maps. */
+    val mixed: Boolean get() = this == ROAD_TRIP || this == GAUNTLET
+
+    /** Length of each section on a combination map. */
+    val sectionLength: Float get() = when (this) {
+        ROAD_TRIP -> 150f
+        GAUNTLET -> 240f
+        else -> Float.POSITIVE_INFINITY
+    }
+
+    private fun sectionIndex(x: Float) = floor(x / sectionLength).toInt().coerceAtLeast(0)
+
+    /** Which map section [i] of this combination map is. */
+    private fun sectionMap(i: Int): HillMap =
+        Terrain.section(this, i, sections, if (this == ROAD_TRIP) sections else null)
+
+    /** One stretch of a map: [map]'s ground from [from] to [to]. */
+    class Zone(val map: HillMap, val from: Float, val to: Float)
+
+    /** The stretches of ground between [from] and [to], in order. An ordinary map is one. */
+    fun zones(from: Float, to: Float): List<Zone> {
+        if (!mixed) return listOf(Zone(this, 0f, Float.POSITIVE_INFINITY))
+        val len = sectionLength
+        return (sectionIndex(from)..sectionIndex(to)).map { Zone(sectionMap(it), it * len, (it + 1) * len) }
+    }
+
+    /** The map whose look (sky, weather) belongs at [x]: on a combination map, its section there. */
+    fun sceneryAt(x: Float): HillMap = if (mixed) sectionMap(sectionIndex(x)) else this
+
+    /**
+     * [f] of the map at [x], given the stretch it runs from and to. On a combination map the
+     * value blends from one section into the next over [BLEND] metres around each change.
+     */
+    private inline fun blend(x: Float, f: (HillMap, Float, Float) -> Float): Float {
+        if (!mixed) return f(this, 0f, Float.POSITIVE_INFINITY)
+        val len = sectionLength
+        val i = sectionIndex(x)
+        val from = i * len
+        val here = f(sectionMap(i), from, from + len)
+        val u = x - from
+        return when {
+            u < BLEND / 2f && i > 0 -> mix(f(sectionMap(i - 1), from - len, from), here, smooth(0.5f + u / BLEND))
+            u > len - BLEND / 2f -> mix(here, f(sectionMap(i + 1), from + len, from + 2 * len), smooth((u - len + BLEND / 2f) / BLEND))
+            else -> here
+        }
+    }
+
+    /** How hard things fall at [x]. */
+    fun gravityAt(x: Float): Float = blend(x) { m, _, _ -> m.gravity }
+
+    /** Height of the cave roof at [x], or infinity where there's open sky. */
+    fun ceiling(x: Float): Float {
+        if (this == CAVE) return height(x) + Terrain.clearance(x, 0f, Float.POSITIVE_INFINITY)
+        if (!mixed) return Float.POSITIVE_INFINITY
+        val i = sectionIndex(x)
+        if (sectionMap(i) != CAVE) return Float.POSITIVE_INFINITY
+        return height(x) + Terrain.clearance(x, i * sectionLength, (i + 1) * sectionLength)
+    }
+
+    fun ceilingSlope(x: Float): Float {
+        val s = (ceiling(x + 0.02f) - ceiling(x - 0.02f)) / 0.04f
+        return if (s.isFinite()) s else 0f
+    }
+
+    /** True on a roller coaster's chain lift, which hauls cars up the climb. */
+    fun liftAt(x: Float): Boolean {
+        if (this == COASTER) return Terrain.lift(x, 0f, Float.POSITIVE_INFINITY)
+        if (!mixed) return false
+        val i = sectionIndex(x)
+        return sectionMap(i) == COASTER && Terrain.lift(x, i * sectionLength, (i + 1) * sectionLength)
+    }
 
     /** The map reaching [UNLOCK_DISTANCE] here unlocks, if any. */
     val next: HillMap? get() = ORDER.getOrNull(rank + 1)
@@ -65,11 +177,19 @@ enum class HillMap(
     val rank: Int get() = ORDER.indexOf(this)
 
     /** Ground height at [x]. */
-    fun height(x: Float): Float = when (this) {
+    fun height(x: Float): Float = blend(x) { m, from, to -> m.baseHeight(x, from, to) }
+
+    /** This map's own ground height at [x], on a stretch of it from [from] to [to]. */
+    private fun baseHeight(x: Float, from: Float, to: Float): Float = when (this) {
         MEADOW, ICE -> hills(x)
         MUD -> hills(x) * 0.9f
         POTHOLES -> hills(x) * 0.6f - pothole(x)
         RAMPS -> hills(x) * 0.4f + if (gap(x)) -CANYON_DEPTH else smoothRamp(x)
+        MOON -> hills(x) * 0.5f - Terrain.crater(x)
+        CAVE -> hills(x) * 0.7f
+        COASTER -> hills(x) * 0.25f + Terrain.coaster(x, from, to)
+        // Combination maps blend their sections and never get here.
+        ROAD_TRIP, GAUNTLET -> hills(x)
     }
 
     /**
@@ -124,58 +244,69 @@ enum class HillMap(
         else -> 0f
     }
 
-    /** Whether stretch [k] has this map's special ground: ice on [ICE], a bog on [MUD]. */
-    fun specialPatch(k: Int): Boolean = when (this) {
+    /**
+     * Whether stretch [k] has this map's special ground: ice on [ICE], a bog on [MUD]. On a
+     * section of a combination map from [from] to [to], only patches well inside it count.
+     */
+    fun specialPatch(k: Int, from: Float = 0f, to: Float = Float.POSITIVE_INFINITY): Boolean = when (this) {
         ICE -> k * ICE_PATCH >= 25f && noise(k * 3 + 1) < 0.5f
         MUD -> k * BOG_PATCH >= 25f && noise(k * 5 + 2) < 0.45f
         else -> false
-    }
+    } && k * patchLength >= from + PATCH_MARGIN && (k + 1) * patchLength <= to - PATCH_MARGIN
 
     /**
      * How much of this map's special ground (ice, bog) is at [x], from 0 to 1. It changes over
      * a short stretch at each edge, so wheels don't lurch as grip and drag jump.
      */
-    fun special(x: Float): Float {
+    fun special(x: Float, from: Float = 0f, to: Float = Float.POSITIVE_INFINITY): Float {
         val len = patchLength
         if (len == 0f) return 0f
         val k = floor(x / len).toInt()
-        val here = if (specialPatch(k)) 1f else 0f
+        val here = if (specialPatch(k, from, to)) 1f else 0f
         val u = x - k * len
         return when {
-            u < EDGE / 2f -> mix(if (specialPatch(k - 1)) 1f else 0f, here, 0.5f + u / EDGE)
-            u > len - EDGE / 2f -> mix(here, if (specialPatch(k + 1)) 1f else 0f, (u - len + EDGE / 2f) / EDGE)
+            u < EDGE / 2f -> mix(if (specialPatch(k - 1, from, to)) 1f else 0f, here, 0.5f + u / EDGE)
+            u > len - EDGE / 2f -> mix(here, if (specialPatch(k + 1, from, to)) 1f else 0f, (u - len + EDGE / 2f) / EDGE)
             else -> here
         }
     }
 
     /** How icy the ground is at [x], from 0 (snow) to 1 (ice). */
-    fun iciness(x: Float): Float = if (this == ICE) special(x) else 0f
+    fun iciness(x: Float): Float = blend(x) { m, from, to -> if (m == ICE) m.special(x, from, to) else 0f }
 
     /** How deep in a bog [x] is, from 0 (track) to 1 (deep mud). */
-    fun bogginess(x: Float): Float = if (this == MUD) special(x) else 0f
+    fun bogginess(x: Float): Float = blend(x) { m, from, to -> if (m == MUD) m.special(x, from, to) else 0f }
 
     /** Tyre grip at [x]; snow [chains] bite a little into ice and bogs. */
-    fun gripAt(x: Float, chains: Boolean = false) = when (this) {
-        ICE -> mix(grip, if (chains) CHAINS_ICE_GRIP else ICE_GRIP, special(x))
-        MUD -> mix(grip, if (chains) CHAINS_BOG_GRIP else BOG_GRIP, special(x))
-        else -> grip
+    fun gripAt(x: Float, chains: Boolean = false) = blend(x) { m, from, to ->
+        when (m) {
+            ICE -> mix(m.grip, if (chains) CHAINS_ICE_GRIP else ICE_GRIP, m.special(x, from, to))
+            MUD -> mix(m.grip, if (chains) CHAINS_BOG_GRIP else BOG_GRIP, m.special(x, from, to))
+            else -> m.grip
+        }
     }
     /** Mud and deep snow drag at [x]; [chains] cut through some of it. */
-    fun dragAt(x: Float, chains: Boolean = false) = when (this) {
-        ICE -> mix(drag, 0f, special(x))
-        MUD -> mix(drag, BOG_DRAG, special(x))
-        else -> drag
+    fun dragAt(x: Float, chains: Boolean = false) = blend(x) { m, from, to ->
+        when (m) {
+            ICE -> mix(m.drag, 0f, m.special(x, from, to))
+            MUD -> mix(m.drag, BOG_DRAG, m.special(x, from, to))
+            else -> m.drag
+        }
     } * (if (chains) CHAINS_DRAG else 1f)
-    fun scrapeAt(x: Float) = when (this) {
-        ICE -> mix(scrape, ICE_SCRAPE, special(x))
-        MUD -> mix(scrape, BOG_SCRAPE, special(x))
-        else -> scrape
+    fun scrapeAt(x: Float) = blend(x) { m, from, to ->
+        when (m) {
+            ICE -> mix(m.scrape, ICE_SCRAPE, m.special(x, from, to))
+            MUD -> mix(m.scrape, BOG_SCRAPE, m.special(x, from, to))
+            else -> m.scrape
+        }
     }
-    /** How well [part] grips here: racing slicks slide about in mud and snow. */
-    fun slickGrip(part: Part) = if (!part.slick) 1f else when (this) {
-        MUD -> 0.7f
-        ICE -> 0.65f
-        else -> 1f
+    /** How well [part] grips at [x]: racing slicks slide about in mud and snow. */
+    fun slickGrip(part: Part, x: Float = 0f) = if (!part.slick) 1f else blend(x) { m, _, _ ->
+        when (m) {
+            MUD -> 0.7f
+            ICE -> 0.65f
+            else -> 1f
+        }
     }
 
     /** The colour of the ground's surface at [x]. */
@@ -186,7 +317,20 @@ enum class HillMap(
         const val UNLOCK_DISTANCE = 1000
 
         /** The order maps unlock in, easiest first. */
-        val ORDER: List<HillMap> by lazy { listOf(MEADOW, MUD, ICE, POTHOLES, RAMPS) }
+        val ORDER: List<HillMap> by lazy { listOf(MEADOW, MUD, MOON, ICE, ROAD_TRIP, CAVE, POTHOLES, COASTER, RAMPS, GAUNTLET) }
+
+        /** The unlock order before the newer maps came: saves count their progress along it. */
+        val OLD_ORDER: List<HillMap> by lazy { listOf(MEADOW, MUD, ICE, POTHOLES, RAMPS) }
+
+        const val EARTH_GRAVITY = 9.8f
+        /** Metres over which one section of a combination map blends into the next. */
+        private const val BLEND = 30f
+        /** Ice and bogs on a combination map keep this far from the ends of their section. */
+        private const val PATCH_MARGIN = 10f
+        private fun smooth(t: Float): Float {
+            val u = t.coerceIn(0f, 1f)
+            return u * u * (3f - 2f * u)
+        }
 
         /** Flat start, then hills that grow with distance. */
         fun hills(x: Float): Float {

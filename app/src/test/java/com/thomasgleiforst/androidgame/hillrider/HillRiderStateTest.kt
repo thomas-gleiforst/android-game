@@ -685,6 +685,102 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun caveRoofsLeaveRoomToDrive() {
+        for (m in listOf(HillMap.CAVE, HillMap.GAUNTLET)) {
+            var x = 0f
+            var roofed = 0
+            while (x < 5000f) {
+                val roof = m.ceiling(x)
+                if (roof.isFinite()) {
+                    roofed++
+                    assertTrue("${m.title} at $x: ${roof - m.height(x)} m of room", roof - m.height(x) > 3.7f)
+                    assertTrue("${m.title} at $x: roof slope ${m.ceilingSlope(x)}", kotlin.math.abs(m.ceilingSlope(x)) < 1.73f)
+                }
+                x += 0.1f
+            }
+            assertTrue(m.title, roofed > 1000)
+        }
+        assertFalse(HillMap.MEADOW.ceiling(100f).isFinite())
+        // A cave opens into a wide mouth where it starts.
+        assertTrue(HillMap.CAVE.ceiling(1f) - HillMap.CAVE.height(1f) > 15f)
+    }
+
+    @Test
+    fun combinationMapsTakeTurnsWithTheirSections() {
+        val trip = HillMap.ROAD_TRIP.zones(0f, 6000f)
+        assertEquals(listOf(HillMap.MEADOW, HillMap.MUD, HillMap.ICE, HillMap.POTHOLES), trip.take(4).map { it.map })
+        for (zones in listOf(trip, HillMap.GAUNTLET.zones(0f, 6000f))) {
+            zones.zipWithNext().forEach { (a, b) ->
+                assertTrue("${a.map} twice", a.map != b.map)
+                assertEquals(a.to, b.from)
+            }
+        }
+        assertEquals(HillMap.GAUNTLET.sections.toSet(), HillMap.GAUNTLET.zones(0f, 6000f).map { it.map }.toSet())
+        // Ice and bogs only on their own sections, and never right at a section's ends.
+        for (z in trip) {
+            var x = z.from
+            while (x < z.to) {
+                val ice = HillMap.ROAD_TRIP.iciness(x)
+                val bog = HillMap.ROAD_TRIP.bogginess(x)
+                if (z.map != HillMap.ICE) assertEquals("ice at $x on ${z.map}", 0f, ice)
+                if (z.map != HillMap.MUD) assertEquals("bog at $x on ${z.map}", 0f, bog)
+                if (x - z.from < 9f || z.to - x < 9f) assertEquals("at $x", 0f, ice + bog)
+                x += 0.5f
+            }
+        }
+        assertTrue((0 until 6000).any { HillMap.ROAD_TRIP.iciness(it.toFloat()) == 1f })
+        assertTrue((0 until 6000).any { HillMap.ROAD_TRIP.bogginess(it.toFloat()) == 1f })
+    }
+
+    @Test
+    fun theMoonHasLowGravity() {
+        assertTrue(HillMap.MOON.gravityAt(100f) < 4f)
+        assertEquals(HillMap.EARTH_GRAVITY, HillMap.ROAD_TRIP.gravityAt(500f))
+        val moon = HillMap.GAUNTLET.zones(0f, 6000f).first { it.map == HillMap.MOON }
+        assertEquals(HillMap.MOON.gravity, HillMap.GAUNTLET.gravityAt((moon.from + moon.to) / 2f))
+        // A jump goes further on the moon: drop the starter car from the same height.
+        fun hangTime(m: HillMap): Float {
+            val s = HillRiderState().apply { nextMap = m; reset() }
+            run(s, 2f)
+            s.dropOnto(s.carY + 3f)
+            var t = 0f
+            while (s.groundedWheels == 0 || t < 0.1f) {
+                s.update(1f / 60f); t += 1f / 60f
+                if (t > 10f) break
+            }
+            return t
+        }
+        assertTrue(hangTime(HillMap.MOON) > 1.5f * hangTime(HillMap.MEADOW))
+    }
+
+    @Test
+    fun chainLiftsHaulCarsUpTheCoaster() {
+        val m = HillMap.COASTER
+        val start = (0 until 400).map { it.toFloat() }.first { m.liftAt(it) } + 2f
+        val s = HillRiderState().apply { nextMap = m; reset() }
+        s.placeAt(start)
+        run(s, 1f)
+        val x0 = s.carX
+        val y0 = s.carY
+        // No gas at all: the chain does the work.
+        run(s, 5f)
+        assertFalse("${s.end}", s.isGameOver)
+        assertTrue("moved ${s.carX - x0} m", s.carX - x0 > 12f)
+        assertTrue("climbed ${s.carY - y0} m", s.carY - y0 > 3f)
+    }
+
+    @Test
+    fun hittingTheCaveRoofWithYourHeadEndsTheRun() {
+        val s = HillRiderState().apply { nextMap = HillMap.CAVE; reset() }
+        s.placeAt(300f)
+        run(s, 1f)
+        // Launched straight up into the roof.
+        s.dropOnto(HillMap.CAVE.ceiling(s.carX) - 0.5f)
+        run(s, 1f)
+        assertEquals(HillRiderState.End.CRASHED, s.end)
+    }
+
+    @Test
     fun theStarterCarCanGetGoingOnEveryMap() {
         for (m in HillMap.entries) {
             val s = HillRiderState().apply { nextMap = m; reset() }
