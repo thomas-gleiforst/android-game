@@ -187,7 +187,7 @@ class GarageTest {
 
     @Test
     fun reachingTheDistanceUnlocksTheNextMap() {
-        // Meadow, then Mud, then Snow & ice.
+        // Meadow, then Mud, then Moon.
         val g = Garage(MapStore())
         assertTrue(g.unlocked(HillMap.MEADOW))
         assertFalse(g.unlocked(HillMap.MUD))
@@ -196,11 +196,30 @@ class GarageTest {
         assertNull(g.recordRun(HillMap.MEADOW, 0, 999).unlockedMap)
         assertEquals(HillMap.MUD, g.recordRun(HillMap.MEADOW, 0, 1000).unlockedMap)
         assertNull(g.recordRun(HillMap.MEADOW, 0, 1200).unlockedMap)
-        assertFalse(g.unlocked(HillMap.ICE))
-        assertEquals(HillMap.ICE, g.recordRun(HillMap.MUD, 0, 1001).unlockedMap)
-        g.selectMap(HillMap.ICE)
-        assertEquals(HillMap.ICE, g.map)
-        assertEquals(HillMap.POTHOLES, HillMap.ICE.next)
+        assertFalse(g.unlocked(HillMap.MOON))
+        assertEquals(HillMap.MOON, g.recordRun(HillMap.MUD, 0, 1001).unlockedMap)
+        g.selectMap(HillMap.MOON)
+        assertEquals(HillMap.MOON, g.map)
+        assertEquals(HillMap.ICE, HillMap.MOON.next)
+        assertEquals(HillMap.GAUNTLET, HillMap.RAMPS.next)
+        assertEquals(HillMap.entries.toSet(), HillMap.ORDER.toSet())
+    }
+
+    @Test
+    fun newMapsBeforeYourFurthestMapOpenUp() {
+        // Reached Potholes in the old order (Meadow, Mud, Snow & ice, Potholes, Ramps).
+        val g = Garage(MapStore().apply { putInt("maps_reached", 3) })
+        for (m in listOf(HillMap.MEADOW, HillMap.MUD, HillMap.MOON, HillMap.ICE, HillMap.ROAD_TRIP, HillMap.CAVE, HillMap.POTHOLES)) {
+            assertTrue(m.title, g.unlocked(m))
+        }
+        assertFalse(g.unlocked(HillMap.COASTER))
+        assertFalse(g.unlocked(HillMap.RAMPS))
+        // Reached Ramps: everything but the Gauntlet, which Ramps unlocks.
+        val ramps = Garage(MapStore().apply { putInt("maps_reached", 4) })
+        assertTrue(ramps.unlocked(HillMap.COASTER))
+        assertFalse(ramps.unlocked(HillMap.GAUNTLET))
+        assertEquals(HillMap.GAUNTLET, ramps.recordRun(HillMap.RAMPS, 0, 1000).unlockedMap)
+        assertTrue(ramps.unlocked(HillMap.GAUNTLET))
     }
 
     @Test
@@ -391,7 +410,7 @@ class GarageTest {
         assertEquals(old, g.design)
         // Maps opened later start empty.
         g.recordRun(HillMap.MUD, 1, 1000)
-        g.selectMap(HillMap.ICE)
+        g.selectMap(HillMap.MOON)
         assertFalse(g.hasCar(1))
         assertEquals(Design.STARTER, g.design)
     }

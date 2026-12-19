@@ -558,6 +558,16 @@ class HillRiderState : SavableGame {
             nY = 1f / len
             pen = r - (py - ground) * nY
         }
+        // A cave roof: pushes down and away, the same way the ground pushes up.
+        val roof = map.ceiling(px)
+        if (roof - py < 2f * r) {
+            val s = map.ceilingSlope(px)
+            val len = sqrt(1f + s * s)
+            val under = r - (roof - py) / len
+            if (under > pen) {
+                pen = under; nX = s / len; nY = -1f / len
+            }
+        }
         val wall = WALL_X + r - px
         if (wall > pen) {
             pen = wall; nX = 1f; nY = 0f
@@ -620,15 +630,16 @@ class HillRiderState : SavableGame {
             bw[hinge.a] -= bendTorque[i] / segs[hinge.a].inertia * h
             bw[hinge.b] += bendTorque[i] / segs[hinge.b].inertia * h
         }
+        val gravity = map.gravityAt(x)
         for (b in 0 until n) {
-            bvy[b] -= GRAVITY * h
+            bvy[b] -= gravity * h
             bx[b] += bvx[b] * h; by[b] += bvy[b] * h; ba[b] += bw[b] * h
         }
         val phx = DoubleArray(hubs.size)
         val phy = DoubleArray(hubs.size)
         for (i in hubs.indices) {
             if (!hubs[i].sprung) continue
-            hvy[i] -= GRAVITY * h
+            hvy[i] -= gravity * h
             phx[i] = hx[i]; phy[i] = hy[i]
             hx[i] += hvx[i] * h; hy[i] += hvy[i] * h
         }
@@ -747,7 +758,7 @@ class HillRiderState : SavableGame {
 
         // Grip, drive, brakes and scraping.
         var rolling = 0
-        for (t in touches) if (t.hub >= 0) rolling++
+        for (t in touches) if (t.hub >= 0 && t.ny >= 0f) rolling++
         groundedWheels = rolling
         touching = touches.isNotEmpty()
         for (t in touches) {
@@ -789,13 +800,14 @@ class HillRiderState : SavableGame {
             // point out of the ground plus what stopped it sinking in.
             val normal = max(0f, t.lambda / h + stop)
 
-            if (t.hub < 0) {
+            // Bodies scrape along, and so do wheels rubbing on a cave roof.
+            if (t.hub < 0 || t.ny < 0f) {
                 val cap = SCRAPE * map.scrapeAt(t.at) * normal
                 push(tx, ty, (-vt / wt).coerceIn(-cap, cap))
                 continue
             }
             val part = hubs[t.hub].part
-            val grip = part.grip * map.gripAt(t.at, hubs[t.hub].chained) * map.slickGrip(part) * normal
+            val grip = part.grip * map.gripAt(t.at, hubs[t.hub].chained) * map.slickGrip(part, t.at) * normal
             val share = h / rolling
             val j = when {
                 driving -> {
@@ -809,6 +821,10 @@ class HillRiderState : SavableGame {
                 else -> -vt * ROLLING / wt
             }
             push(tx, ty, j)
+            if (map.liftAt(t.at) && vt < LIFT_SPEED) {
+                // A roller coaster's chain lift hooks the car and hauls it up, whatever the tyres.
+                push(tx, ty, minOf(LIFT_PULL * car.totalMass * share, (LIFT_SPEED - vt) / wt))
+            }
             if (braking && vt > 0.05f && car.brakeGrip > 1f) {
                 // Disc brakes stop harder still. Their extra pull goes through the body's
                 // centre of mass, so the car doesn't tip up onto its nose and flip.
@@ -907,7 +923,10 @@ class HillRiderState : SavableGame {
         private const val IDLE_HINT = 3f
         /** The lowest power a throttle can be turned down to. */
         const val MIN_THROTTLE = 0.2f
-        private const val GRAVITY = 9.8f
+        /** How fast a roller coaster's chain lift hauls cars up, in m/s. */
+        const val LIFT_SPEED = 4f
+        /** How hard the chain lift can pull, in m/s² of the whole car. */
+        private const val LIFT_PULL = 14f
         private const val MAX_SPIN = 7f
         private const val SCRAPE = 0.6f
         private const val ROLLING = 0.00015f

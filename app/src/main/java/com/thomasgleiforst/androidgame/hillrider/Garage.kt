@@ -29,13 +29,19 @@ class Garage(private val store: KeyValueStore) {
     /** How far along [HillMap.ORDER] the player has unlocked. */
     private val reachedRank: Int
         get() {
-            if (store.getInt(MAPS_REACHED, -1) < 0) {
-                // Older saves kept the highest unlocked enum position, from before Mud moved
-                // ahead of Snow & ice: keep every map that was open then.
-                val old = store.getInt(MAPS_UNLOCKED, 0)
-                store.putInt(MAPS_REACHED, HillMap.entries.filter { it.ordinal <= old }.maxOf { it.rank })
+            if (store.getInt(MAPS_REACHED_V2, -1) < 0) {
+                if (store.getInt(MAPS_REACHED, -1) < 0) {
+                    // Older saves kept the highest unlocked enum position, from before Mud moved
+                    // ahead of Snow & ice: keep every map that was open then.
+                    val old = store.getInt(MAPS_UNLOCKED, 0)
+                    store.putInt(MAPS_REACHED, HillMap.OLD_ORDER.indexOfLast { it.ordinal <= old }.coerceAtLeast(0))
+                }
+                // Then the newer maps slotted in among the old: the furthest map you'd reached
+                // stays open, and so does every map before it in the new order.
+                val furthest = HillMap.OLD_ORDER.getOrElse(store.getInt(MAPS_REACHED, 0)) { HillMap.MEADOW }
+                store.putInt(MAPS_REACHED_V2, furthest.rank)
             }
-            return store.getInt(MAPS_REACHED, 0)
+            return store.getInt(MAPS_REACHED_V2, 0)
         }
 
     fun selectMap(m: HillMap) {
@@ -183,7 +189,7 @@ class Garage(private val store: KeyValueStore) {
         val mapBest = distance > mapBest(m)
         if (mapBest) store.putInt("map_best_${m.name}", distance)
         val next = m.next?.takeIf { distance >= HillMap.UNLOCK_DISTANCE && !unlocked(it) }
-        if (next != null) store.putInt(MAPS_REACHED, next.rank)
+        if (next != null) store.putInt(MAPS_REACHED_V2, next.rank)
         return RunResult(carBest, mapBest, next)
     }
 
@@ -229,6 +235,7 @@ class Garage(private val store: KeyValueStore) {
 
     /** Locks every map but the first again. Bests stay, but a new run is needed to unlock. */
     fun lockMaps() {
+        store.putInt(MAPS_REACHED_V2, 0)
         store.putInt(MAPS_REACHED, 0)
         store.putInt(MAPS_UNLOCKED, 0)
     }
@@ -297,6 +304,8 @@ class Garage(private val store: KeyValueStore) {
         private const val MAP = "map"
         private const val MAPS_UNLOCKED = "maps_unlocked"
         private const val MAPS_REACHED = "maps_reached"
+        /** Rank along [HillMap.ORDER] once the newer maps came in. */
+        private const val MAPS_REACHED_V2 = "maps_reached_v2"
         private const val IMPORTED_BEST = "imported_old_best"
         private const val REFUNDED = "refunded_v1_garage"
         private const val CARS_PER_MAP = "cars_per_map_v1"
