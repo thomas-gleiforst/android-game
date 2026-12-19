@@ -122,7 +122,7 @@ internal object Terrain {
      * opens up at each end into a cave mouth, and hangs lower in stalactites further in.
      */
     fun clearance(x: Float, from: Float, to: Float): Float {
-        val base = 7.5f - min(1.5f, x / 700f) + 0.6f * kotlin.math.sin(x * 0.031f + 0.4f)
+        val base = 6.2f - min(1.2f, x / 800f) + 0.4f * kotlin.math.sin(x * 0.031f + 0.4f)
         val mouth = (MOUTH - (x - from)).coerceAtLeast(0f) + (MOUTH - (to - x)).coerceAtLeast(0f)
         return base + mouth * 0.6f - stalactite(x)
     }
@@ -139,7 +139,7 @@ internal object Terrain {
         if (start < 40f) return 0f
         val u = (x - start) / width
         if (u <= 0f || u >= 1f) return 0f
-        val depth = (0.6f + min(1f, x / 1000f)) * (0.5f + 0.5f * noise(k * 7 + 6))
+        val depth = (0.6f + min(0.6f, x / 1000f)) * (0.5f + 0.5f * noise(k * 7 + 6))
         return depth * (1f - cos(2f * PI.toFloat() * u)) / 2f
     }
 

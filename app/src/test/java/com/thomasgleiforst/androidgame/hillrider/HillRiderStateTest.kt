@@ -753,7 +753,7 @@ class HillRiderStateTest {
                 val roof = m.ceiling(x)
                 if (roof.isFinite()) {
                     roofed++
-                    assertTrue("${m.title} at $x: ${roof - m.height(x)} m of room", roof - m.height(x) > 3.7f)
+                    assertTrue("${m.title} at $x: ${roof - m.height(x)} m of room", roof - m.height(x) > 3.4f)
                     assertTrue("${m.title} at $x: roof slope ${m.ceilingSlope(x)}", kotlin.math.abs(m.ceilingSlope(x)) < 1.73f)
                 }
                 x += 0.1f
