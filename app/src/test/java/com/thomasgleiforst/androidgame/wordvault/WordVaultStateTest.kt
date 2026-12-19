@@ -103,19 +103,28 @@ class WordVaultStateTest {
     }
 
     @Test
-    fun hintsRevealLettersAndHalvePoints() {
+    fun hintsRevealLettersCostKeysAndHalvePoints() {
         val s = WordVaultState(small, Random(6))
         assertEquals(6 * 4 * 10, s.pointsIfCrackedNext())
         assertEquals(6 * 4 * 10 / 2, s.pointsIfCrackedNext(hints = 1))
         s.hint()
+        assertEquals(2, s.keys)
         assertEquals(6 * 4 * 10 / 2, s.pointsIfCrackedNext())
         assertEquals(1, s.hinted.size)
         assertEquals(CORRECT, s.keyMarks()[s.secret[s.hinted.first()]])
-        s.hint(); s.hint(); s.hint()
-        assertEquals(3, s.hinted.size) // always leaves a letter to find
+        s.hint()
+        assertEquals(1, s.keys)
+        // The last key can't be spent on a hint.
         assertFalse(s.canHint)
+        assertTrue(s.hintBlockedByKeys)
+        s.hint()
+        assertEquals(2, s.hinted.size)
+        assertEquals(1, s.keys)
+        // A quick crack with a hint doesn't win a key back.
         s.guess(s.secret)
-        assertEquals(6 * 4 * 10 / 8, s.lastPoints)
+        assertFalse(s.lastKeyWon)
+        assertEquals(1, s.keys)
+        assertEquals(6 * 4 * 10 / 4, s.lastPoints)
     }
 
     @Test
