@@ -467,11 +467,11 @@ class HillRiderStateTest {
         val m = HillMap.RAMPS
         val early = m.canyons(0f, HillMap.CHAINS_FROM)
         early.zipWithNext().forEach { (a, b) -> assertEquals(HillMap.RAMP_SPACING, b.first - a.first, 0.01f) }
-        // Count canyons in each run: ones that follow the last within 30 m.
+        // Count canyons in each run: ones that follow the last within 23 m.
         fun runs(from: Float, to: Float): List<Int> {
             val cs = m.canyons(from, to)
             val out = mutableListOf(1)
-            cs.zipWithNext().forEach { (a, b) -> if (b.first - a.second < 30f) out[out.size - 1]++ else out += 1 }
+            cs.zipWithNext().forEach { (a, b) -> if (b.first - a.second < 23f) out[out.size - 1]++ else out += 1 }
             return out
         }
         assertTrue(runs(0f, HillMap.CHAINS_FROM - 10f).all { it == 1 })
@@ -484,7 +484,7 @@ class HillRiderStateTest {
         val m = HillMap.RAMPS
         val fast = Design.STARTER.with(Placed(4, 1, Part.ENGINE))
         // The first tight pair of canyons more than 700 m out.
-        val (a, b) = m.canyons(700f, 1200f).zipWithNext().first { (a, b) -> b.first - a.second < 30f }
+        val (a, b) = m.canyons(700f, 1200f).zipWithNext().first { (a, b) -> b.first - a.second < 23f }
         val s = driving(fast).apply { nextMap = m; reset() }
         // Stopped on the road just before the next kicker, having braked after landing.
         s.placeAt(b.first - 8f)
@@ -495,12 +495,72 @@ class HillRiderStateTest {
         var t = 0f
         while (t < 10f && s.carX > a.second + 4f) { s.update(1f / 60f); t += 1f / 60f }
         s.brake = false
-        s.gas = true
         t = 0f
         while (t < 15f && s.end == HillRiderState.End.NONE && s.carX < b.second + 10f) {
+            floorItAndLevelOff(s)
             s.update(1f / 60f); s.fuel = 1f; t += 1f / 60f
         }
         assertTrue("got to ${s.carX}, canyon $b: ${s.end}", s.carX >= b.second + 10f && s.end == HillRiderState.End.NONE)
+    }
+
+    /**
+     * Drives like a player taking a jump: full gas on the ground, and in the air gas or brake
+     * to tilt the car level with the ground below.
+     */
+    private fun floorItAndLevelOff(s: HillRiderState) {
+        if (s.groundedWheels > 0) {
+            s.gas = s.angle < 0.5f
+            s.brake = false
+        } else {
+            val ground = kotlin.math.atan(s.map.surface(s.carX + 0.5f) - s.map.surface(s.carX - 0.5f))
+            s.gas = s.angle < ground - 0.05f
+            s.brake = s.angle > ground + 0.05f
+        }
+    }
+
+    /** Whether [design] clears canyon [c] on Ramps, driving flat out from [from]. */
+    private fun clears(design: Design, from: Float, c: Pair<Float, Float>): Boolean {
+        val s = driving(design).apply { nextMap = HillMap.RAMPS; reset() }
+        s.placeAt(from)
+        run(s, 1f)
+        var t = 0f
+        while (t < 30f && s.end == HillRiderState.End.NONE && s.carX < c.second + 2f) {
+            floorItAndLevelOff(s)
+            s.update(1f / 60f); s.fuel = 1f; t += 1f / 60f
+        }
+        return s.carX >= c.second + 2f && s.end != HillRiderState.End.FELL
+    }
+
+    @Test
+    fun canyonsWidenUntilTheStarterCarCannotMakeIt() {
+        val m = HillMap.RAMPS
+        val tracks = Design.STARTER.with(Placed(0, 0, Part.TRACK_TIRE)).with(Placed(5, 0, Part.TRACK_TIRE))
+        val racer = tracks.with(Placed(4, 1, Part.ENGINE))
+        // An ordinary canyon (no run of tight ones before it), and where to start a full
+        // run-up to it: just past the landing of the one before.
+        fun canyonNear(x: Float): Pair<Float, Pair<Float, Float>> {
+            val (a, b) = m.canyons(x - 80f, x + 200f).zipWithNext().first { (a, b) -> b.first >= x && b.first - a.second > 23f }
+            return maxOf(a.second + 9f, b.first - 46f) to b
+        }
+        val (from1, early) = canyonNear(250f)
+        assertTrue(clears(Design.STARTER, from1, early))
+        // Around 600 m the starter car falls short, but track tires and a second engine fly it.
+        val (from2, wide) = canyonNear(600f)
+        assertTrue("canyon $wide", wide.second - wide.first > 19f)
+        assertFalse(clears(Design.STARTER, from2, wide))
+        assertTrue(clears(racer, from2, wide))
+        // They still clear the widest canyons, which come before 1000 m.
+        val (from3, far) = canyonNear(990f)
+        assertTrue("canyon $far", clears(racer, from3, far))
+    }
+
+    @Test
+    fun practiceCheckpointsAreNeverOverACanyon() {
+        val m = HillMap.RAMPS
+        for (metres in HillRiderState.CHECKPOINT..2000 step HillRiderState.CHECKPOINT) {
+            val x = HillRiderState.checkpointSpot(m, metres)
+            assertTrue("checkpoint $metres at $x", (-12..12).none { m.gap(x + it * 0.25f) })
+        }
     }
 
     @Test
