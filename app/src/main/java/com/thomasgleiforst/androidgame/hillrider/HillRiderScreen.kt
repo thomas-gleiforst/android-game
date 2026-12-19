@@ -532,6 +532,7 @@ private fun DrawScope.drawZone(
     if (look == HillMap.COASTER) drawCoasterTrack(map, left, right, ppm, sx, sy)
     val thick = if (look == HillMap.ICE) 0.55f else 0.35f
     drawPath(outline(left, right), Color(look.top), style = Stroke(width = ppm * thick))
+    if (look == HillMap.COASTER) drawCoasterRide(map, left, right, ppm, sx, sy)
     if (look == HillMap.RAMPS) {
         // Bands of darker rock in the canyon walls, and the shadowed depths of each canyon.
         for ((depth, shade) in listOf(1.2f to 0x33000000L, 2.6f to 0x22000000L, 4.5f to 0x33000000L)) {
