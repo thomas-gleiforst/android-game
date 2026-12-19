@@ -107,8 +107,10 @@ private val LIGHTS = longArrayOf(0xFFFFEB3B, 0xFFFF5252, 0xFF69F0AE, 0xFF40C4FF,
 internal fun DrawScope.drawCoasterTrack(map: HillMap, from: Float, to: Float, ppm: Float, sx: (Float) -> Float, sy: (Float) -> Float) {
     val scaffold = Color(0x55FFFFFF)
     var x = ceil(from / 2f) * 2f
-    var up = false
     while (x <= to) {
+        // Which way each brace slants is fixed to the post's place in the world, not its place
+        // on screen; otherwise the whole zigzag flipped every 2 m the camera moved.
+        val up = floor(x / 2f + 0.5f).toInt() % 2 == 0
         val h = map.height(x)
         drawLine(scaffold, Offset(sx(x), sy(h - 0.3f)), Offset(sx(x), size.height), strokeWidth = ppm * 0.06f)
         val next = x + 2f
@@ -118,7 +120,6 @@ internal fun DrawScope.drawCoasterTrack(map: HillMap, from: Float, to: Float, pp
             val b = if (up) hn - 0.6f else hn - 3f
             drawLine(scaffold, Offset(sx(x), sy(a)), Offset(sx(next), sy(b)), strokeWidth = ppm * 0.04f)
         }
-        up = !up
         x = next
     }
     // Sleepers.
