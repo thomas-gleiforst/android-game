@@ -213,9 +213,11 @@ internal fun DrawScope.drawSectionSigns(
     sy: (Float) -> Float,
 ) {
     if (!map.mixed) return
-    for (z in map.zones(left - 3f, right)) {
-        if (z.from <= 0f || z.from < left - 3f) continue
-        val post = z.from - 6f
+    // The sign stands before the section it names, so look past the right edge for sections
+    // starting just off screen: otherwise the sign would pop in late.
+    for (z in map.zones(left, right + SIGN_LEAD + SIGN_MARGIN)) {
+        val post = z.from - SIGN_LEAD
+        if (z.from <= 0f || post < left - SIGN_MARGIN || post > right + SIGN_MARGIN) continue
         val gy = map.height(post)
         drawLine(Color(0xFF5D4037), Offset(sx(post), sy(gy)), Offset(sx(post), sy(gy + 2.4f)), strokeWidth = ppm * 0.12f)
         val text = measurer.measure(
@@ -230,3 +232,8 @@ internal fun DrawScope.drawSectionSigns(
         drawText(text, topLeft = topLeft + Offset(ppm * 0.2f, ppm * 0.1f))
     }
 }
+
+/** How far before a section its sign stands. */
+private const val SIGN_LEAD = 6f
+/** Half a sign's width and more, so it slides in from off screen rather than appearing. */
+private const val SIGN_MARGIN = 4f
