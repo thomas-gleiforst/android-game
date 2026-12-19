@@ -122,6 +122,23 @@ internal object Terrain {
     /** The loop in the lift element starting at [e], measured from the element start, or NaN. */
     private fun loopOffset(e: Float): Float = if (e < LOOPS_FROM) Float.NaN else runStart(e) + LOOP_RUN_IN + loopRadius(e)
 
+    /** Length of each steep hill you drive over yourself. */
+    private const val HILL = 24f
+    /** Length of each quick bump in a rattle. */
+    private const val BUMP = 7f
+
+    /**
+     * Quick bumps one after another over [len] metres, at [u] metres in: tall enough to throw
+     * a car that hits them fast, so you have to ride them carefully.
+     */
+    private fun rattle(u: Float, len: Float, e: Float): Float {
+        val n = (len / BUMP).toInt()
+        if (n <= 0 || u >= n * BUMP) return 0f
+        val k = (u / BUMP).toInt()
+        val h = min(1.1f, 0.7f + e / 2000f) * (0.7f + 0.3f * noise((e / ELEMENT).toInt() * 11 + k))
+        return hump(u - k * BUMP, BUMP, h)
+    }
+
     /** One smooth hump of height [h] over [len] metres, at [u] metres in. */
     private fun hump(u: Float, len: Float, h: Float) =
         if (u <= 0f || u >= len) 0f else h * (1f - cos(2f * PI.toFloat() * u / len)) / 2f
@@ -133,11 +150,12 @@ internal object Terrain {
         val v = x - e
         val pi = PI.toFloat()
         if (!isLift(e, from)) {
-            // Four steep hills to drive over, growing further out. Take a crest too fast and
-            // you fly off it.
-            val k = (v / 24f).toInt().coerceAtMost(3)
-            val h = min(6f, 2.8f + e / 300f) * (0.7f + 0.3f * noise((e / ELEMENT).toInt() * 5 + k))
-            return hump(v - k * 24f - 1f, 22f, h)
+            // Three steep hills to drive over, steep from the start. Take a crest too fast
+            // and you fly off it. Then a rattle of quick bumps to the end.
+            if (v >= 3 * HILL) return rattle(v - 3 * HILL, ELEMENT - 3 * HILL - 1f, e)
+            val k = (v / HILL).toInt()
+            val h = min(6.5f, 4.5f + e / 500f) * (0.75f + 0.25f * noise((e / ELEMENT).toInt() * 5 + k))
+            return hump(v - k * HILL - 1f, HILL - 2f, h)
         }
         val h = liftHeight(e)
         val climb = climbLength(h)
@@ -150,8 +168,8 @@ internal object Terrain {
                 // come off the drop flat out.
                 val loop = loopOffset(e)
                 val after = if (loop.isNaN()) climb + drop + 10f else loop + loopRadius(e) + LOOP_RUN_OUT
-                val k = ((v - after) / AIRTIME).toInt()
-                if (after + (k + 1) * AIRTIME > ELEMENT - 1f) 0f else hump(v - after - k * AIRTIME, AIRTIME, min(3f, 2f + e / 1500f))
+                if (v < after + AIRTIME) hump(v - after, AIRTIME, min(3f, 2f + e / 1500f))
+                else rattle(v - after - AIRTIME, ELEMENT - after - AIRTIME - 1f, e)
             }
         }
     }

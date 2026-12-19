@@ -223,7 +223,7 @@ class HillRiderState : SavableGame {
         brake = false
         fuelCans.clear()
         nextCanX = FIRST_CAN
-        while (nextCanX < x) nextCanX += CAN_SPACING
+        while (nextCanX < x) nextCanX += CAN_SPACING * map.sceneryAt(nextCanX).fuelSpacing
         coins.clear()
         nextCoinX = FIRST_COIN
         while (nextCoinX < x) nextCoinX += COIN_SPACING
@@ -941,7 +941,7 @@ class HillRiderState : SavableGame {
         while (nextCanX < x + 250f) {
             // Never over a canyon: put it on the far side.
             fuelCans += map.canyonAt(nextCanX)?.let { it.second + 3f } ?: nextCanX
-            nextCanX += CAN_SPACING
+            nextCanX += CAN_SPACING * map.sceneryAt(nextCanX).fuelSpacing
         }
         // Coins come in little arcs that follow the ground.
         while (nextCoinX < x + 250f) {
