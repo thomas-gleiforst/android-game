@@ -25,6 +25,8 @@ enum class HillMap(
     val reward: Int = 1,
     /** How hard things fall, in m/s². */
     val gravity: Float = EARTH_GRAVITY,
+    /** Fuel cans are this many times further apart than usual. */
+    val fuelSpacing: Float = 1f,
     val sky: Long,
     val horizon: Long,
     val ground: Long,
@@ -71,8 +73,8 @@ enum class HillMap(
     ),
     /** Big drops, chain lifts that haul you up, and airtime humps. */
     COASTER(
-        "Roller coaster", "Chain lifts haul you up. Then hold on for the drop",
-        reward = 3,
+        "Roller coaster", "Slick steel track, steep hills and loops. Fuel is scarce",
+        grip = 0.6f, scrape = 0.7f, reward = 3, fuelSpacing = 2f,
         sky = 0xFF4A2C7A, horizon = 0xFFFF9E80, ground = 0xFF2A1F3D, top = 0xFFE53935,
     ),
     /** A combination map: stretches of Meadow, Mud, Snow & ice and Potholes in turn. */

@@ -841,6 +841,20 @@ class HillRiderStateTest {
     }
 
     @Test
+    fun theCoasterIsSlickBumpyAndShortOfFuel() {
+        val m = HillMap.COASTER
+        assertTrue(m.gripAt(200f) < HillMap.MEADOW.gripAt(200f))
+        // Steep hills from the first element on.
+        val steep = (30 until 130).maxOf { kotlin.math.abs(m.slope(it.toFloat())) }
+        assertTrue("$steep", steep > 0.6f)
+        // Rattles of quick bumps: many crests close together.
+        val crests = (1 until 1000).count { val x = it * 0.5f; m.height(x) > m.height(x - 0.5f) && m.height(x) > m.height(x + 0.5f) }
+        assertTrue("$crests crests", crests > 30)
+        fun cans(map: HillMap) = HillRiderState().apply { nextMap = map; reset(); placeAt(2000f); update(1f / 60f) }.fuelCans.size
+        assertTrue("${cans(m)} vs ${cans(HillMap.MEADOW)}", cans(m) < cans(HillMap.MEADOW))
+    }
+
+    @Test
     fun loopsTakeSpeedToGetRound() {
         val m = HillMap.COASTER
         val loop = m.loops(0f, 1000f).first()
