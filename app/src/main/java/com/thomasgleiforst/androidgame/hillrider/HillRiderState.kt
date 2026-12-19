@@ -886,14 +886,16 @@ class HillRiderState : SavableGame {
 
         /**
          * Where to drop a car for the checkpoint at [metres]: the flattest spot up to 25 m before
-         * it, so the car lands steady.
+         * it, so the car lands steady. If that whole stretch is over or beside a canyon (they get
+         * up to 34 m wide), it looks up to 45 m back instead.
          */
         fun checkpointSpot(map: HillMap, metres: Int): Float {
             val at = START_X + metres
             // Flat matters most; among flat enough spots, the nearest wins.
-            return (0..100).map { at - it * 0.25f }.minBy { x ->
+            fun score(x: Float) =
                 (-12..12).maxOf { if (map.gap(x + it * 0.25f)) 99f else abs(map.slope(x + it * 0.25f)) } + (at - x) * 0.01f
-            }
+            val near = (0..100).map { at - it * 0.25f }.minBy(::score)
+            return if (score(near) < 99f) near else (101..180).map { at - it * 0.25f }.minBy(::score)
         }
         private const val STALL_LIMIT = 6f
         private const val SETTLE_STEPS = 720
