@@ -132,6 +132,17 @@ class HillRiderState : SavableGame {
     /** Set once the driver's head has touched the ground. */
     private var headHit = false
 
+    /** The roller coaster loop the car is riding round, if any. */
+    private var loop: Terrain.Loop? = null
+    /** How far round [loop] the car has gone, in radians (a full loop is 2π). */
+    private var loopTurn = 0f
+    private var loopAngle = 0f
+    /** Where the last loop the car got all the way round was, so it isn't ridden again. */
+    private var loopDone = Float.NEGATIVE_INFINITY
+
+    /** True while the car is riding round a roller coaster loop. */
+    val inLoop get() = loop != null
+
     val fuelCans = mutableListOf<Float>()
     private var nextCanX = FIRST_CAN
 
@@ -281,6 +292,8 @@ class HillRiderState : SavableGame {
         groundedWheels = 0
         touching = false
         headHit = false
+        loop = null
+        loopDone = Float.NEGATIVE_INFINITY
     }
 
     /** Moves the car straight up or down so its centre is at height [newY], for tests. */
@@ -529,12 +542,15 @@ class HillRiderState : SavableGame {
     /** Ground normal of the last [penetration] call. */
     private var nX = 0f
     private var nY = 1f
+    /** Whether the last [penetration] call hit a cave roof. */
+    private var nRoof = false
 
     /** How far a circle at (px, py) is inside the ground or the start wall; sets [nX], [nY]. */
     private fun penetration(wx: Double, wy: Double, r: Float): Float {
         val px = wx.toFloat()
         val py = wy.toFloat()
         var pen = -1f
+        nRoof = false
         val canyon = map.canyonAt(px)
         if (canyon != null) {
             // Over a canyon: only its sheer walls (and, far below, its floor) to hit. Each wall
@@ -565,7 +581,22 @@ class HillRiderState : SavableGame {
             val len = sqrt(1f + s * s)
             val under = r - (roof - py) / len
             if (under > pen) {
-                pen = under; nX = s / len; nY = -1f / len
+                pen = under; nX = s / len; nY = -1f / len; nRoof = true
+            }
+        }
+        loop?.let { l ->
+            // Inside a loop the track is the circle, pushing in towards its centre. Its lower
+            // quarter on the side you came in (or, once past halfway, the side you leave by)
+            // is open, as on a real coaster where the track goes in and out side by side.
+            val dx = l.cx - px
+            val dy = l.cy - py
+            val open = dy > 0f && (if (loopTurn < PI.toFloat()) dx > 0f else dx < 0f)
+            val d = sqrt(dx * dx + dy * dy)
+            if (!open && d > l.r - 2f * r && d > 1e-4f) {
+                val into = r + d - l.r
+                if (into > pen) {
+                    pen = into; nX = dx / d; nY = dy / d; nRoof = false
+                }
             }
         }
         val wall = WALL_X + r - px
@@ -597,9 +628,39 @@ class HillRiderState : SavableGame {
     }
 
     /** A contact with the ground at world x [at]. */
-    private class Touch(val hub: Int, val seg: Int, val contact: Int, val nx: Float, val ny: Float, val lambda: Float, val at: Float)
+    private class Touch(val hub: Int, val seg: Int, val contact: Int, val nx: Float, val ny: Float, val lambda: Float, val at: Float, val roof: Boolean)
 
     private val touches = ArrayList<Touch>()
+
+    /** Notices the car starting round a coaster loop, follows it round, and lets go after. */
+    private fun followLoop() {
+        val cx = x
+        val cy = y
+        val l = loop
+        if (l == null) {
+            val ahead = map.loopAt(cx) ?: return
+            // Take hold as the front of the car reaches the loop.
+            if (ahead.cx <= loopDone || cx < ahead.cx - car.span / 2f - 0.5f || cx > ahead.cx + ahead.r) return
+            loop = ahead
+            loopTurn = 0f
+            loopAngle = kotlin.math.atan2(cy - ahead.cy, cx - ahead.cx)
+            return
+        }
+        val a = kotlin.math.atan2(cy - l.cy, cx - l.cx)
+        var d = a - loopAngle
+        if (d > PI) d -= 2f * PI.toFloat() else if (d < -PI) d += 2f * PI.toFloat()
+        loopTurn += d
+        loopAngle = a
+        when {
+            // All the way round and out the bottom: back to the ordinary track.
+            loopTurn > 2f * PI.toFloat() - 0.4f && cx >= l.cx - 0.5f -> {
+                loopDone = l.cx
+                loop = null
+            }
+            // Rolled back out the way it came in.
+            loopTurn < -0.5f || cx < l.cx - l.r - 2f -> loop = null
+        }
+    }
 
     private fun step(controls: Boolean) {
         val h = STEP
@@ -631,6 +692,7 @@ class HillRiderState : SavableGame {
             bw[hinge.b] += bendTorque[i] / segs[hinge.b].inertia * h
         }
         val gravity = map.gravityAt(x)
+        followLoop()
         for (b in 0 until n) {
             bvy[b] -= gravity * h
             bx[b] += bvx[b] * h; by[b] += bvy[b] * h; ba[b] += bw[b] * h
@@ -694,7 +756,7 @@ class HillRiderState : SavableGame {
                 if (pen > 0f) {
                     val lambda = pen / invMassAt(b, rx, ry, nX, nY)
                     shiftBody(b, rx, ry, nX, nY, lambda)
-                    touches += Touch(-1, b, k, nX, nY, lambda, (bx[b] + rx).toFloat())
+                    touches += Touch(-1, b, k, nX, nY, lambda, (bx[b] + rx).toFloat(), nRoof)
                     if (contact.placed.part == Part.SEAT) headHit = true
                 }
             }
@@ -705,7 +767,7 @@ class HillRiderState : SavableGame {
                 val pen = penetration(hx[i], hy[i], hub.radius)
                 if (pen > 0f) {
                     hx[i] += nX * pen; hy[i] += nY * pen
-                    touches += Touch(i, hub.seg, -1, nX, nY, pen * hub.part.mass, hx[i].toFloat())
+                    touches += Touch(i, hub.seg, -1, nX, nY, pen * hub.part.mass, hx[i].toFloat(), nRoof)
                 }
             } else {
                 val b = hub.seg
@@ -715,7 +777,7 @@ class HillRiderState : SavableGame {
                 if (pen > 0f) {
                     val lambda = pen / invMassAt(b, rx, ry, nX, nY)
                     shiftBody(b, rx, ry, nX, nY, lambda)
-                    touches += Touch(i, b, -1, nX, nY, lambda, (bx[b] + rx).toFloat())
+                    touches += Touch(i, b, -1, nX, nY, lambda, (bx[b] + rx).toFloat(), nRoof)
                 }
             }
         }
@@ -758,7 +820,7 @@ class HillRiderState : SavableGame {
 
         // Grip, drive, brakes and scraping.
         var rolling = 0
-        for (t in touches) if (t.hub >= 0 && t.ny >= 0f) rolling++
+        for (t in touches) if (t.hub >= 0 && !t.roof) rolling++
         groundedWheels = rolling
         touching = touches.isNotEmpty()
         for (t in touches) {
@@ -801,7 +863,7 @@ class HillRiderState : SavableGame {
             val normal = max(0f, t.lambda / h + stop)
 
             // Bodies scrape along, and so do wheels rubbing on a cave roof.
-            if (t.hub < 0 || t.ny < 0f) {
+            if (t.hub < 0 || t.roof) {
                 val cap = SCRAPE * map.scrapeAt(t.at) * normal
                 push(tx, ty, (-vt / wt).coerceIn(-cap, cap))
                 continue
@@ -821,9 +883,12 @@ class HillRiderState : SavableGame {
                 else -> -vt * ROLLING / wt
             }
             push(tx, ty, j)
-            if (map.liftAt(t.at) && vt < LIFT_SPEED) {
-                // A roller coaster's chain lift hooks the car and hauls it up, whatever the tyres.
-                push(tx, ty, minOf(LIFT_PULL * car.totalMass * share, (LIFT_SPEED - vt) / wt))
+            if (map.liftAt(t.at)) {
+                // A roller coaster's chain lift hooks the car and hauls it up at its own pace,
+                // whatever the tyres: slower cars get pulled, faster ones get held back, so
+                // nobody flies off the top of the climb.
+                val pull = (if (vt < LIFT_SPEED) LIFT_PULL else LIFT_HOLD) * car.totalMass * share
+                push(tx, ty, ((LIFT_SPEED - vt) / wt).coerceIn(-pull, pull))
             }
             if (braking && vt > 0.05f && car.brakeGrip > 1f) {
                 // Disc brakes stop harder still. Their extra pull goes through the body's
@@ -924,9 +989,11 @@ class HillRiderState : SavableGame {
         /** The lowest power a throttle can be turned down to. */
         const val MIN_THROTTLE = 0.2f
         /** How fast a roller coaster's chain lift hauls cars up, in m/s. */
-        const val LIFT_SPEED = 4f
+        const val LIFT_SPEED = 3f
         /** How hard the chain lift can pull, in m/s² of the whole car. */
         private const val LIFT_PULL = 14f
+        /** How hard the chain lift slows a car that hits it too fast, in m/s². */
+        private const val LIFT_HOLD = 40f
         private const val MAX_SPIN = 7f
         private const val SCRAPE = 0.6f
         private const val ROLLING = 0.00015f

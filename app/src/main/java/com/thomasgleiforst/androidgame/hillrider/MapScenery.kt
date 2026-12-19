@@ -14,6 +14,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
@@ -129,16 +130,68 @@ internal fun DrawScope.drawCoasterTrack(map: HillMap, from: Float, to: Float, pp
         drawLine(Color(0xFF4E342E), Offset(sx(x), sy(h + 0.1f)), Offset(sx(x), sy(h - 0.35f)), strokeWidth = ppm * 0.12f)
         x += 0.7f
     }
-    // Chain lift: a dark chain with links that crawl uphill.
+}
+
+/**
+ * What goes over the coaster's rails from [from] to [to]: lift hills in steel grey with
+ * yellow and black sleepers and a crawling chain, so they stand out from the hills you drive,
+ * and the loops.
+ */
+internal fun DrawScope.drawCoasterRide(map: HillMap, from: Float, to: Float, ppm: Float, sx: (Float) -> Float, sy: (Float) -> Float) {
     val t = (System.nanoTime() / 1_000_000L % 100_000L) / 1000f
+    var x = floor(from / 0.25f) * 0.25f
+    while (x <= to) {
+        if (map.liftAt(x)) {
+            val h = map.height(x)
+            val h2 = map.height(x + 0.25f)
+            drawLine(Color(0xFF90A4AE), Offset(sx(x), sy(h)), Offset(sx(x + 0.25f), sy(h2)), strokeWidth = ppm * 0.4f)
+            // Hazard-striped sleepers every half metre, fixed to the world.
+            val k = floor(x / 0.5f + 0.5f).toInt()
+            if (abs(x - k * 0.5f) < 0.01f) {
+                drawLine(
+                    Color(if (k % 2 == 0) 0xFFFFC107 else 0xFF212121),
+                    Offset(sx(x), sy(h + 0.15f)), Offset(sx(x), sy(h - 0.45f)), strokeWidth = ppm * 0.16f,
+                )
+            }
+        }
+        x += 0.25f
+    }
+    // The chain: dark links that crawl uphill at the lift's speed.
     val crawl = (t * HillRiderState.LIFT_SPEED) % 0.5f
     x = floor(from / 0.5f) * 0.5f + crawl
     while (x <= to) {
         if (map.liftAt(x)) {
-            val h = map.height(x)
-            drawLine(Color(0xFF212121), Offset(sx(x - 0.15f), sy(map.height(x - 0.15f) + 0.12f)), Offset(sx(x + 0.15f), sy(h + 0.12f)), strokeWidth = ppm * 0.1f)
+            drawLine(
+                Color(0xFF263238),
+                Offset(sx(x - 0.15f), sy(map.height(x - 0.15f) + 0.14f)), Offset(sx(x + 0.15f), sy(map.height(x + 0.15f) + 0.14f)),
+                strokeWidth = ppm * 0.1f,
+            )
         }
         x += 0.5f
+    }
+    for (l in map.loops(from - 10f, to + 10f)) {
+        val c = Offset(sx(l.cx), sy(l.cy))
+        val ground = map.height(l.cx)
+        // Two legs holding the loop up.
+        for (side in listOf(-1f, 1f)) {
+            drawLine(
+                Color(0x88FFFFFF), Offset(sx(l.cx + side * l.r * 0.7f), sy(l.cy)),
+                Offset(sx(l.cx + side * l.r * 1.1f), sy(ground)), strokeWidth = ppm * 0.12f,
+            )
+        }
+        // Sleepers round the loop, then the rails on the inside where the wheels run.
+        for (k in 0 until 32) {
+            val a = k * PI.toFloat() / 16f
+            val ca = cos(a)
+            val sa = sin(a)
+            drawLine(
+                Color(0xFF4E342E),
+                c + Offset(ca * l.r * ppm, -sa * l.r * ppm), c + Offset(ca * (l.r + 0.45f) * ppm, -sa * (l.r + 0.45f) * ppm),
+                strokeWidth = ppm * 0.12f,
+            )
+        }
+        drawCircle(Color(0xFFE53935), radius = l.r * ppm, center = c, style = Stroke(ppm * 0.3f))
+        drawCircle(Color(0xFFFF8A80), radius = (l.r + 0.2f) * ppm, center = c, style = Stroke(ppm * 0.06f))
     }
 }
 

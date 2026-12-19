@@ -69,15 +69,30 @@ internal object Terrain {
 
     // ---- Roller coaster ------------------------------------------------------------------
 
-    /** Each coaster element: a chain lift, a big drop, two airtime humps and a short flat. */
-    const val ELEMENT = 90f
-    private const val CLIMB = 32f
-    private const val DROP = 22f
-    private const val HUMP = 13f
+    /**
+     * The coaster is a run of elements, each [ELEMENT] long. Most are rolling hills you drive
+     * over yourself. Lift elements have a chain up a climb too steep to drive, a sharp drop,
+     * and (further out) a loop at the bottom that you need speed to get round.
+     */
+    const val ELEMENT = 100f
     /** Flat track before the first element. */
     private const val LEAD_IN = 30f
+    /** Steepest slope of a lift hill's climb (about 56°): more than engines can manage. */
+    private const val LIFT_SLOPE = 1.5f
+    /** A drop is this many times longer than it is high. */
+    private const val DROP_STRETCH = 1.4f
+    /** Flat track before a loop's lowest point, and after it. */
+    private const val LOOP_RUN_IN = 8f
+    private const val LOOP_RUN_OUT = 6f
+    /** Length of each airtime hump after a drop. */
+    private const val AIRTIME = 16f
+    /** Loops start this far along the coaster. */
+    const val LOOPS_FROM = 250f
 
-    /** Where the coaster element holding [x] starts, for track from [from] to [to], or NaN. */
+    /** A loop: a circle of track of radius [r] round ([cx], [cy]), entered at its bottom. */
+    class Loop(val cx: Float, val cy: Float, val r: Float)
+
+    /** Where the element holding [x] starts, for track from [from] to [to], or NaN. */
     private fun elementStart(x: Float, from: Float, to: Float): Float {
         val s = from + LEAD_IN
         if (x < s) return Float.NaN
@@ -86,11 +101,30 @@ internal object Terrain {
         return if (e + ELEMENT > to - 10f) Float.NaN else e
     }
 
-    /** Peak height of the element starting at [e]: taller further out. */
-    private fun peak(e: Float) = min(15f, 5f + e / 110f) * (0.85f + 0.15f * noise((e / ELEMENT).toInt() * 3 + 7))
+    /** Whether the element starting at [e] (on track from [from]) is a lift hill. */
+    private fun isLift(e: Float, from: Float): Boolean {
+        val i = ((e - from - LEAD_IN) / ELEMENT + 0.5f).toInt()
+        return i % 2 == 1 || (i >= 2 && noise(i * 13 + (e / 7f).toInt()) < 0.3f)
+    }
 
-    /** Height of the airtime humps after the drop. */
-    private fun hump(e: Float) = min(1.5f, 0.5f + e / 1000f)
+    /** Height of the lift hill starting at [e]: taller further out. */
+    private fun liftHeight(e: Float) = min(16f, 9f + e / 150f) * (0.9f + 0.1f * noise((e / ELEMENT).toInt() * 3 + 7))
+    private fun climbLength(h: Float) = h * PI.toFloat() / (2f * LIFT_SLOPE)
+    /** Loops grow with the drop before them, so it always takes the gas as well to get round. */
+    private fun loopRadius(e: Float) = 0.4f * liftHeight(e)
+
+    /** Where the flat run after a lift hill's drop starts, measured from the element's start. */
+    private fun runStart(e: Float): Float {
+        val h = liftHeight(e)
+        return climbLength(h) + DROP_STRETCH * h
+    }
+
+    /** The loop in the lift element starting at [e], measured from the element start, or NaN. */
+    private fun loopOffset(e: Float): Float = if (e < LOOPS_FROM) Float.NaN else runStart(e) + LOOP_RUN_IN + loopRadius(e)
+
+    /** One smooth hump of height [h] over [len] metres, at [u] metres in. */
+    private fun hump(u: Float, len: Float, h: Float) =
+        if (u <= 0f || u >= len) 0f else h * (1f - cos(2f * PI.toFloat() * u / len)) / 2f
 
     /** Coaster track height at [x], on track from [from] to [to]. */
     fun coaster(x: Float, from: Float, to: Float): Float {
@@ -98,21 +132,61 @@ internal object Terrain {
         if (e.isNaN()) return 0f
         val v = x - e
         val pi = PI.toFloat()
-        val h = peak(e)
+        if (!isLift(e, from)) {
+            // Four steep hills to drive over, growing further out. Take a crest too fast and
+            // you fly off it.
+            val k = (v / 24f).toInt().coerceAtMost(3)
+            val h = min(6f, 2.8f + e / 300f) * (0.7f + 0.3f * noise((e / ELEMENT).toInt() * 5 + k))
+            return hump(v - k * 24f - 1f, 22f, h)
+        }
+        val h = liftHeight(e)
+        val climb = climbLength(h)
+        val drop = DROP_STRETCH * h
         return when {
-            v < CLIMB -> h * (1f - cos(pi * v / CLIMB)) / 2f
-            v < CLIMB + DROP -> h * (1f + cos(pi * (v - CLIMB) / DROP)) / 2f
-            v < CLIMB + DROP + 2 * HUMP -> hump(e) * (1f - cos(2f * pi * (v - CLIMB - DROP) / HUMP)) / 2f
-            else -> 0f
+            v < climb -> h * (1f - cos(pi * v / climb)) / 2f
+            v < climb + drop -> h * (1f + cos(pi * (v - climb) / drop)) / 2f
+            else -> {
+                // Flat through the loop (if any), then airtime humps that throw you up if you
+                // come off the drop flat out.
+                val loop = loopOffset(e)
+                val after = if (loop.isNaN()) climb + drop + 10f else loop + loopRadius(e) + LOOP_RUN_OUT
+                val k = ((v - after) / AIRTIME).toInt()
+                if (after + (k + 1) * AIRTIME > ELEMENT - 1f) 0f else hump(v - after - k * AIRTIME, AIRTIME, min(3f, 2f + e / 1500f))
+            }
         }
     }
 
-    /** True on a chain lift: the climb up to each coaster peak. */
+    /** True on a chain lift: the climb up a lift hill. */
     fun lift(x: Float, from: Float, to: Float): Boolean {
         val e = elementStart(x, from, to)
-        if (e.isNaN()) return false
+        if (e.isNaN() || !isLift(e, from)) return false
         val v = x - e
-        return v > 2f && v < CLIMB - 3f
+        return v > 1f && v < climbLength(liftHeight(e)) - 1f
+    }
+
+    /** The loop whose stretch of track [x] is on, for track from [from] to [to], or null. */
+    fun loop(x: Float, from: Float, to: Float, height: (Float) -> Float): Loop? {
+        val e = elementStart(x, from, to)
+        if (e.isNaN() || !isLift(e, from)) return null
+        val off = loopOffset(e)
+        if (off.isNaN()) return null
+        val r = loopRadius(e)
+        val cx = e + off
+        if (kotlin.math.abs(x - cx) > r + 2f) return null
+        return Loop(cx, height(cx) + r, r)
+    }
+
+    /** Every loop with its centre between [a] and [b], on track from [from] to [to]. */
+    fun loops(a: Float, b: Float, from: Float, to: Float, height: (Float) -> Float): List<Loop> {
+        val out = ArrayList<Loop>()
+        var e = from + LEAD_IN + floor((kotlin.math.max(a, from) - from - LEAD_IN) / ELEMENT).coerceAtLeast(0f) * ELEMENT
+        while (e < b && e + ELEMENT <= to - 10f) {
+            if (isLift(e, from)) loop(e + loopOffset(e).let { if (it.isNaN()) -1e9f else it }, from, to, height)?.let {
+                if (it.cx + it.r >= a && it.cx - it.r <= b) out += it
+            }
+            e += ELEMENT
+        }
+        return out
     }
 
     // ---- Cave roof -----------------------------------------------------------------------

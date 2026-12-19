@@ -159,6 +159,19 @@ enum class HillMap(
         return if (s.isFinite()) s else 0f
     }
 
+    /** The roller coaster loop whose stretch of track [x] is on, if any. */
+    internal fun loopAt(x: Float): Terrain.Loop? {
+        if (this == COASTER) return Terrain.loop(x, 0f, Float.POSITIVE_INFINITY, ::height)
+        if (!mixed) return null
+        val i = sectionIndex(x)
+        return if (sectionMap(i) == COASTER) Terrain.loop(x, i * sectionLength, (i + 1) * sectionLength, ::height) else null
+    }
+
+    /** Roller coaster loops between [from] and [to], for drawing. */
+    internal fun loops(from: Float, to: Float): List<Terrain.Loop> = zones(from, to).filter { it.map == COASTER }.flatMap {
+        Terrain.loops(from, to, it.from, it.to, ::height)
+    }
+
     /** True on a roller coaster's chain lift, which hauls cars up the climb. */
     fun liftAt(x: Float): Boolean {
         if (this == COASTER) return Terrain.lift(x, 0f, Float.POSITIVE_INFINITY)
@@ -187,7 +200,7 @@ enum class HillMap(
         RAMPS -> hills(x) * 0.4f * calm(x) + if (gap(x)) -CANYON_DEPTH else smoothRamp(x)
         MOON -> hills(x) * 0.5f - Terrain.crater(x)
         CAVE -> hills(x) * 0.7f
-        COASTER -> hills(x) * 0.25f + Terrain.coaster(x, from, to)
+        COASTER -> hills(x) * 0.1f + Terrain.coaster(x, from, to)
         // Combination maps blend their sections and never get here.
         ROAD_TRIP, GAUNTLET -> hills(x)
     }

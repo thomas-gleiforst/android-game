@@ -816,17 +816,53 @@ class HillRiderStateTest {
     @Test
     fun chainLiftsHaulCarsUpTheCoaster() {
         val m = HillMap.COASTER
-        val start = (0 until 400).map { it.toFloat() }.first { m.liftAt(it) } + 2f
+        val start = (0 until 400).map { it.toFloat() }.first { m.liftAt(it) } + 1f
+        // Chains only on climbs too steep to drive: over 50° at their steepest.
+        val climb = (0 until 60).map { start + it * 0.25f }.filter { m.liftAt(it) }
+        assertTrue(climb.maxOf { m.slope(it) } > 1.2f)
         val s = HillRiderState().apply { nextMap = m; reset() }
         s.placeAt(start)
-        run(s, 1f)
-        val x0 = s.carX
         val y0 = s.carY
-        // No gas at all: the chain does the work.
-        run(s, 5f)
-        assertFalse("${s.end}", s.isGameOver)
-        assertTrue("moved ${s.carX - x0} m", s.carX - x0 > 12f)
-        assertTrue("climbed ${s.carY - y0} m", s.carY - y0 > 3f)
+        // No gas at all: the chain does the work and hauls the car to the top.
+        var top = y0
+        repeat(8 * 60) {
+            s.update(1f / 60f)
+            top = maxOf(top, s.carY)
+        }
+        assertTrue("climbed ${top - y0} m", top - y0 > 6f)
+    }
+
+    @Test
+    fun theCoasterNeedsTheGasOutsideTheLifts() {
+        val s = HillRiderState().apply { nextMap = HillMap.COASTER; reset() }
+        run(s, 20f)
+        assertEquals(0, s.distance)
+        assertFalse((0 until 120).any { HillMap.COASTER.liftAt(it.toFloat()) })
+    }
+
+    @Test
+    fun loopsTakeSpeedToGetRound() {
+        val m = HillMap.COASTER
+        val loop = m.loops(0f, 1000f).first()
+        var crest = loop.cx - 20f
+        while (m.height(crest - 0.5f) > m.height(crest) || m.height(crest) < 5f) crest -= 0.5f
+        fun ride(gas: Boolean): HillRiderState {
+            val s = HillRiderState().apply { nextMap = m; reset() }
+            s.placeAt(crest + 1f)
+            var t = 0f
+            while (!s.isGameOver && t < 15f && s.carX < loop.cx + 15f) {
+                s.gas = gas
+                s.update(1f / 60f)
+                t += 1f / 60f
+            }
+            return s
+        }
+        // Flat out round the loop and out the other side, upside down at the top.
+        val fast = ride(gas = true)
+        assertFalse("${fast.end}", fast.isGameOver)
+        assertTrue(fast.carX > loop.cx + 10f)
+        // Coasting off the drop isn't enough: the car falls off the top.
+        assertTrue(ride(gas = false).isGameOver)
     }
 
     @Test
