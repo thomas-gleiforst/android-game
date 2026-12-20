@@ -127,8 +127,10 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             title = { Text("Use a hint?", color = Color.White) },
             text = {
                 Text(
-                    "A hint shows you one letter, but halves what this vault is worth. " +
-                        "Cracking it on your next guess would score ${"%,d".format(after)} points instead of ${"%,d".format(now)}.",
+                    "A hint shows you one letter, but it costs a key: you'd go from ${state.keys} keys to ${state.keys - 1}. " +
+                        "It also halves what this vault is worth: cracking it on your next guess would score " +
+                        "${"%,d".format(after)} points instead of ${"%,d".format(now)}. " +
+                        "A vault cracked with a hint never wins a key back.",
                     color = Dim,
                 )
             },
@@ -331,7 +333,9 @@ private fun Status(
                     modifier = Modifier.weight(1f),
                 )
                 if (state.canHint) {
-                    Pill(if (state.hinted.isEmpty()) "Hint" else "Another hint", Color(0xFF2A313B), Gold, onHint)
+                    Pill(if (state.hinted.isEmpty()) "Hint (1 key)" else "Another hint (1 key)", Color(0xFF2A313B), Gold, onHint)
+                } else if (state.hintBlockedByKeys && state.message == null) {
+                    Text("No hints on your last key", color = Dim, fontSize = 13.sp)
                 }
             }
             state.phase == Phase.CRACKED -> Banner(

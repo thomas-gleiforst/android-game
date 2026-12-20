@@ -35,7 +35,8 @@ class WordBank(answers: Collection<String>, valid: Collection<String>) {
  * The first vaults use 4-letter words, then 5, then 5 or 6. Cracking a vault scores more for
  * fewer guesses, longer words and a streak of cracks in a row. Failing one costs a key, and
  * the run ends when the last key is gone. Cracking a vault in 3 guesses or fewer wins a key
- * back. Hints reveal one letter but halve what the vault is worth.
+ * back. Hints reveal one letter, but each one costs a key and halves what the vault is worth,
+ * and a hinted vault can't win a key back. The last key can't be spent on a hint.
  */
 class WordVaultState(
     private val bank: WordBank,
@@ -149,7 +150,7 @@ class WordVaultState(
         score += points
         cracked++
         streak++
-        lastKeyWon = guesses.size <= 3 && keys < START_KEYS
+        lastKeyWon = guesses.size <= 3 && keys < START_KEYS && hinted.isEmpty()
         if (lastKeyWon) keys++
         phase = Phase.CRACKED
     }
@@ -169,14 +170,18 @@ class WordVaultState(
         newVault()
     }
 
-    /** Whether a hint can be taken now. Always leaves at least one letter to find. */
-    val canHint get() = phase == Phase.PLAYING && hinted.size < length - 1 && unknownPositions().isNotEmpty()
+    /** Whether a hint can be taken now. Always leaves at least one letter to find, and the last key. */
+    val canHint get() = phase == Phase.PLAYING && keys > 1 && hinted.size < length - 1 && unknownPositions().isNotEmpty()
 
-    /** Reveals one letter that no guess has placed yet. Halves this vault's points. */
+    /** True while playing on the last key, when hints are off. */
+    val hintBlockedByKeys get() = phase == Phase.PLAYING && keys <= 1
+
+    /** Reveals one letter that no guess has placed yet. Costs a key and halves this vault's points. */
     fun hint() {
         if (!canHint) return
         val pos = unknownPositions().let { it[random.nextInt(it.size)] }
         hinted += pos
+        keys--
         message = null
     }
 
