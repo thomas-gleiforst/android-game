@@ -527,7 +527,12 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
             selected = if (selected == cell) null else cell
             return
         }
-        selected = null
+        // The tower panel hides the build bar, so a tap off the tower only closes the panel.
+        // Building waits for the next tap, once the player can see what is picked.
+        if (selected != null) {
+            selected = null
+            return
+        }
         if (cell in pathCells) return
         val type = buildType ?: run { say("Pick a tower below first"); return }
         val cost = buildCost()!!

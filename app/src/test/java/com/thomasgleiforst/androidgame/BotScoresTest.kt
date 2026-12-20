@@ -430,6 +430,7 @@ class BotScoresTest {
     private fun TowersState.run(seconds: Float) = repeat((seconds * 60).toInt()) { update(1f / 60f) }
 
     private fun TowersState.build(type: TowerType, cell: TowersState.Cell) {
+        clearSelection() // Close any open tower panel first, as a player would.
         if (buildType != type) chooseBuild(type)
         tap(cell)
     }
