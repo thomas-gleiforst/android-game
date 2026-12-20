@@ -215,8 +215,20 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                 Button(onClick = { state.giveUp() }) { Text("Stuck? End run", fontSize = 16.sp) }
             } else if (!state.isGameOver && state.stalling) {
                 Text("Stuck? Hold left to back up and try again", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            } else if (!state.isGameOver && state.distance < 5) {
-                Text("Hold right: gas    Hold left: brake", color = Color.White, fontSize = 14.sp)
+            }
+        }
+
+        // Start hint: each label sits inside its own pedal (brake left, gas right),
+        // so it can't be misread and stays clear of the throttle slider above the brake.
+        if (!state.idle && !state.isGameOver && !state.stalling && (state.distance < 5).also { frame }) {
+            BoxWithConstraints(Modifier.matchParentSize()) {
+                val pedal = Modifier.padding(24.dp).size(maxWidth * 0.18f, maxHeight * 0.14f)
+                Box(Modifier.align(Alignment.BottomStart).then(pedal), contentAlignment = Alignment.Center) {
+                    Text("Hold:\nbrake", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+                }
+                Box(Modifier.align(Alignment.BottomEnd).then(pedal), contentAlignment = Alignment.Center) {
+                    Text("Hold:\ngas", color = Color.White, fontSize = 14.sp, textAlign = TextAlign.Center, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
