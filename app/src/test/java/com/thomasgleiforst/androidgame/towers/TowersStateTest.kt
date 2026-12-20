@@ -14,6 +14,7 @@ class TowersStateTest {
     private fun TowersState.run(seconds: Float) = repeat((seconds * 60).toInt()) { update(1f / 60f) }
 
     private fun TowersState.build(type: TowerType, cell: TowersState.Cell) {
+        clearSelection() // Close any open tower panel first, as a player would.
         if (buildType != type) chooseBuild(type)
         tap(cell)
     }
@@ -499,6 +500,27 @@ class TowersStateTest {
         assertTrue(a.interestRate > twoRate && a.interestRate < twoRate * 1.2f)
         assertTrue(a.interestCap > twoCap && a.interestCap < twoCap * 1.2f)
         assertEquals(150, a.earned)
+    }
+
+    @Test
+    fun tapOffSelectedTowerOnlyClosesPanel() {
+        val s = TowersState()
+        val tower = TowersState.Cell(3, 4)
+        val grass = TowersState.Cell(3, 3)
+        assertFalse(grass in s.pathCells)
+        s.build(TowerType.DART, tower)
+        s.chooseBuild(TowerType.CANNON)
+        s.tap(tower)
+        assertEquals(tower, s.selected)
+        val gold = s.gold
+        // The build bar was hidden, so this tap must not build a Cannon.
+        s.tap(grass)
+        assertNull(s.selected)
+        assertFalse(grass in s.towers)
+        assertEquals(gold, s.gold)
+        // With the build bar showing again, the next tap builds.
+        s.tap(grass)
+        assertEquals(TowerType.CANNON, s.towers[grass]?.type)
     }
 
     @Test
