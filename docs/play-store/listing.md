@@ -11,7 +11,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 | Feature graphic | [feature-graphic-1024x500.png](feature-graphic-1024x500.png) | 1024×500 PNG/JPEG, no transparency |
 | Phone screenshots | `play-screenshots-phone` release (run the **Play screenshots** workflow) | 2–8 images, 1080×1920 |
 | Tablet screenshots (optional) | `play-screenshots-tablet` release | 7" and 10" tablet slots |
-| Privacy policy | `docs/privacy-policy.html` (needs a public URL, see below) | Public web page |
+| Privacy policy | https://www.gleiforst.com/game-labs/privacy-policy.html | Public web page |
 
 ## Store listing
 
@@ -49,8 +49,9 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 
 **Category:** Game → Casual (Puzzle also fits)
 **Tags:** Casual, Puzzle, Arcade, Card, Word, Strategy, Offline
-**Contact email:** your developer email (Play shows it on the listing)
-**Privacy policy URL:** see below
+**Contact email:** labs@gleiforst.com
+**Website:** https://www.gleiforst.com/game-labs/
+**Privacy policy URL:** https://www.gleiforst.com/game-labs/privacy-policy.html
 
 ## App content answers
 
@@ -64,10 +65,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 
 ## Privacy policy URL
 
-The repo is private, so GitHub can't host the page publicly. Two easy options:
-
-1. Open the Claude artifact of the policy, tap **Share** and turn on the public link, then paste that link into Play Console.
-2. Or create a public gist at gist.github.com with the contents of `docs/privacy-policy.html` saved as `privacy-policy.md` text, and use its URL.
+`https://www.gleiforst.com/game-labs/privacy-policy.html`, served from the personal site repo (thomas-gleiforst.github.io, `public/game-labs/`). The copy in `docs/privacy-policy.html` is the same page. Support page: `https://www.gleiforst.com/game-labs/`.
 
 ## Testing track (new personal developer accounts)
 
