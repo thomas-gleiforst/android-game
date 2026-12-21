@@ -1,0 +1,87 @@
+name: Play screenshots
+
+# Boots a phone and a tablet emulator, plays a little of several games and saves screenshots
+# for the Google Play listing. They're published to the play-screenshots-phone and
+# play-screenshots-tablet releases. Run it from the Actions tab ("Run workflow").
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - scripts/play-screenshots.sh
+      - .github/workflows/play-screenshots.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: play-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: phone
+            profile: pixel          # 1080x1920
+          - name: tablet
+            profile: pixel_tablet   # 2560x1600
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      # The release build is what Play users get (no dev tools button). Without the upload key
+      # the debug build is used instead.
+      - name: Build the app
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            RELEASE_KEYSTORE_FILE="$RUNNER_TEMP/upload.jks" ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk app.apk
+            echo "PKG=com.gleiforst.gamelab" >> "$GITHUB_ENV"
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk app.apk
+            echo "PKG=com.thomasgleiforst.androidgame" >> "$GITHUB_ENV"
+          fi
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: ${{ matrix.profile }}
+          force-avd-creation: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          disable-animations: true
+          script: bash scripts/play-screenshots.sh app.apk "$PKG" "shots-${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-screenshots-${{ matrix.name }}
+          path: shots-${{ matrix.name }}
+      - name: Publish screenshots
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: play-screenshots-${{ matrix.name }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" shots-${{ matrix.name }}/*.png \
+            --target "$SHA" \
+            --prerelease \
+            --title "Play screenshots (${{ matrix.name }})" \
+            --notes "Screenshots for the Google Play listing, taken on an emulator at ${SHA::7}."

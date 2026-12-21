@@ -27,14 +27,44 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - name: Unit tests and debug APK
-        run: ./gradlew testDebugUnitTest assembleDebug
-      - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk game-lab.apk
+      # The Google Play upload key lives only in the repo's Actions secrets. Without it (forks,
+      # or before the secrets are added) the release build still runs, just unsigned.
+      - name: Upload key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            echo "RELEASE_KEYSTORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::RELEASE_KEYSTORE_BASE64 isn't set, so the Play bundle is unsigned and not published."
+          fi
+      - name: Unit tests, debug APK and Play bundle
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+        run: ./gradlew testDebugUnitTest assembleDebug bundleRelease assembleRelease
+      - name: Name the builds
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk game-lab.apk
+          if [ -n "$RELEASE_KEYSTORE_FILE" ]; then
+            # game-labs.aab is what gets uploaded to Google Play. game-labs-release.apk is the
+            # same shrunk release build as an APK, to check on a phone before uploading.
+            cp app/build/outputs/bundle/release/app-release.aab game-labs.aab
+            cp app/build/outputs/apk/release/app-release.apk game-labs-release.apk
+            echo "PLAY_FILES=game-labs.aab game-labs-release.apk" >> "$GITHUB_ENV"
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: game-lab-apk
           path: game-lab.apk
+      - uses: actions/upload-artifact@v4
+        if: env.PLAY_FILES != ''
+        with:
+          name: game-labs-play-bundle
+          path: |
+            game-labs.aab
+            game-labs-release.apk
       # Every merge to main replaces the "latest" release, so the newest APK is always at
       # https://github.com/<owner>/<repo>/releases/latest/download/game-lab.apk
       - name: Publish latest release
@@ -43,10 +73,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest game-lab.apk \
+          gh release create latest game-lab.apk $PLAY_FILES \
             --target "$GITHUB_SHA" \
             --title "Latest build" \
-            --notes "Built from ${GITHUB_SHA::7}. Download game-lab.apk on your phone or tablet and open it to install."
+            --notes "Built from ${GITHUB_SHA::7} (version code $GITHUB_RUN_NUMBER). Download game-lab.apk on your phone or tablet and open it to install. game-labs.aab is the bundle to upload to Google Play."
       - name: Remove test builds of closed PRs
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -66,7 +96,7 @@ jobs:
           SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           gh release delete "pr-$PR" --yes --cleanup-tag || true
-          gh release create "pr-$PR" game-lab.apk \
+          gh release create "pr-$PR" game-lab.apk $PLAY_FILES \
             --target "$SHA" \
             --prerelease \
             --title "PR #$PR test build" \

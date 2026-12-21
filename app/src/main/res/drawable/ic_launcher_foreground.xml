@@ -1,10 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Game Labs flask. Same shapes as the Play Store icon (docs/play-store/icon-512.png). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#FFD54F"
-        android:pathData="M54,34a20,20 0,1 1,0 40a20,20 0,1 1,0 -40z" />
+        android:pathData="M47,32 h14 v12 l13,24 q4,9 -6,10 h-28 q-10,-1 -6,-10 l13,-24 z"
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.16" />
+    <path
+        android:pathData="M39.4,58 h29.2 l5.4,10 q4,9 -6,10 h-28 q-10,-1 -6,-10 z"
+        android:fillColor="#FFD54F" />
+    <path
+        android:pathData="M39.4,58 h29.2 l1.6,3 h-32.4 z"
+        android:fillColor="#FFE082" />
+    <path
+        android:pathData="M44.4,69.0a3.6,3.6 0,1 1,7.2,0a3.6,3.6 0,1 1,-7.2,0z"
+        android:fillColor="#42A5F5" />
+    <path
+        android:pathData="M56.2,71.0a2.8,2.8 0,1 1,5.6,0a2.8,2.8 0,1 1,-5.6,0z"
+        android:fillColor="#F06292" />
+    <path
+        android:pathData="M62.2,64.0a1.8,1.8 0,1 1,3.6,0a1.8,1.8 0,1 1,-3.6,0z"
+        android:fillColor="#66BB6A" />
+    <path
+        android:pathData="M48.8,51.0a2.2,2.2 0,1 1,4.4,0a2.2,2.2 0,1 1,-4.4,0z"
+        android:fillColor="#FFD54F" />
+    <path
+        android:pathData="M54.4,42.0a1.6,1.6 0,1 1,3.2,0a1.6,1.6 0,1 1,-3.2,0z"
+        android:fillColor="#FFD54F" />
+    <path
+        android:pathData="M47,32 h14 v12 l13,24 q4,9 -6,10 h-28 q-10,-1 -6,-10 l13,-24 z"
+        android:strokeColor="#ECEFF1"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M44,27 h20 a2,2 0 0 1 2,2 v1 a2,2 0 0 1 -2,2 h-20 a2,2 0 0 1 -2,-2 v-1 a2,2 0 0 1 2,-2 z"
+        android:fillColor="#ECEFF1" />
 </vector>
