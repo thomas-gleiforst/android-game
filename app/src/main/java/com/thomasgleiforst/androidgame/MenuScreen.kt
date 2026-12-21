@@ -116,8 +116,9 @@ fun MenuScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Prototypes", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-            Text("Pick one to try. Everything runs offline.", color = Color(0xFFB0BEC5))
+            // Test builds keep the old "Prototypes" heading; the Play build shows the app's name.
+            Text(if (BuildConfig.DEBUG) "Prototypes" else "Game Labs", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+            Text(if (BuildConfig.DEBUG) "Pick one to try. Everything runs offline." else "Pick a game. Everything runs offline.", color = Color(0xFFB0BEC5))
             if (Game.entries.any { scores.best(it.name) > 0 }) {
                 OutlinedButton(onClick = onShareAll) {
                     Text("Share my best scores", color = Color.White)

@@ -85,4 +85,21 @@ Open the folder in Android Studio and press Run, or from the command line:
 ./gradlew installDebug        # build and install on a connected device/emulator
 ```
 
-You need JDK 17+ and the Android SDK (compileSdk 35, minSdk 26).
+You need JDK 17+ and the Android SDK (compileSdk 36, minSdk 26).
+
+## Google Play release
+
+On Google Play the app is **Game Labs**, package `com.gleiforst.gamelab`. Test builds (the APK links above) keep their old package `com.thomasgleiforst.androidgame` and the name "Game Lab", so they install next to the Play version instead of replacing it.
+
+Every CI build also makes `game-labs.aab` (the bundle to upload to Play) and `game-labs-release.apk` (the same shrunk release build, to check on a phone), attached to the latest release and to each PR's test build. The version code is the CI run number, so each upload is higher than the last.
+
+They're signed with the Play **upload key**, which is never committed. CI reads it from two repository secrets (**Settings → Secrets and variables → Actions → New repository secret**):
+
+| Secret | Value |
+| --- | --- |
+| `RELEASE_KEYSTORE_BASE64` | the upload keystore (`.jks`, key alias `upload`) as one line of base64: `base64 -w0 upload.jks` |
+| `RELEASE_KEYSTORE_PASSWORD` | its password (the store and key share it) |
+
+Without them, the release build still runs but stays unsigned and isn't published. Keep a backup of the keystore and password somewhere safe (a password manager). If it's ever lost, Play App Signing lets you request a new upload key in Play Console.
+
+Store listing text, the 512×512 icon, the feature graphic, the Data safety and content rating answers are in [`docs/play-store/`](docs/play-store/listing.md), and the privacy policy in [`docs/privacy-policy.html`](docs/privacy-policy.html). The **Play screenshots** workflow (Actions tab → Run workflow) plays a few games on phone and tablet emulators and publishes the screenshots to the `play-screenshots-phone` and `play-screenshots-tablet` releases.
