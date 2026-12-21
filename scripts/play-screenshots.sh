@@ -15,6 +15,10 @@ demo clock -e hhmm 1200
 demo battery -e level 100 -e plugged false
 demo network -e wifi show -e level 4
 demo notifications -e visible false
+# Gesture navigation: no 3-button bar on phones, and on tablets the taskbar (with its row of
+# app icons) tucks away to a thin handle.
+adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural || true
+sleep 3
 
 read -r W H < <(adb shell wm size | tail -1 | sed 's/.*: //; s/x/ /')
 echo "Screen ${W}x${H}"
