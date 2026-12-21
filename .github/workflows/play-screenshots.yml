@@ -68,6 +68,11 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           disable-animations: true
           script: bash scripts/play-screenshots.sh app.apk "$PKG" "shots-${{ matrix.name }}"
+      - name: Cut off the tablet taskbar
+        if: matrix.name == 'tablet'
+        run: |
+          pip install pillow
+          python3 scripts/crop-taskbar.py shots-tablet
       - uses: actions/upload-artifact@v4
         with:
           name: play-screenshots-${{ matrix.name }}
