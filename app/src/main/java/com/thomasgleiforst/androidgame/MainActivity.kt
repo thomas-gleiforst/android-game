@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
                             },
                             onTutorial = { tutorial = it.name },
                             onShareAll = { ScoreShare.shareAll(this@MainActivity, scoreBoard.all()) },
+                            onReportBug = { sendReport(null) },
                             onDevTools = if (BuildConfig.DEBUG) ({ inDevTools = true }) else null,
                         )
                         Game.HILL_RIDER -> {
@@ -126,15 +127,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Shares a screenshot and the details needed to look into a problem in [game]. */
-    private fun sendReport(game: Game) {
-        GameLog.log("Bug report from ${game.title}")
-        BugReport.send(this, "Game Lab bug report: ${game.title}") {
-            val state = sessions.liveState(game)
+    /** Opens the bug form with the details needed to look into a problem in [game], or on the main menu if null. */
+    private fun sendReport(game: Game?) {
+        val where = game?.title ?: "Main menu"
+        GameLog.log("Bug report from $where")
+        BugReport.send(this, where) {
+            val state = game?.let { sessions.liveState(it) }
             // Taken after the screenshot, so the report shows the game as it was.
             state?.let { if (it.hasProgress && !it.isGameOver) it.paused = true }
             buildString {
-                appendLine("== ${game.title} ==")
+                appendLine("== $where ==")
                 if (state != null) {
                     appendLine("In progress: ${state.hasProgress}, game over: ${state.isGameOver}")
                     appendLine("Save (restores this exact moment):")

@@ -1,0 +1,40 @@
+name: Feature request
+description: An improvement or balance change to a game or the app
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: game
+    attributes:
+      label: Which game is it for?
+      options:
+        - Hill Rider
+        - Drop & Merge
+        - Tiny Towers
+        - Cascade
+        - Overflow
+        - Lumen
+        - Boomtown
+        - Lucky 21
+        - Word Vault
+        - Word Alchemy
+        - Dodge
+        - Main menu
+        - Several games or the whole app
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to change or add?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it make the game better?
+      description: For example, what feels too hard, too easy, slow or confusing today.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Sketches, screenshots or examples from other games.

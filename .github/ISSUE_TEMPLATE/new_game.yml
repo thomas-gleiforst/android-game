@@ -1,0 +1,33 @@
+name: New game idea
+description: Suggest a whole new game for the collection
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Games here are simple, work fully offline, have no ads, and fit phones and tablets.
+  - type: textarea
+    id: idea
+    attributes:
+      label: How does it play?
+      description: What you do, how you score, and what ends a run.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of game is it?
+      multiple: true
+      options:
+        - Physics
+        - Puzzle
+        - Skill or speed
+        - Cards
+        - Tower defense
+        - Word
+        - Board or strategy
+        - Silly sim
+        - Something else
+  - type: textarea
+    id: similar
+    attributes:
+      label: Similar games, and what's different here
