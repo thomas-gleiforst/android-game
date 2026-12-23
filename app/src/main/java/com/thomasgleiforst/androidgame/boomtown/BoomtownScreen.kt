@@ -252,7 +252,12 @@ fun BoomtownScreen(state: BoomtownState, onExit: () -> Unit) {
         selected = -1
     }
 
-    GameFrame(onExit, background = bg, game = state) {
+    GameFrame(
+        onExit, background = bg, game = state,
+        // Back to the setup screen, which still has the last choices picked.
+        onRestart = { restart(false) },
+        restartNote = { "An unfinished game doesn't count for your best or your wins." },
+    ) {
         // Read every frame, so the pause screen comes and goes with the game.
         val f = frame
         // The best for the rounds setting picked (or being played).

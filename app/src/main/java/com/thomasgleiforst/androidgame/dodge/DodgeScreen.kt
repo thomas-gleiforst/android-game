@@ -42,7 +42,14 @@ fun DodgeScreen(state: DodgeState, onExit: () -> Unit) {
         if (!wasOver && state.isGameOver) { val previous = best; best = scores.submit(Game.DODGE.name, state.score.toInt()); newBest = best > previous }
     }
 
-    GameFrame(onExit, game = state) {
+    // Restarting mid-run still counts the score so far.
+    val restart = {
+        if (!state.isGameOver) best = scores.submit(Game.DODGE.name, state.score.toInt())
+        state.reset()
+        newBest = false
+    }
+
+    GameFrame(onExit, game = state, onRestart = restart) {
         Canvas(
             Modifier
                 .fillMaxSize()

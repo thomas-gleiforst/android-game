@@ -19,6 +19,8 @@ Best scores are stored on the device and shown on the menu and in each game.
 
 **Sharing scores:** in any game, tap **Menu → Share best score** to send that game's best. On the main menu, **Share my best scores** sends every game's best at once (with Hill Rider's best per map, Overflow's Zen best and Lumen's Zen boards solved). Both open the share sheet with a picture card drawn on the device plus the same scores as text, so they work in any messaging app. Nothing is uploaded and there are no accounts.
 
+**Starting over:** in any game, tap **Menu → Restart**. If a run is in progress it asks first. The score so far still counts towards your best (Hill Rider also pays out the run's coins), except in Boomtown, where only finished games count.
+
 Leaving a game (Menu button, back gesture, or switching apps) pauses it and saves it to the device, so it survives the app being closed. The menu marks those games with **Resume**, and you tap to continue. Finished games aren't saved.
 
 The screen stays awake while a game is open, and goes back to the phone's normal sleep timer after 5 minutes with nothing touching it, or when you leave the game.

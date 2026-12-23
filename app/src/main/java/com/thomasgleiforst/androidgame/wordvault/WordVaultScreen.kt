@@ -115,6 +115,11 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             shake.snapTo(0f)
         }
     }
+    // Restarting mid-run still counts the score so far.
+    val restart = {
+        if (!state.isGameOver) best = scores.submit(Game.WORD_VAULT.name, state.score)
+        act { state.reset() }
+    }
     val animating = reveal.value < 1f
     var askHint by remember { mutableStateOf(false) }
 
@@ -143,7 +148,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
         )
     }
 
-    GameFrame(onExit, background = Bg, game = state) {
+    GameFrame(onExit, background = Bg, game = state, onRestart = restart) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -170,7 +175,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             Status(state, tick, animating, newBest, best,
                 onHint = { askHint = true },
                 onNext = { act { state.next() } },
-                onRestart = { act { state.reset() } },
+                onRestart = restart,
             )
             Spacer(Modifier.height(6.dp))
             Keyboard(

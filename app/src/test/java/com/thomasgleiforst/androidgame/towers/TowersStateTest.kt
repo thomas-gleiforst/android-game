@@ -241,6 +241,16 @@ class TowersStateTest {
     }
 
     @Test
+    fun restartingClosesTheTroopCard() {
+        val s = TowersState(Random(1))
+        s.startWaveForTest(12)
+        assertEquals(EnemyKind.BLAZER, s.intro)
+        s.reset()
+        assertNull(s.intro)
+        assertFalse(s.hasProgress)
+    }
+
+    @Test
     fun blazersIgnoreFrost() {
         val (s, _) = quietBoard(TowerType.FROST, TowersState.Cell(0, 3), spec = 1)
         val blazer = TowersState.Enemy(EnemyKind.BLAZER, 1_000_000f, 1).also { it.distance = 3.5f; s.enemies += it }

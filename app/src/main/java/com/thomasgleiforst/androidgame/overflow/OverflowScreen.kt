@@ -170,7 +170,15 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
     // Bumped when the mode changes, so the header redraws before the game loop starts.
     var modeTaps by remember { mutableIntStateOf(0) }
 
-    GameFrame(onExit, background = Color(0xFF12161F), game = state) {
+    // Restarting mid-run still counts the score so far.
+    val restart = {
+        if (!state.isGameOver) best = scores.submit(bestKey(), state.score)
+        state.reset()
+        newBest = false
+        spouts.clear()
+    }
+
+    GameFrame(onExit, background = Color(0xFF12161F), game = state, onRestart = restart) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -232,9 +240,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                     .pointerInput(Unit) {
                         detectTapGestures { pos ->
                             if (state.isGameOver) {
-                                state.reset()
-                                newBest = false
-                                spouts.clear()
+                                restart()
                                 return@detectTapGestures
                             }
                             val l = Layout(size.width.toFloat(), size.height.toFloat(), state)
