@@ -290,18 +290,10 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
 private fun DrawScope.drawBoard(state: LumenState, l: Layout, angles: Angles, time: Double) {
     val n = state.size
     val c = l.cell
-    val glow = (0.75f + 0.25f * sin(time * 6.0).toFloat())
+    val glow = beamPulse(time)
 
     // Tiles.
-    for (y in 0 until n) for (x in 0 until n) {
-        val i = state.index(x, y)
-        val color = if (state.fixed[i]) Color(0xFF151A29) else tile
-        drawRoundRect(color, Offset(l.left + c * x + c * 0.04f, l.top + c * y + c * 0.04f), Size(c * 0.92f, c * 0.92f), CornerRadius(c * 0.12f))
-        if (state.fixed[i]) {
-            // Bolted pieces get a frame, so they read as locked rather than as something to pick.
-            drawRoundRect(Color(0xFF607D8B), Offset(l.left + c * x + c * 0.07f, l.top + c * y + c * 0.07f), Size(c * 0.86f, c * 0.86f), CornerRadius(c * 0.1f), style = Stroke(width = c * 0.035f))
-        }
-    }
+    for (y in 0 until n) for (x in 0 until n) drawCell(l.center(x, y), c, state.fixed[state.index(x, y)])
 
     // The beam: half a cell in to each centre it enters, half a cell out each way it leaves.
     val beam = Path()
@@ -322,76 +314,21 @@ private fun DrawScope.drawBoard(state: LumenState, l: Layout, angles: Angles, ti
             }
         }
     }
-    drawPath(beam, beamGlow.copy(alpha = beamGlow.alpha * glow), style = Stroke(width = c * 0.22f, cap = StrokeCap.Round))
-    drawPath(beam, Color(0xFFFF5252), style = Stroke(width = c * 0.09f, cap = StrokeCap.Round))
-    drawPath(beam, beamCore, style = Stroke(width = c * 0.035f, cap = StrokeCap.Round))
-
-    // The laser itself, pointing in.
-    val half = c * 0.3f
-    drawRoundRect(Color(0xFF37474F), emitter - Offset(half, half), Size(half * 2, half * 2), CornerRadius(c * 0.1f))
-    drawCircle(Color(0xFFFF5252), c * 0.14f, emitter)
-    drawCircle(Color.White, c * 0.06f, emitter)
+    drawBeam(beam, c, glow)
+    drawLaser(emitter, c)
 
     // Pieces.
     for (y in 0 until n) for (x in 0 until n) {
         val i = state.index(x, y)
         val mid = l.center(x, y)
         val lit = state.beamIn[i] != 0
+        val angle = angles.values.getOrElse(i) { 0f }
         when (state.kind[i]) {
-            WALL -> {
-                drawRoundRect(Color(0xFF455A64), Offset(l.left + c * x + c * 0.08f, l.top + c * y + c * 0.08f), Size(c * 0.84f, c * 0.84f), CornerRadius(c * 0.1f))
-                drawRoundRect(Color(0xFF37474F), Offset(l.left + c * x + c * 0.2f, l.top + c * y + c * 0.2f), Size(c * 0.6f, c * 0.6f), CornerRadius(c * 0.06f))
-            }
-            MIRROR, SPLITTER -> {
-                val a = (angles.values.getOrElse(i) { 0f }) * (PI / 180.0)
-                val r = c * 0.4f
-                val dx = (cos(a) * r).toFloat()
-                val dy = (sin(a) * r).toFloat()
-                val p1 = mid - Offset(dx, dy)
-                val p2 = mid + Offset(dx, dy)
-                if (state.kind[i] == MIRROR) {
-                    val color = if (state.fixed[i]) Color(0xFF78909C) else Color(0xFFE0F7FA)
-                    drawLine(color, p1, p2, strokeWidth = c * 0.1f, cap = StrokeCap.Round)
-                } else {
-                    drawLine(Color(0x5580DEEA), p1, p2, strokeWidth = c * 0.12f, cap = StrokeCap.Round)
-                    drawLine(
-                        Color(0xFF80DEEA), p1, p2, strokeWidth = c * 0.06f, cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(c * 0.08f, c * 0.07f)),
-                    )
-                }
-                if (state.fixed[i]) {
-                    // Bolted down: two rivets in the tile's corners.
-                    drawCircle(Color(0xFF90A4AE), c * 0.05f, mid + Offset(-c * 0.32f, -c * 0.32f))
-                    drawCircle(Color(0xFF90A4AE), c * 0.05f, mid + Offset(c * 0.32f, c * 0.32f))
-                } else {
-                    drawCircle(Color(0xFF546E7A), c * 0.06f, mid)
-                }
-            }
-            CRYSTAL -> {
-                val r = c * 0.26f
-                val gem = Path().apply {
-                    moveTo(mid.x, mid.y - r); lineTo(mid.x + r * 0.75f, mid.y); lineTo(mid.x, mid.y + r); lineTo(mid.x - r * 0.75f, mid.y); close()
-                }
-                if (lit) {
-                    drawCircle(Color(0xFFFFF59D).copy(alpha = 0.35f * glow), c * 0.42f, mid)
-                    drawPath(gem, Color(0xFFFFF176))
-                    drawPath(gem, Color.White, style = Stroke(width = c * 0.03f))
-                } else {
-                    drawPath(gem, Color(0x334DD0E1))
-                    drawPath(gem, Color(0xFF4DD0E1), style = Stroke(width = c * 0.04f))
-                }
-            }
-            MINE -> {
-                val r = c * 0.2f
-                val body = if (lit) Color(0xFFFF1744).copy(alpha = 0.6f + 0.4f * sin(time * 16.0).toFloat().coerceAtLeast(0f)) else Color(0xFF7B2B2B)
-                for (k in 0 until 8) {
-                    val a = k * PI / 4
-                    val o = Offset(cos(a).toFloat(), sin(a).toFloat())
-                    drawLine(body, mid + o * r, mid + o * (r * 1.55f), strokeWidth = c * 0.05f, cap = StrokeCap.Round)
-                }
-                drawCircle(body, r, mid)
-                drawCircle(Color(0xFF1A2033), r * 0.35f, mid)
-            }
+            WALL -> drawWall(mid, c)
+            MIRROR -> drawMirror(mid, c, angle, splitter = false, fixed = state.fixed[i])
+            SPLITTER -> drawMirror(mid, c, angle, splitter = true, fixed = state.fixed[i])
+            CRYSTAL -> drawCrystal(mid, c, lit, glow)
+            MINE -> drawMine(mid, c, lit, time)
         }
     }
 
@@ -401,10 +338,96 @@ private fun DrawScope.drawBoard(state: LumenState, l: Layout, angles: Angles, ti
         for (i in 0 until n * n) {
             if (state.kind[i] != CRYSTAL) continue
             val mid = l.center(i % n, i / n)
-            drawCircle(Color(0xFFFFF59D).copy(alpha = 0.6f * (1f - u)), c * (0.3f + 0.6f * u), mid, style = Stroke(width = c * 0.06f))
+            drawFlare(mid, c, u)
         }
     }
 }
+
+// The pieces below are drawn centred on mid in a cell of size c. The tutorial draws with them too.
+
+/** How brightly the beam and lit crystals glow at [time]. */
+internal fun beamPulse(time: Double) = 0.75f + 0.25f * sin(time * 6.0).toFloat()
+
+/** An empty cell. Bolted pieces get a frame, so they read as locked rather than as something to pick. */
+internal fun DrawScope.drawCell(mid: Offset, c: Float, fixed: Boolean) {
+    drawRoundRect(if (fixed) Color(0xFF151A29) else tile, mid - Offset(c * 0.46f, c * 0.46f), Size(c * 0.92f, c * 0.92f), CornerRadius(c * 0.12f))
+    if (fixed) drawRoundRect(Color(0xFF607D8B), mid - Offset(c * 0.43f, c * 0.43f), Size(c * 0.86f, c * 0.86f), CornerRadius(c * 0.1f), style = Stroke(width = c * 0.035f))
+}
+
+internal fun DrawScope.drawBeam(beam: Path, c: Float, glow: Float) {
+    drawPath(beam, beamGlow.copy(alpha = beamGlow.alpha * glow), style = Stroke(width = c * 0.22f, cap = StrokeCap.Round))
+    drawPath(beam, Color(0xFFFF5252), style = Stroke(width = c * 0.09f, cap = StrokeCap.Round))
+    drawPath(beam, beamCore, style = Stroke(width = c * 0.035f, cap = StrokeCap.Round))
+}
+
+internal fun DrawScope.drawLaser(mid: Offset, c: Float) {
+    val half = c * 0.3f
+    drawRoundRect(Color(0xFF37474F), mid - Offset(half, half), Size(half * 2, half * 2), CornerRadius(c * 0.1f))
+    drawCircle(Color(0xFFFF5252), c * 0.14f, mid)
+    drawCircle(Color.White, c * 0.06f, mid)
+}
+
+internal fun DrawScope.drawWall(mid: Offset, c: Float) {
+    drawRoundRect(Color(0xFF455A64), mid - Offset(c * 0.42f, c * 0.42f), Size(c * 0.84f, c * 0.84f), CornerRadius(c * 0.1f))
+    drawRoundRect(Color(0xFF37474F), mid - Offset(c * 0.3f, c * 0.3f), Size(c * 0.6f, c * 0.6f), CornerRadius(c * 0.06f))
+}
+
+/** A mirror or splitter at [angle] degrees. */
+internal fun DrawScope.drawMirror(mid: Offset, c: Float, angle: Float, splitter: Boolean, fixed: Boolean) {
+    val a = angle * (PI / 180.0)
+    val r = c * 0.4f
+    val dx = (cos(a) * r).toFloat()
+    val dy = (sin(a) * r).toFloat()
+    val p1 = mid - Offset(dx, dy)
+    val p2 = mid + Offset(dx, dy)
+    if (!splitter) {
+        drawLine(if (fixed) Color(0xFF78909C) else Color(0xFFE0F7FA), p1, p2, strokeWidth = c * 0.1f, cap = StrokeCap.Round)
+    } else {
+        drawLine(Color(0x5580DEEA), p1, p2, strokeWidth = c * 0.12f, cap = StrokeCap.Round)
+        drawLine(
+            Color(0xFF80DEEA), p1, p2, strokeWidth = c * 0.06f, cap = StrokeCap.Round,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(c * 0.08f, c * 0.07f)),
+        )
+    }
+    if (fixed) {
+        // Bolted down: two rivets in the tile's corners.
+        drawCircle(Color(0xFF90A4AE), c * 0.05f, mid + Offset(-c * 0.32f, -c * 0.32f))
+        drawCircle(Color(0xFF90A4AE), c * 0.05f, mid + Offset(c * 0.32f, c * 0.32f))
+    } else {
+        drawCircle(Color(0xFF546E7A), c * 0.06f, mid)
+    }
+}
+
+internal fun DrawScope.drawCrystal(mid: Offset, c: Float, lit: Boolean, glow: Float) {
+    val r = c * 0.26f
+    val gem = Path().apply {
+        moveTo(mid.x, mid.y - r); lineTo(mid.x + r * 0.75f, mid.y); lineTo(mid.x, mid.y + r); lineTo(mid.x - r * 0.75f, mid.y); close()
+    }
+    if (lit) {
+        drawCircle(Color(0xFFFFF59D).copy(alpha = 0.35f * glow), c * 0.42f, mid)
+        drawPath(gem, Color(0xFFFFF176))
+        drawPath(gem, Color.White, style = Stroke(width = c * 0.03f))
+    } else {
+        drawPath(gem, Color(0x334DD0E1))
+        drawPath(gem, Color(0xFF4DD0E1), style = Stroke(width = c * 0.04f))
+    }
+}
+
+internal fun DrawScope.drawMine(mid: Offset, c: Float, lit: Boolean, time: Double) {
+    val r = c * 0.2f
+    val body = if (lit) Color(0xFFFF1744).copy(alpha = 0.6f + 0.4f * sin(time * 16.0).toFloat().coerceAtLeast(0f)) else Color(0xFF7B2B2B)
+    for (k in 0 until 8) {
+        val a = k * PI / 4
+        val o = Offset(cos(a).toFloat(), sin(a).toFloat())
+        drawLine(body, mid + o * r, mid + o * (r * 1.55f), strokeWidth = c * 0.05f, cap = StrokeCap.Round)
+    }
+    drawCircle(body, r, mid)
+    drawCircle(Color(0xFF1A2033), r * 0.35f, mid)
+}
+
+/** The ring that spreads from each crystal when a board is solved, [u] from 0 to 1. */
+internal fun DrawScope.drawFlare(mid: Offset, c: Float, u: Float) =
+    drawCircle(Color(0xFFFFF59D).copy(alpha = 0.6f * (1f - u)), c * (0.3f + 0.6f * u), mid, style = Stroke(width = c * 0.06f))
 
 @Composable
 private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {

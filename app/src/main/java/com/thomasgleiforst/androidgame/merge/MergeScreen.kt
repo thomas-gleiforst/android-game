@@ -372,7 +372,7 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
 }
 
 /** A soft outline around a tile taking part in a merge. */
-private fun DrawScope.drawGlow(topLeft: Offset, cell: Float, alpha: Float) {
+internal fun DrawScope.drawGlow(topLeft: Offset, cell: Float, alpha: Float) {
     val s = cell * 0.96f
     drawRoundRect(
         Color.White.copy(alpha = 0.85f * alpha),

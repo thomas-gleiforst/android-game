@@ -64,7 +64,7 @@ private val liquidColors = listOf(
     Color(0xFFF48FB1), // pink
 )
 
-private fun liquid(color: Int) = liquidColors[color.mod(liquidColors.size)]
+internal fun liquid(color: Int) = liquidColors[color.mod(liquidColors.size)]
 
 /**
  * Where everything sits on the play area, shared by drawing and tap handling.
@@ -77,9 +77,8 @@ private class Layout(private val width: Float, height: Float, state: OverflowSta
     private val maxPerRow = members.maxOf { it.size }.coerceAtLeast(1)
     val slot = min(width / maxPerRow, height / (rows * 4.7f))
     val tubeW = slot * 0.68f
-    val unitH = tubeW * 1.05f
-    val neck = tubeW * 0.45f
-    val tubeH = unitH * OverflowState.CAPACITY + neck
+    val unitH = tubeUnit(tubeW)
+    val tubeH = tubeHeight(tubeW)
     val pipeH = slot * 1.3f
     private val rowH = slot * 4.7f
     private val top0 = (height - rows * rowH) / 2f
@@ -119,28 +118,100 @@ private fun pourMouth(l: Layout, p: OverflowState.Pour): Offset {
     val sx = l.centerX(p.from)
     val tx = l.centerX(p.to)
     val sign = if (tx >= sx) 1f else -1f
-    val end = Offset(tx - sign * l.tubeW * 0.45f, l.top(p.to) - l.unitH * 1.6f)
+    val end = pourSpot(Offset(tx, l.top(p.to)), sign, l.tubeW)
     val start = Offset(sx, l.top(p.from))
     return start + (end - start) * t
 }
 
-/** A tube with its liquid, bottom to top. */
+/** How tall one blob of liquid is in a tube [w] wide. */
+internal fun tubeUnit(w: Float) = w * 1.05f
+
+/** A tube [w] wide holds a full stack of blobs, with a short empty neck above them. */
+internal fun tubeHeight(w: Float) = tubeUnit(w) * OverflowState.CAPACITY + w * 0.45f
+
 /** The outline of a tube: square-ish mouth, round bottom. */
-private fun tubePath(l: Layout, x: Float, top: Float) = Path().apply {
-    addRoundRect(RoundRect(x, top, x + l.tubeW, top + l.tubeH, CornerRadius(l.tubeW * 0.12f), CornerRadius(l.tubeW * 0.12f), CornerRadius(l.tubeW / 2f), CornerRadius(l.tubeW / 2f)))
+private fun tubePath(w: Float, x: Float, top: Float) = Path().apply {
+    addRoundRect(RoundRect(x, top, x + w, top + tubeHeight(w), CornerRadius(w * 0.12f), CornerRadius(w * 0.12f), CornerRadius(w / 2f), CornerRadius(w / 2f)))
 }
 
-private fun DrawScope.drawTube(l: Layout, tube: List<Int>, x: Float, top: Float, outline: Color, stroke: Float) {
-    val path = tubePath(l, x, top)
+internal val TubeGlass = Color(0x88B0BEC5)
+
+/** A tube [w] wide with its liquid, bottom to top. Chosen and endangered tubes get a [bold] outline. */
+internal fun DrawScope.drawTube(w: Float, tube: List<Int>, x: Float, top: Float, outline: Color, bold: Boolean = false) {
+    val path = tubePath(w, x, top)
+    val unit = tubeUnit(w)
     drawPath(path, Color(0x22FFFFFF))
     clipPath(path) {
         tube.forEachIndexed { k, c ->
-            val y = top + l.tubeH - l.unitH * (k + 1)
-            drawRect(liquid(c), Offset(x, y), Size(l.tubeW, l.unitH + 1f))
-            drawRect(Color.White.copy(alpha = 0.18f), Offset(x + l.tubeW * 0.15f, y), Size(l.tubeW * 0.12f, l.unitH + 1f))
+            val y = top + tubeHeight(w) - unit * (k + 1)
+            drawRect(liquid(c), Offset(x, y), Size(w, unit + 1f))
+            drawRect(Color.White.copy(alpha = 0.18f), Offset(x + w * 0.15f, y), Size(w * 0.12f, unit + 1f))
         }
     }
-    drawPath(path, outline, style = Stroke(width = stroke))
+    drawPath(path, outline, style = Stroke(width = w * (if (bold) 0.09f else 0.05f)))
+}
+
+/** The outline of a full tube that's about to spill, which pulses with [time]. */
+internal fun dangerOutline(time: Double) = Color(0xFFFF5252).copy(alpha = 0.55f + 0.45f * sin(time * 12.0).toFloat())
+
+/** The pipe over a row, from [left] to [right], and its spout at [spoutX]. [slot] is the space each tube gets. */
+internal fun DrawScope.drawPipe(left: Float, right: Float, y: Float, spoutX: Float, slot: Float, tubeW: Float) {
+    drawLine(Color(0xFF546E7A), Offset(left, y), Offset(right, y), strokeWidth = slot * 0.18f, cap = StrokeCap.Round)
+    val spoutW = tubeW * 0.5f
+    drawRoundRect(Color(0xFF78909C), Offset(spoutX - spoutW / 2f, y - slot * 0.12f), Size(spoutW, slot * 0.47f), CornerRadius(spoutW * 0.2f))
+}
+
+/** The bottom of the spout on a pipe at [y]. */
+internal fun spoutBottom(y: Float, slot: Float) = y + slot * 0.35f
+
+internal fun blobRadius(tubeW: Float) = tubeW * 0.26f
+
+/** The next blob swelling at the spout, ringed by the time [left] before it drips, 1 to 0. */
+internal fun DrawScope.drawNextBlob(color: Int, center: Offset, tubeW: Float, left: Float) {
+    val r = blobRadius(tubeW)
+    drawCircle(liquid(color), r * (0.6f + 0.4f * (1f - left)), center)
+    drawArc(
+        Color.White.copy(alpha = 0.7f), -90f, 360f * left, useCenter = false,
+        topLeft = center - Offset(r * 1.5f, r * 1.5f), size = Size(r * 3f, r * 3f),
+        style = Stroke(width = r * 0.25f),
+    )
+}
+
+/** Turns what [block] draws [degrees] about a tube's mouth at [mouth], after moving that to [to]. */
+internal fun DrawScope.tipped(mouth: Offset, to: Offset, degrees: Float, block: DrawScope.() -> Unit) = withTransform({
+    translate(to.x - mouth.x, to.y - mouth.y)
+    rotate(degrees, mouth)
+}, block)
+
+/** How far over a tube tips to pour, in degrees. */
+internal const val POUR_TILT = 70f
+
+/** Where a tube's mouth goes to pour into a tube with its mouth at [target], from its left if [sign] is 1 or its right if -1. */
+internal fun pourSpot(target: Offset, sign: Float, tubeW: Float) = Offset(target.x - sign * tubeW * 0.45f, target.y - tubeUnit(tubeW) * 1.6f)
+
+/** The stream from a tipped tube's mouth down to the liquid it lands on. */
+internal fun DrawScope.drawStream(color: Int, from: Offset, to: Offset, tubeW: Float, time: Double) {
+    val path = Path().apply { moveTo(from.x, from.y); quadraticTo(to.x, from.y, to.x, to.y) }
+    val wobble = 1f + 0.12f * sin(time * 30.0).toFloat()
+    drawPath(path, liquid(color), style = Stroke(width = tubeW * 0.18f * wobble, cap = StrokeCap.Round))
+}
+
+/** A finished tube emptying, [u] from 0 to 1: the liquid drains away inside the tube's own shape. */
+internal fun DrawScope.drawDraining(color: Int, w: Float, x: Float, top: Float, u: Float) {
+    val h = tubeUnit(w) * OverflowState.CAPACITY * (1f - ease(u))
+    clipPath(tubePath(w, x, top)) {
+        drawRect(liquid(color), Offset(x, top + tubeHeight(w) - h), Size(w, h + 1f))
+    }
+}
+
+/** A drip splashing off a full tube with its mouth at [mouth], [u] from 0 to 1. */
+internal fun DrawScope.drawSpill(color: Int, mouth: Offset, tubeW: Float, u: Float) {
+    for (k in 0 until 8) {
+        val a = PI * (k / 7.0)
+        val d = tubeW * (0.3f + 1.4f * ease(u))
+        val c = Offset(mouth.x - (cos(a) * d).toFloat(), mouth.y - (sin(a) * d).toFloat() * 0.6f + tubeUnit(tubeW) * u * u * 2f)
+        drawCircle(liquid(color).copy(alpha = 1f - u), tubeW * 0.12f, c)
+    }
 }
 
 @Composable
@@ -259,31 +330,20 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                 val time = frame / 1_000_000_000.0
 
                 // Each row's pipe runs above it; the spout sits over the tube it will drip into.
-                val blobR = l.tubeW * 0.26f
+                val blobR = blobRadius(l.tubeW)
                 state.nozzles.forEachIndexed { r, nozzle ->
                     val pipeY = l.pipeY(r)
                     val sx = l.colX(r, spouts.getOrElse(r) { l.col(nozzle.tube).toFloat() })
-                    drawLine(Color(0xFF546E7A), Offset(l.rowLeft(r), pipeY), Offset(l.rowRight(r), pipeY), strokeWidth = l.slot * 0.18f, cap = StrokeCap.Round)
-                    val spoutW = l.tubeW * 0.5f
-                    val spoutBottom = pipeY + l.slot * 0.35f
-                    drawRoundRect(Color(0xFF78909C), Offset(sx - spoutW / 2f, pipeY - l.slot * 0.12f), Size(spoutW, spoutBottom - pipeY + l.slot * 0.12f), CornerRadius(spoutW * 0.2f))
-                    val dripColor = liquid(nozzle.color)
+                    drawPipe(l.rowLeft(r), l.rowRight(r), pipeY, sx, l.slot, l.tubeW)
+                    val startY = spoutBottom(pipeY, l.slot) + blobR
                     if (nozzle.fall < 0f) {
                         // Waiting: the blob swells at the spout, ringed by the time left.
                         val left = if (state.started) (nozzle.timer / state.interval).coerceIn(0f, 1f) else 1f
-                        val rad = blobR * (0.6f + 0.4f * (1f - left))
-                        val c = Offset(sx, spoutBottom + blobR)
-                        drawCircle(dripColor, rad, c)
-                        drawArc(
-                            Color.White.copy(alpha = 0.7f), -90f, 360f * left, useCenter = false,
-                            topLeft = c - Offset(blobR * 1.5f, blobR * 1.5f), size = Size(blobR * 3f, blobR * 3f),
-                            style = Stroke(width = blobR * 0.25f),
-                        )
+                        drawNextBlob(nozzle.color, Offset(sx, startY), l.tubeW, left)
                     } else {
                         val endY = l.surfaceY(nozzle.tube, state.tubes[nozzle.tube].size) - blobR
-                        val startY = spoutBottom + blobR
                         val u = nozzle.fall.coerceIn(0f, 1f)
-                        drawCircle(dripColor, blobR, Offset(l.centerX(nozzle.tube), startY + (endY - startY) * u * u))
+                        drawCircle(liquid(nozzle.color), blobR, Offset(l.centerX(nozzle.tube), startY + (endY - startY) * u * u))
                     }
                 }
 
@@ -299,21 +359,18 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                         val pivot = Offset(l.centerX(i), l.top(i))
                         val m = pourMouth(l, pour)
                         val sign = if (l.centerX(pour.to) >= pivot.x) 1f else -1f
-                        withTransform({
-                            translate(m.x - pivot.x, m.y - pivot.y)
-                            rotate(sign * 70f * tilt(pour), pivot)
-                        }) { drawTube(l, tube, x, top, Color.White, l.tubeW * 0.05f) }
+                        tipped(pivot, m, sign * POUR_TILT * tilt(pour)) { drawTube(l.tubeW, tube, x, top, Color.White) }
                         continue
                     }
                     // A full tube under a spout is about to spill: make it shout.
                     val danger = state.started && tube.size >= OverflowState.CAPACITY && state.nozzles.any { it.tube == i }
                     val outline = when {
-                        danger -> Color(0xFFFF5252).copy(alpha = 0.55f + 0.45f * sin(time * 12.0).toFloat())
+                        danger -> dangerOutline(time)
                         i == state.selected -> Color.White
                         state.isBusy(i) -> Color(0xCCFFFFFF)
-                        else -> Color(0x88B0BEC5)
+                        else -> TubeGlass
                     }
-                    drawTube(l, tube, x, top, outline, if (danger || i == state.selected) l.tubeW * 0.09f else l.tubeW * 0.05f)
+                    drawTube(l.tubeW, tube, x, top, outline, bold = danger || i == state.selected)
                 }
 
                 // The stream from a tipped tube into its target.
@@ -321,10 +378,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                     if (p.back >= 0f || tilt(p) < 0.85f) continue
                     val from = pourMouth(l, p)
                     val to = Offset(l.centerX(p.to), l.surfaceY(p.to, state.tubes[p.to].size))
-                    val mid = Offset(to.x, from.y)
-                    val path = Path().apply { moveTo(from.x, from.y); quadraticTo(mid.x, mid.y, to.x, to.y) }
-                    val wobble = 1f + 0.12f * sin(time * 30.0).toFloat()
-                    drawPath(path, liquid(p.color), style = Stroke(width = l.tubeW * 0.18f * wobble, cap = StrokeCap.Round))
+                    drawStream(p.color, from, to, l.tubeW, time)
                 }
 
                 for (e in state.effects) {
@@ -332,26 +386,14 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                     val cx = l.centerX(e.tube)
                     when (e.kind) {
                         OverflowState.Effect.Kind.CLEAR -> {
-                            // The liquid drains away inside the tube's own shape.
-                            val x = cx - l.tubeW / 2f
-                            val h = l.unitH * OverflowState.CAPACITY * (1f - ease(u))
-                            clipPath(tubePath(l, x, l.top(e.tube))) {
-                                drawRect(liquid(e.color), Offset(x, l.bottom(e.tube) - h), Size(l.tubeW, h + 1f))
-                            }
+                            drawDraining(e.color, l.tubeW, cx - l.tubeW / 2f, l.top(e.tube), u)
                             val layout = measurer.measure(
                                 "+${e.points}",
                                 TextStyle(color = Color(0xFFFFF59D).copy(alpha = 1f - u * 0.7f), fontSize = (l.tubeW * 0.5f / density / fontScale).sp, fontWeight = FontWeight.Bold),
                             )
                             drawText(layout, topLeft = Offset(cx - layout.size.width / 2f, l.top(e.tube) - layout.size.height - l.unitH * u))
                         }
-                        OverflowState.Effect.Kind.SPILL -> {
-                            for (k in 0 until 8) {
-                                val a = PI * (k / 7.0)
-                                val d = l.tubeW * (0.3f + 1.4f * ease(u))
-                                val c = Offset(cx - (cos(a) * d).toFloat(), l.top(e.tube) - (sin(a) * d).toFloat() * 0.6f + l.unitH * u * u * 2f)
-                                drawCircle(liquid(e.color).copy(alpha = 1f - u), l.tubeW * 0.12f, c)
-                            }
-                        }
+                        OverflowState.Effect.Kind.SPILL -> drawSpill(e.color, Offset(cx, l.top(e.tube)), l.tubeW, u)
                     }
                 }
             }

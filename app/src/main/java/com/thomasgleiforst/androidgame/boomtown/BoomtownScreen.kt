@@ -41,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -107,8 +109,8 @@ private val panel = Color(0xFF1C212C)
 private val muted = Color(0xFFB0BEC5)
 private val gold = Color(0xFFFFD54F)
 
-private val playerColors = listOf(Color(0xFF4FC3F7), Color(0xFFFF8A65), Color(0xFFBA68C8), Color(0xFF9CCC65))
-private val districtColors = listOf(
+internal val playerColors = listOf(Color(0xFF4FC3F7), Color(0xFFFF8A65), Color(0xFFBA68C8), Color(0xFF9CCC65))
+internal val districtColors = listOf(
     Color(0xFF8D6E63), Color(0xFF7CB342), Color(0xFFFFA726),
     Color(0xFFEC407A), Color(0xFF26A69A), Color(0xFF5C6BC0),
 )
@@ -155,7 +157,7 @@ private class BoardShape(availW: Dp, availH: Dp) {
     val height get() = cellH * rows
 }
 
-private fun icon(kind: Int) = when (kind) {
+internal fun icon(kind: Int) = when (kind) {
     START -> "🏁"
     EVENT -> "❓"
     TAX_SPACE -> "🧾"
@@ -587,22 +589,23 @@ private fun Centre(state: BoomtownState, cell: Dp) {
 }
 
 @Composable
-private fun Die(value: Int, size: Dp) {
-    Canvas(Modifier.size(size)) {
-        drawRoundRect(Color.White, cornerRadius = CornerRadius(this.size.width * 0.18f))
-        val r = this.size.width * 0.09f
-        val a = this.size.width * 0.27f
-        val c = this.size.width / 2
-        val pips = when (value) {
-            1 -> listOf(0 to 0)
-            2 -> listOf(-1 to -1, 1 to 1)
-            3 -> listOf(-1 to -1, 0 to 0, 1 to 1)
-            4 -> listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)
-            5 -> listOf(-1 to -1, 1 to -1, 0 to 0, -1 to 1, 1 to 1)
-            else -> listOf(-1 to -1, 1 to -1, -1 to 0, 1 to 0, -1 to 1, 1 to 1)
-        }
-        pips.forEach { (dx, dy) -> drawCircle(Color(0xFF101418), r, Offset(c + dx * a, c + dy * a)) }
+private fun Die(value: Int, size: Dp) = Canvas(Modifier.size(size)) { drawDie(value, Offset.Zero, this.size.width) }
+
+/** A die [size] wide with its top left corner at [at]. */
+internal fun DrawScope.drawDie(value: Int, at: Offset, size: Float) {
+    drawRoundRect(Color.White, at, Size(size, size), CornerRadius(size * 0.18f))
+    val r = size * 0.09f
+    val a = size * 0.27f
+    val c = at + Offset(size / 2, size / 2)
+    val pips = when (value) {
+        1 -> listOf(0 to 0)
+        2 -> listOf(-1 to -1, 1 to 1)
+        3 -> listOf(-1 to -1, 0 to 0, 1 to 1)
+        4 -> listOf(-1 to -1, 1 to -1, -1 to 1, 1 to 1)
+        5 -> listOf(-1 to -1, 1 to -1, 0 to 0, -1 to 1, 1 to 1)
+        else -> listOf(-1 to -1, 1 to -1, -1 to 0, 1 to 0, -1 to 1, 1 to 1)
     }
+    pips.forEach { (dx, dy) -> drawCircle(Color(0xFF101418), r, c + Offset(dx * a, dy * a)) }
 }
 
 

@@ -47,7 +47,7 @@ import kotlin.math.abs
 import kotlin.math.min
 
 private val Palette = listOf(Color(0xFFEF5350), Color(0xFF42A5F5), Color(0xFFFFCA28), Color(0xFF66BB6A))
-private val Well = Color(0xFF161C22)
+internal val Well = Color(0xFF161C22)
 
 @Composable
 fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
@@ -221,10 +221,7 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
                     for (b in state.piece) {
                         val r = ghost + b.dy
                         if (r < 0) continue
-                        drawRoundRect(
-                            Palette[b.color - 1].copy(alpha = 0.5f), at(state.pieceX + b.dx, r) + Offset(cell * 0.08f, cell * 0.08f),
-                            Size(cell * 0.84f, cell * 0.84f), CornerRadius(cell * 0.2f), style = Stroke(width = cell * 0.07f),
-                        )
+                        drawGhost(b.color, at(state.pieceX + b.dx, r), cell)
                     }
                     for (b in state.piece) {
                         val r = state.pieceY + b.dy
@@ -272,6 +269,12 @@ internal fun DrawScope.drawLink(topLeft: Offset, cell: Float, horizontal: Boolea
     }
     drawRoundRect(Color(0xCCECEFF1), pos, size, CornerRadius(short / 2f))
 }
+
+/** The outline of a block where the falling piece will land. */
+internal fun DrawScope.drawGhost(color: Int, topLeft: Offset, cell: Float) = drawRoundRect(
+    Palette[color - 1].copy(alpha = 0.5f), topLeft + Offset(cell * 0.08f, cell * 0.08f),
+    Size(cell * 0.84f, cell * 0.84f), CornerRadius(cell * 0.2f), style = Stroke(width = cell * 0.07f),
+)
 
 /** A rounded block with a small mark per colour, so colours can be told apart without hue. */
 internal fun DrawScope.drawBlock(color: Int, topLeft: Offset, cell: Float, alpha: Float) {

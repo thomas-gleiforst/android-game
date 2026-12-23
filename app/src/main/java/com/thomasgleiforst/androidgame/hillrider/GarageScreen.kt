@@ -73,12 +73,9 @@ private class Drag(val part: Part, val turn: Int, val from: Placed?) {
 }
 
 /** Where the grid sits inside its canvas. */
-private class GridGeometry(size: IntSize, val cols: Int, val rows: Int) {
-    // Leave room below the bottom row for big wheels, and a little all round.
-    val cell = min(size.width / (cols + 0.6f), size.height / (rows + 2.2f))
-    val left = (size.width - cols * cell) / 2f
-    val bottom = size.height - cell * 1.6f
-    val origin = Offset(left, bottom)
+internal class GridGeometry(val origin: Offset, val cell: Float, val cols: Int, val rows: Int) {
+    val left = origin.x
+    val bottom = origin.y
 
     fun cellAt(p: Offset): Pair<Int, Int>? {
         val c = floor((p.x - left) / cell).toInt()
@@ -119,7 +116,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
         garage.saveDesign(d)
     }
 
-    fun geometry() = GridGeometry(gridSize, garage.columns, garage.rows)
+    fun geometry() = fitGrid(gridSize, garage.columns, garage.rows)
 
     /** Drops [d] at its finger position: onto a grid square, or off the grid to remove it. */
     fun drop(d: Drag) {
@@ -234,7 +231,7 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
                             }
                         }
                 ) {
-                    val g = GridGeometry(IntSize(size.width.toInt(), size.height.toInt()), garage.columns, garage.rows)
+                    val g = fitGrid(IntSize(size.width.toInt(), size.height.toInt()), garage.columns, garage.rows)
                     drawGrid(g)
                     val moving = drag?.from
                     val shown = if (moving != null) design.without(moving.col, moving.row) else design
@@ -497,7 +494,13 @@ fun GarageScreen(garage: Garage, runInProgress: Boolean, onDone: () -> Unit) {
 /** How many squares above the finger a dragged part floats. */
 private const val GHOST_LIFT = 0.9f
 
-private fun DrawScope.drawGrid(g: GridGeometry) {
+/** The biggest grid that fits, with room below the bottom row for big wheels and a little all round. */
+private fun fitGrid(size: IntSize, cols: Int, rows: Int): GridGeometry {
+    val cell = min(size.width / (cols + 0.6f), size.height / (rows + 2.2f))
+    return GridGeometry(Offset((size.width - cols * cell) / 2f, size.height - cell * 1.6f), cell, cols, rows)
+}
+
+internal fun DrawScope.drawGrid(g: GridGeometry) {
     drawRoundRect(
         Color(0xFF263238),
         Offset(g.left - g.cell * 0.2f, g.bottom - g.rows * g.cell - g.cell * 0.2f),
@@ -517,7 +520,7 @@ private fun DrawScope.drawGrid(g: GridGeometry) {
 }
 
 /** One part on its own, centred on [c], [s] pixels per grid square. */
-private fun DrawScope.drawPartIcon(part: Part, turn: Int, c: Offset, s: Float, fit: Boolean) {
+internal fun DrawScope.drawPartIcon(part: Part, turn: Int, c: Offset, s: Float, fit: Boolean) {
     when {
         part.isWheel -> {
             val r = part.radius / Part.CELL * s

@@ -164,21 +164,12 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
 
             for (can in state.fuelCans) {
                 if (can < left - 2f || can > right + 2f) continue
-                val gy = state.map.height(can)
-                drawRoundRect(
-                    Color(0xFFFFB300),
-                    topLeft = Offset(sx(can) - ppm * 0.35f, sy(gy + 1.0f)),
-                    size = Size(ppm * 0.7f, ppm * 0.9f),
-                    cornerRadius = CornerRadius(ppm * 0.12f),
-                )
-                drawRect(Color(0xFFE65100), Offset(sx(can) - ppm * 0.2f, sy(gy + 0.75f)), Size(ppm * 0.4f, ppm * 0.4f))
+                drawFuelCan(Offset(sx(can), sy(state.map.height(can))), ppm)
             }
 
             for (c in state.coins) {
                 if (c.x < left - 1f || c.x > right + 1f) continue
-                val center = Offset(sx(c.x), sy(c.y))
-                drawCircle(Color(0xFFFFC107), radius = ppm * 0.3f, center = center)
-                drawCircle(Color(0xFFFFE082), radius = ppm * 0.18f, center = center)
+                drawCoin(Offset(sx(c.x), sy(c.y)), ppm)
             }
 
             drawCar(state, ::sx, ::sy, ppm)
@@ -504,6 +495,22 @@ private fun PowerSlider(state: HillRiderState, frame: Any?, modifier: Modifier) 
         )
         drawCircle(Color.White, r * 0.75f, Offset(r, knobY))
     }
+}
+
+/** A fuel can standing just above [ground], [ppm] pixels to the metre. */
+internal fun DrawScope.drawFuelCan(ground: Offset, ppm: Float) {
+    drawRoundRect(
+        Color(0xFFFFB300),
+        topLeft = ground - Offset(ppm * 0.35f, ppm),
+        size = Size(ppm * 0.7f, ppm * 0.9f),
+        cornerRadius = CornerRadius(ppm * 0.12f),
+    )
+    drawRect(Color(0xFFE65100), ground - Offset(ppm * 0.2f, ppm * 0.75f), Size(ppm * 0.4f, ppm * 0.4f))
+}
+
+internal fun DrawScope.drawCoin(center: Offset, ppm: Float) {
+    drawCircle(Color(0xFFFFC107), radius = ppm * 0.3f, center = center)
+    drawCircle(Color(0xFFFFE082), radius = ppm * 0.18f, center = center)
 }
 
 private fun DrawScope.drawTerrain(

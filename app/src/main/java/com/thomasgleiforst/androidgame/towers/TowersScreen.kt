@@ -78,8 +78,8 @@ private val GrassB = Color(0xFF5D9732)
 private val PathColor = Color(0xFFD7B37A)
 private val PathEdge = Color(0xFFA8844F)
 private val Gold = Color(0xFFFFD54F)
-private val PanelBg = Color(0xFF22311A)
-private val ButtonBg = Color(0xFF3B5329)
+internal val PanelBg = Color(0xFF22311A)
+internal val ButtonBg = Color(0xFF3B5329)
 private val Muted = Color(0xFFB0BEC5)
 
 private fun TowerType.color() = when (this) {
@@ -277,7 +277,7 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
 
         // Ground and path.
         for (r in 0 until state.rows) for (c in 0 until state.columns) {
-            drawRect(if ((r + c) % 2 == 0) GrassA else GrassB, at(c.toFloat(), r.toFloat()), Size(cell + 0.5f, cell + 0.5f))
+            drawGrass(c, r, at(c.toFloat(), r.toFloat()), cell)
         }
         val path = Path().apply {
             state.waypoints.forEachIndexed { i, (x, y) ->
@@ -285,30 +285,12 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
                 if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y)
             }
         }
-        drawPath(path, PathEdge, style = Stroke(width = cell * 0.92f, cap = StrokeCap.Butt, join = StrokeJoin.Round))
-        drawPath(path, PathColor, style = Stroke(width = cell * 0.78f, cap = StrokeCap.Butt, join = StrokeJoin.Round))
-        // Little arrows marching along the path show the direction.
-        drawPath(
-            path, Color(0x22000000),
-            style = Stroke(
-                width = cell * 0.08f,
-                pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
-                    floatArrayOf(cell * 0.18f, cell * 0.32f), -(time * cell * 0.6).toFloat() % (cell * 0.5f),
-                ),
-            ),
-        )
+        drawTrack(path, cell, time)
 
         // Range of the selected tower.
         state.selectedTower?.let { t ->
             val c = at(t.cell.col + 0.5f, t.cell.row + 0.5f)
-            if (t.range > 0f) {
-                drawCircle(Color(0x22FFFFFF), radius = t.range * cell, center = c)
-                drawCircle(Color(0x99FFFFFF), radius = t.range * cell, center = c, style = Stroke(width = cell * 0.035f))
-            }
-            drawRoundRect(
-                Color.White, at(t.cell.col.toFloat(), t.cell.row.toFloat()), Size(cell, cell),
-                CornerRadius(cell * 0.2f), style = Stroke(width = cell * 0.06f),
-            )
+            drawSelection(c, cell, t.range)
         }
 
         for (t in state.towers.values) {
@@ -320,10 +302,7 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
             val source = state.towers[from] ?: return@let
             val glow = (0.5f + 0.5f * sin(time * 8).toFloat())
             for (t in state.mergeCandidates(source)) {
-                drawRoundRect(
-                    Gold.copy(alpha = 0.4f + 0.6f * glow), at(t.cell.col.toFloat(), t.cell.row.toFloat()), Size(cell, cell),
-                    CornerRadius(cell * 0.2f), style = Stroke(width = cell * (0.05f + 0.05f * glow)),
-                )
+                drawMergeGlow(at(t.cell.col + 0.5f, t.cell.row + 0.5f), cell, glow)
             }
         }
 
@@ -360,13 +339,9 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
         for (s in state.shots) {
             if (s.target == null) {
                 // Cannon shell arcing through the air, with its shadow on the ground.
-                val ground = at(s.x, s.y)
-                val lift = sin(s.progress.coerceIn(0f, 1f) * PI.toFloat()) * cell * 0.55f
-                drawCircle(Color(0x44000000), radius = cell * 0.08f, center = ground)
-                drawCircle(Color(0xFF212121), radius = cell * 0.11f, center = ground - Offset(0f, lift))
+                drawShell(at(s.x, s.y), cell, s.progress)
             } else {
-                val p = at(s.x, s.y)
-                drawCircle(Color(0xFFFFF59D), radius = cell * 0.07f, center = p)
+                drawBullet(at(s.x, s.y), cell)
             }
         }
 
@@ -375,10 +350,7 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
             if (remaining < 2f && (time * 8).toInt() % 2 == 0) continue
             val pop = min(1f, c.age * 5f)
             val center = at(c.x, c.y) - Offset(0f, (sin(time * 4 + c.x) * cell * 0.05f).toFloat())
-            drawCircle(Color(0x55FFF176), radius = cell * 0.3f * pop, center = center)
-            drawCircle(Color(0xFFFFC107), radius = cell * 0.2f * pop, center = center)
-            drawCircle(Color(0xFFFF8F00), radius = cell * 0.2f * pop, center = center, style = Stroke(width = cell * 0.04f))
-            drawCircle(Color(0xFFFFF59D), radius = cell * 0.07f * pop, center = center - Offset(cell * 0.05f, cell * 0.05f))
+            drawMintCoin(center, cell, pop)
         }
 
         for (f in state.effects) drawEffect(f, cell, measurer, ::at)
@@ -393,7 +365,62 @@ private fun Board(state: TowersState, measurer: TextMeasurer, frame: Long) {
     }
 }
 
-private fun DrawScope.drawEffect(f: TowersState.Fx, cell: Float, measurer: TextMeasurer, at: (Float, Float) -> Offset) {
+// The tutorial draws its map with these too.
+
+internal fun DrawScope.drawGrass(col: Int, row: Int, topLeft: Offset, cell: Float) =
+    drawRect(if ((row + col) % 2 == 0) GrassA else GrassB, topLeft, Size(cell + 0.5f, cell + 0.5f))
+
+/** The enemies' path. Little dashes marching along it show the direction. */
+internal fun DrawScope.drawTrack(path: Path, cell: Float, time: Double) {
+    drawPath(path, PathEdge, style = Stroke(width = cell * 0.92f, cap = StrokeCap.Butt, join = StrokeJoin.Round))
+    drawPath(path, PathColor, style = Stroke(width = cell * 0.78f, cap = StrokeCap.Butt, join = StrokeJoin.Round))
+    drawPath(
+        path, Color(0x22000000),
+        style = Stroke(
+            width = cell * 0.08f,
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                floatArrayOf(cell * 0.18f, cell * 0.32f), -(time * cell * 0.6).toFloat() % (cell * 0.5f),
+            ),
+        ),
+    )
+}
+
+/** The outline of the selected tower and its [range] in cells. */
+internal fun DrawScope.drawSelection(center: Offset, cell: Float, range: Float) {
+    if (range > 0f) {
+        drawCircle(Color(0x22FFFFFF), radius = range * cell, center = center)
+        drawCircle(Color(0x99FFFFFF), radius = range * cell, center = center, style = Stroke(width = cell * 0.035f))
+    }
+    drawRoundRect(
+        Color.White, center - Offset(cell / 2f, cell / 2f), Size(cell, cell),
+        CornerRadius(cell * 0.2f), style = Stroke(width = cell * 0.06f),
+    )
+}
+
+/** The pulsing outline of a tower that can be merged in, [glow] from 0 to 1. */
+internal fun DrawScope.drawMergeGlow(center: Offset, cell: Float, glow: Float) = drawRoundRect(
+    Gold.copy(alpha = 0.4f + 0.6f * glow), center - Offset(cell / 2f, cell / 2f), Size(cell, cell),
+    CornerRadius(cell * 0.2f), style = Stroke(width = cell * (0.05f + 0.05f * glow)),
+)
+
+/** A cannon shell arcing through the air over [ground], with its shadow below it. */
+internal fun DrawScope.drawShell(ground: Offset, cell: Float, progress: Float) {
+    val lift = sin(progress.coerceIn(0f, 1f) * PI.toFloat()) * cell * 0.55f
+    drawCircle(Color(0x44000000), radius = cell * 0.08f, center = ground)
+    drawCircle(Color(0xFF212121), radius = cell * 0.11f, center = ground - Offset(0f, lift))
+}
+
+internal fun DrawScope.drawBullet(center: Offset, cell: Float) = drawCircle(Color(0xFFFFF59D), radius = cell * 0.07f, center = center)
+
+/** A Mint's coin. [pop] grows from 0 to 1 as it appears. */
+internal fun DrawScope.drawMintCoin(center: Offset, cell: Float, pop: Float) {
+    drawCircle(Color(0x55FFF176), radius = cell * 0.3f * pop, center = center)
+    drawCircle(Color(0xFFFFC107), radius = cell * 0.2f * pop, center = center)
+    drawCircle(Color(0xFFFF8F00), radius = cell * 0.2f * pop, center = center, style = Stroke(width = cell * 0.04f))
+    drawCircle(Color(0xFFFFF59D), radius = cell * 0.07f * pop, center = center - Offset(cell * 0.05f, cell * 0.05f))
+}
+
+internal fun DrawScope.drawEffect(f: TowersState.Fx, cell: Float, measurer: TextMeasurer, at: (Float, Float) -> Offset) {
     val t = f.t
     val fade = 1f - t
     when (f.type) {
