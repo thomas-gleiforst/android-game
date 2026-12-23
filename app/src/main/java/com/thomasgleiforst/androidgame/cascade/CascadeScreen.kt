@@ -254,7 +254,7 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
  * A light bar across the gap between a block at [topLeft] and its neighbour to the right
  * ([horizontal]) or below, showing they are stuck together.
  */
-private fun DrawScope.drawLink(topLeft: Offset, cell: Float, horizontal: Boolean) {
+internal fun DrawScope.drawLink(topLeft: Offset, cell: Float, horizontal: Boolean) {
     val long = cell * 0.3f
     val short = cell * 0.18f
     val (pos, size) = if (horizontal) {
@@ -266,7 +266,7 @@ private fun DrawScope.drawLink(topLeft: Offset, cell: Float, horizontal: Boolean
 }
 
 /** A rounded block with a small mark per colour, so colours can be told apart without hue. */
-private fun DrawScope.drawBlock(color: Int, topLeft: Offset, cell: Float, alpha: Float) {
+internal fun DrawScope.drawBlock(color: Int, topLeft: Offset, cell: Float, alpha: Float) {
     val base = Palette[color - 1].copy(alpha = alpha)
     val inset = cell * 0.05f
     drawRoundRect(base, topLeft + Offset(inset, inset), Size(cell - 2 * inset, cell - 2 * inset), CornerRadius(cell * 0.2f))

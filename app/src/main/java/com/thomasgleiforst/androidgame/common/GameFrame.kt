@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+/** Opens the current game's tutorial; null outside a game. */
+val LocalTutorial = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** How long the screen stays awake in a game with nothing touching it. */
 private const val AWAKE_WITHOUT_TOUCH_MS = 5 * 60_000L
 
@@ -38,7 +42,7 @@ private const val AWAKE_WITHOUT_TOUCH_MS = 5 * 60_000L
  * Full-screen container for a game with a "Menu" button and back-gesture handling.
  * It keeps the screen awake while you play, and lets the phone sleep as usual once nothing
  * has touched the screen for a few minutes. When a score sharer or bug reporter is provided,
- * the Menu button opens a small menu with "Share best score" and "Report a bug".
+ * the Menu button opens a small menu with "How to play", "Share best score" and "Report a bug".
  * When [game] is given, tapping Menu pauses it straight away, so nothing happens behind the menu.
  */
 @Composable
@@ -69,7 +73,8 @@ fun GameFrame(
         content()
         val report = LocalBugReport.current
         val shareScore = LocalScoreShare.current
-        val hasMenu = report != null || shareScore != null
+        val tutorial = LocalTutorial.current
+        val hasMenu = report != null || shareScore != null || tutorial != null
         var menuOpen by remember { mutableStateOf(false) }
         Box(
             Modifier
@@ -89,6 +94,9 @@ fun GameFrame(
             if (hasMenu) {
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Back to menu") }, onClick = { menuOpen = false; onExit() })
+                    if (tutorial != null) {
+                        DropdownMenuItem(text = { Text("How to play") }, onClick = { menuOpen = false; tutorial() })
+                    }
                     if (shareScore != null) {
                         DropdownMenuItem(text = { Text("Share best score") }, onClick = { menuOpen = false; shareScore() })
                     }

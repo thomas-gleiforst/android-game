@@ -457,7 +457,7 @@ private fun DrawScope.drawEffect(f: TowersState.Fx, cell: Float, measurer: TextM
 }
 
 /** Draws a tower centred on [center] in a cell of size [cell]. Also used for build-bar icons. */
-private fun DrawScope.drawTower(
+internal fun DrawScope.drawTower(
     type: TowerType, level: Int, spec: Int, center: Offset, cellSize: Float, aim: Float, flash: Float, stars: Int = 0,
 ) {
     // Merged towers grow a little and get a coloured halo.
@@ -562,7 +562,7 @@ private fun DrawScope.drawStar(center: Offset, radius: Float) {
     drawPath(path, Color(0xFF8D6E00), style = Stroke(width = radius * 0.2f))
 }
 
-private fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Float) {
+internal fun DrawScope.drawEnemy(e: TowersState.Enemy, center: Offset, cell: Float) {
     val kind = e.kind
     val r = cell * kind.size
     val color = kind.color()

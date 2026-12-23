@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,6 +22,7 @@ import com.thomasgleiforst.androidgame.common.GameLog
 import com.thomasgleiforst.androidgame.common.HighScores
 import com.thomasgleiforst.androidgame.common.LocalBugReport
 import com.thomasgleiforst.androidgame.common.LocalScoreShare
+import com.thomasgleiforst.androidgame.common.LocalTutorial
 import com.thomasgleiforst.androidgame.common.PrefsStore
 import com.thomasgleiforst.androidgame.common.ScoreShare
 import com.thomasgleiforst.androidgame.hillrider.Garage
@@ -31,12 +33,15 @@ import com.thomasgleiforst.androidgame.lumen.LumenScreen
 import com.thomasgleiforst.androidgame.merge.MergeScreen
 import com.thomasgleiforst.androidgame.overflow.OverflowScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
+import com.thomasgleiforst.androidgame.tutorial.TutorialScreen
+import com.thomasgleiforst.androidgame.tutorial.TutorialsSeen
 import com.thomasgleiforst.androidgame.wordvault.WordVaultScreen
 
 class MainActivity : ComponentActivity() {
     private lateinit var sessions: GameSessions
     private lateinit var garage: Garage
     private lateinit var scoreBoard: ScoreBoard
+    private lateinit var tutorials: TutorialsSeen
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,17 +49,23 @@ class MainActivity : ComponentActivity() {
         GameLog.log(if (savedInstanceState == null) "App started" else "App restored")
         sessions = GameSessions(applicationContext)
         garage = Garage(PrefsStore(applicationContext, "hill_rider_garage"))
-        scoreBoard = ScoreBoard(HighScores(applicationContext), garage)
+        val scores = HighScores(applicationContext)
+        scoreBoard = ScoreBoard(scores, garage)
+        tutorials = TutorialsSeen(PrefsStore(applicationContext, "tutorials"))
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
                 var inGarage by rememberSaveable { mutableStateOf(false) }
                 var inDevTools by rememberSaveable { mutableStateOf(false) }
+                // The game whose tutorial is open, over the game itself or over the main menu.
+                var tutorial by rememberSaveable { mutableStateOf<String?>(null) }
                 val game = current?.let { name -> Game.entries.firstOrNull { it.name == name } }
                 LaunchedEffect(game, inGarage) {
                     GameLog.log("Screen: " + (game?.title ?: "Main menu") + if (inGarage && game != null) " garage" else "")
                 }
+                val learning = tutorial?.let { name -> Game.entries.firstOrNull { it.name == name } }
+                if (learning != null && learning == game) SideEffect { sessions.holdForTutorial(learning) }
                 val exit = {
                     game?.let { sessions.leave(it) }
                     current = null
@@ -62,6 +73,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(
                     LocalBugReport provides game?.let { g -> { sendReport(g) } },
                     LocalScoreShare provides game?.let { g -> { ScoreShare.shareGame(this@MainActivity, scoreBoard.entry(g)) } },
+                    LocalTutorial provides game?.let { g -> { tutorial = g.name } },
                 ) {
                     if (game == null && inDevTools && BuildConfig.DEBUG) {
                         DevToolsScreen(garage, sessions, onBack = { inDevTools = false })
@@ -76,7 +88,12 @@ class MainActivity : ComponentActivity() {
                     } else when (game) {
                         null -> MenuScreen(
                             inProgress = sessions::inProgress,
-                            onPlay = { current = it.name },
+                            onPlay = {
+                                // The first time someone opens a game, show how it works.
+                                if (tutorials.shouldOffer(it, scores.best(it.name), sessions.inProgress(it))) tutorial = it.name
+                                current = it.name
+                            },
+                            onTutorial = { tutorial = it.name },
                             onShareAll = { ScoreShare.shareAll(this@MainActivity, scoreBoard.all()) },
                             onDevTools = if (BuildConfig.DEBUG) ({ inDevTools = true }) else null,
                         )
@@ -96,6 +113,13 @@ class MainActivity : ComponentActivity() {
                         Game.LUCKY_21 -> Lucky21Screen(sessions.lucky21, onExit = exit)
                         Game.WORD_VAULT -> WordVaultScreen(sessions.wordVault, onExit = exit)
                         Game.WORD_ALCHEMY -> AlchemyScreen(sessions.alchemy, onExit = exit)
+                    }
+                    if (learning != null) {
+                        TutorialScreen(learning) {
+                            tutorials.markSeen(learning)
+                            if (learning == game) sessions.releaseFromTutorial(learning)
+                            tutorial = null
+                        }
                     }
                 }
             }

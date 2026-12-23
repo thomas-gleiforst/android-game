@@ -17,6 +17,8 @@ A handful of small, fully offline Android game prototypes in Kotlin and Jetpack 
 
 Best scores are stored on the device and shown on the menu and in each game.
 
+**How to play:** every game has a short tutorial with an animated picture for each step. It opens by itself the first time you play a game, and any time from **Menu → How to play** in a game or **How to play** on the main menu.
+
 **Sharing scores:** in any game, tap **Menu → Share best score** to send that game's best. On the main menu, **Share my best scores** sends every game's best at once (with Hill Rider's best per map, Overflow's Zen best and Lumen's Zen boards solved). Both open the share sheet with a picture card drawn on the device plus the same scores as text, so they work in any messaging app. Nothing is uploaded and there are no accounts.
 
 Leaving a game (Menu button, back gesture, or switching apps) pauses it and saves it to the device, so it survives the app being closed. The menu marks those games with **Resume**, and you tap to continue. Finished games aren't saved.
@@ -73,6 +75,7 @@ CI builds are always signed with the same key (`app/debug.keystore`, a debug-onl
 ## Project layout
 
 - `common/`: game loop, menu frame and high scores
+- `tutorial/`: the tutorial screen and each game's steps
 - `<game>/…State.kt` or `MergeBoard.kt`: pure game logic with no Android imports, unit tested
 - `<game>/…Screen.kt`: input and drawing
 

@@ -374,7 +374,7 @@ private fun DrawScope.drawGlow(topLeft: Offset, cell: Float, alpha: Float) {
     )
 }
 
-private fun DrawScope.drawTile(measurer: TextMeasurer, value: Int, topLeft: Offset, cell: Float, scale: Float) {
+internal fun DrawScope.drawTile(measurer: TextMeasurer, value: Int, topLeft: Offset, cell: Float, scale: Float) {
     val s = cell * 0.86f * scale
     val o = topLeft + Offset((cell - s) / 2f, (cell - s) / 2f)
     drawRoundRect(tileColor(value), o, Size(s, s), CornerRadius(s * 0.18f))

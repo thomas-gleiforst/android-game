@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -96,6 +97,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
 fun MenuScreen(
     inProgress: (Game) -> Boolean,
     onPlay: (Game) -> Unit,
+    onTutorial: (Game) -> Unit,
     onShareAll: () -> Unit,
     /** Opens the dev tools; null hides the button (release builds). */
     onDevTools: (() -> Unit)? = null,
@@ -145,6 +147,10 @@ fun MenuScreen(
                                         .background(game.accent, RoundedCornerShape(50))
                                         .padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
+                            }
+                            Spacer(Modifier.weight(1f))
+                            TextButton(onClick = { onTutorial(game) }) {
+                                Text("How to play", color = Color(0xFFCFD8DC), fontSize = 14.sp)
                             }
                         }
                         Spacer(Modifier.height(6.dp))
