@@ -1,0 +1,73 @@
+name: Upload to Google Play
+
+# Only ever started by hand (or by Claude, once Thomas says a version is ready). It sends the
+# bundle from the "latest" release, so what goes out is the build that was tested, not a new one.
+# Setup and use: docs/play-store/uploading.md
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "check only looks; upload releases to the track"
+        type: choice
+        options: [check, upload]
+        default: check
+      version_code:
+        description: "Version code to upload (it's in the latest release's notes)"
+        type: string
+      track:
+        description: "internal = internal testing, alpha = closed testing"
+        type: choice
+        options: [internal, alpha, production]
+        default: alpha
+      notes:
+        description: "What's new (500 characters at most)"
+        type: string
+
+permissions:
+  contents: read
+  id-token: write # lets Google confirm the request comes from this workflow
+
+concurrency:
+  group: play-upload
+
+env:
+  # Neither of these is a secret: Google only accepts this workflow on this repo's main branch.
+  PROJECT_NUMBER: "REPLACE_WITH_PROJECT_NUMBER"
+  SERVICE_ACCOUNT: play-upload@game-labs-play-7f3k2.iam.gserviceaccount.com
+
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the bundle from the latest release
+        if: inputs.action == 'upload'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download latest --pattern game-labs.aab
+      - name: Sign in to Google
+        id: google
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/github/providers/android-game
+          service_account: ${{ env.SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/androidpublisher
+          access_token_lifetime: 900s
+          create_credentials_file: false
+      - name: Check the connection
+        if: inputs.action == 'check'
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        run: python3 scripts/play-upload.py check
+      - name: Upload and release
+        if: inputs.action == 'upload'
+        env:
+          PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          VERSION: ${{ inputs.version_code }}
+          TRACK: ${{ inputs.track }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          python3 scripts/play-upload.py upload --bundle game-labs.aab \
+            --version-code "$VERSION" --track "$TRACK" --notes "$NOTES"

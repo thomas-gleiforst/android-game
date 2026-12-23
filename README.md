@@ -107,4 +107,6 @@ They're signed with the Play **upload key**, which is never committed. CI reads 
 
 Without them, the release build still runs but stays unsigned and isn't published. Keep a backup of the keystore and password somewhere safe (a password manager). If it's ever lost, Play App Signing lets you request a new upload key in Play Console.
 
+The **Upload to Google Play** workflow sends that bundle to a Play track when it's started by hand; see [`docs/play-store/uploading.md`](docs/play-store/uploading.md).
+
 Store listing text, the 512×512 icon, the feature graphic, the Data safety and content rating answers are in [`docs/play-store/`](docs/play-store/listing.md), and the privacy policy in [`docs/privacy-policy.html`](docs/privacy-policy.html). The **Play screenshots** workflow (Actions tab → Run workflow) plays a few games on phone and tablet emulators and publishes the screenshots to the `play-screenshots-phone` and `play-screenshots-tablet` releases.
