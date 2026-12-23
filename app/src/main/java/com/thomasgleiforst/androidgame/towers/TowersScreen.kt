@@ -128,7 +128,14 @@ fun TowersScreen(state: TowersState, onExit: () -> Unit) {
         }
     }
 
-    GameFrame(onExit, background = Color(0xFF1B2A12), game = state) {
+    // Restarting mid-run still counts the score so far.
+    val restart = {
+        if (!state.isGameOver) best = scores.submit(Game.TINY_TOWERS.name, state.wave)
+        state.reset()
+        newBest = false
+    }
+
+    GameFrame(onExit, background = Color(0xFF1B2A12), game = state, onRestart = restart) {
         Column(
             Modifier
                 .fillMaxSize()

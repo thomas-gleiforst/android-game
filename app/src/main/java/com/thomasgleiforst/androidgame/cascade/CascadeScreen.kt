@@ -82,7 +82,15 @@ fun CascadeScreen(state: CascadeState, onExit: () -> Unit) {
         }
     }
 
-    GameFrame(onExit, game = state) {
+    // Restarting mid-run still counts the score so far.
+    val restart = {
+        if (!state.isGameOver) best = scores.submit(Game.CASCADE.name, state.score)
+        state.reset()
+        newBest = false
+        flash = 0f
+    }
+
+    GameFrame(onExit, game = state, onRestart = restart) {
         Column(
             Modifier
                 .fillMaxSize()

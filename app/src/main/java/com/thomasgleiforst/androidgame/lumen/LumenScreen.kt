@@ -119,7 +119,21 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
     // Bumped on skip, so the header redraws even before the clock has started.
     var taps by remember { mutableIntStateOf(0) }
 
-    GameFrame(onExit, background = background, game = state) {
+    // Restarting mid-run still counts the score so far. Zen boards are counted as they're solved.
+    val restart = {
+        if (!state.isGameOver && !state.zen) best = scores.submit(Game.LUMEN.name, state.score)
+        state.reset()
+        taps++
+        newBest = false
+    }
+
+    GameFrame(
+        onExit, background = background, game = state, onRestart = restart,
+        restartNote = {
+            if (state.zen) "Boards you've solved stay in your total."
+            else "Your score so far still counts towards your best."
+        },
+    ) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -222,8 +236,7 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
                     .pointerInput(Unit) {
                         detectTapGestures { pos ->
                             if (state.isGameOver) {
-                                state.reset()
-                                newBest = false
+                                restart()
                                 return@detectTapGestures
                             }
                             val l = Layout(size.width.toFloat(), size.height.toFloat(), state.size)

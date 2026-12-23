@@ -81,11 +81,15 @@ fun AlchemyScreen(state: AlchemyState, onExit: () -> Unit) {
     var ask by remember { mutableStateOf<String?>(null) }
 
     fun act(block: () -> Unit) {
-        val wasOver = state.isGameOver
         block()
         if (state.score > best) best = scores.submit(key, state.score)
-        if (wasOver && !state.isGameOver) bestBeforeRun = best
         tick++
+    }
+
+    // The best is kept up to date as you score, so there's nothing to record here.
+    val restart = {
+        act { state.reset() }
+        bestBeforeRun = best
     }
 
     LaunchedEffect(state.rejectCount) {
@@ -115,7 +119,7 @@ fun AlchemyScreen(state: AlchemyState, onExit: () -> Unit) {
         )
     }
 
-    GameFrame(onExit, background = Bg, game = state) {
+    GameFrame(onExit, background = Bg, game = state, onRestart = restart) {
         Column(
             Modifier
                 .fillMaxSize()
@@ -139,7 +143,7 @@ fun AlchemyScreen(state: AlchemyState, onExit: () -> Unit) {
                 onHint = { ask = "hint" },
                 onSkip = { ask = "skip" },
                 onNext = { act { state.next() } },
-                onRestart = { act { state.reset() } },
+                onRestart = restart,
             )
             Spacer(Modifier.height(6.dp))
             Keyboard(
