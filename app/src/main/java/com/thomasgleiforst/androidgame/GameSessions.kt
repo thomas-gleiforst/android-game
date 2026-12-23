@@ -76,6 +76,17 @@ class GameSessions(private val context: Context) {
     /** The live state of [game], or null if it hasn't been opened since the app started. */
     fun liveState(game: Game): SavableGame? = live[game]
 
+    /** Pauses [game] while its tutorial covers it, even if nothing has happened in it yet. */
+    fun holdForTutorial(game: Game) {
+        get(game).paused = true
+    }
+
+    /** The tutorial closed: a run in progress waits for a tap to resume, a new game just starts. */
+    fun releaseFromTutorial(game: Game) {
+        val state = live[game] ?: return
+        state.paused = state.hasProgress && !state.isGameOver
+    }
+
     /** Whether the menu should offer to resume [game]. */
     fun inProgress(game: Game): Boolean {
         live[game]?.let { return it.offerResume }

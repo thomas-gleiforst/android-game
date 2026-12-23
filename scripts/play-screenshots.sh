@@ -51,11 +51,16 @@ for m in re.finditer(r"<node [^>]*>", sys.stdin.read()):
 
 scroll_top() { for _ in 1 2 3 4 5 6; do adb shell input swipe $((W / 2)) $((H / 4)) $((W / 2)) $((H * 9 / 10)) 120; done; }
 
-# Opens a game from the menu, scrolling down until its title shows.
+# Opens a game from the menu, scrolling down until its title shows. On a fresh install each game
+# starts with its tutorial, so the back button closes that (unless $2 is "keep-tutorial").
 open_game() {
   scroll_top
   for _ in $(seq 1 12); do
-    if tap_text "$1"; then sleep 3; return 0; fi
+    if tap_text "$1"; then
+      sleep 3
+      [ "${2:-}" = keep-tutorial ] || { adb shell input keyevent KEYCODE_BACK; sleep 2; }
+      return 0
+    fi
     adb shell input swipe $((W / 2)) $((H * 3 / 4)) $((W / 2)) $((H / 3)) 400
     sleep 1
   done
@@ -100,5 +105,8 @@ fi
 if open_game "Boomtown"; then tap_text "Start"; sleep 4; shot boomtown; leave; fi
 
 if open_game "Word Vault"; then sleep 2; shot word-vault; leave; fi
+
+# A tutorial, as it opens the first time a game is played.
+if open_game "Dodge" keep-tutorial; then shot how-to-play; adb shell input keyevent KEYCODE_BACK; sleep 1; leave; fi
 
 ls -l "$OUT"

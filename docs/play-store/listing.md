@@ -39,6 +39,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 > • Dodge: drag to dodge falling blocks that keep getting faster.
 >
 > MADE FOR QUICK BREAKS
+> • Every game has a short animated tutorial, so you can start playing straight away.
 > • Every game pauses and saves when you leave, so you can pick up later.
 > • Each game has a "bot score to beat" and keeps your best score.
 > • Share a picture of your best scores with friends through any messaging app.
