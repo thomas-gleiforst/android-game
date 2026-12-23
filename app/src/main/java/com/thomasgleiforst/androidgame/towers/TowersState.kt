@@ -365,6 +365,7 @@ class TowersState(private val random: Random = Random.Default) : SavableGame {
         shake = 0f
         totalKills = 0
         seen.clear()
+        intro = null
         buildType = TowerType.DART
         buildSpec = 0
         selected = null

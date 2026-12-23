@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
@@ -40,12 +41,16 @@ private const val AWAKE_WITHOUT_TOUCH_MS = 5 * 60_000L
  * has touched the screen for a few minutes. When a score sharer or bug reporter is provided,
  * the Menu button opens a small menu with "Share best score" and "Report a bug".
  * When [game] is given, tapping Menu pauses it straight away, so nothing happens behind the menu.
+ * With [onRestart] as well, the menu offers "Restart", which asks first if a run is in progress;
+ * [restartNote] tells the player what happens to that run.
  */
 @Composable
 fun GameFrame(
     onExit: () -> Unit,
     background: Color = Color(0xFF101418),
     game: SavableGame? = null,
+    onRestart: (() -> Unit)? = null,
+    restartNote: () -> String = { "Your score so far still counts towards your best." },
     content: @Composable BoxScope.() -> Unit,
 ) {
     BackHandler(onBack = onExit)
@@ -69,8 +74,9 @@ fun GameFrame(
         content()
         val report = LocalBugReport.current
         val shareScore = LocalScoreShare.current
-        val hasMenu = report != null || shareScore != null
+        val hasMenu = report != null || shareScore != null || onRestart != null
         var menuOpen by remember { mutableStateOf(false) }
+        var confirmRestart by remember { mutableStateOf(false) }
         Box(
             Modifier
                 .safeDrawingPadding()
@@ -89,6 +95,20 @@ fun GameFrame(
             if (hasMenu) {
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(text = { Text("Back to menu") }, onClick = { menuOpen = false; onExit() })
+                    if (game != null && onRestart != null) {
+                        DropdownMenuItem(
+                            text = { Text("Restart") },
+                            // Nothing to restart on a fresh game.
+                            enabled = game.hasProgress || game.isGameOver,
+                            onClick = {
+                                menuOpen = false
+                                if (game.isGameOver) onRestart() else {
+                                    game.paused = true
+                                    confirmRestart = true
+                                }
+                            },
+                        )
+                    }
                     if (shareScore != null) {
                         DropdownMenuItem(text = { Text("Share best score") }, onClick = { menuOpen = false; shareScore() })
                     }
@@ -97,6 +117,15 @@ fun GameFrame(
                     }
                 }
             }
+        }
+        if (confirmRestart && onRestart != null) {
+            AlertDialog(
+                onDismissRequest = { confirmRestart = false },
+                title = { Text("Start over?") },
+                text = { Text("This ends the game you're playing and starts a new one. ${restartNote()}") },
+                confirmButton = { TextButton(onClick = { confirmRestart = false; onRestart() }) { Text("Restart") } },
+                dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text("Cancel") } },
+            )
         }
     }
 }
