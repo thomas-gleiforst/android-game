@@ -1,0 +1,67 @@
+name: Bug report
+description: Something is broken, crashes or looks wrong
+labels: [bug]
+body:
+  - type: dropdown
+    id: game
+    attributes:
+      label: Where does it happen?
+      options:
+        - Hill Rider
+        - Drop & Merge
+        - Tiny Towers
+        - Cascade
+        - Overflow
+        - Lumen
+        - Boomtown
+        - Lucky 21
+        - Word Vault
+        - Word Alchemy
+        - Dodge
+        - Main menu
+        - Installing or updating
+        - Several games or the whole app
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Say what you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: dropdown
+    id: frequency
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Just once
+        - Not sure
+  - type: textarea
+    id: screenshot
+    attributes:
+      label: Screenshot or video
+      description: Tap here, then add an image or drag one in.
+  - type: textarea
+    id: report
+    attributes:
+      label: In-app bug report
+      description: >-
+        In the game, tap **Menu → Report a bug**. That copies the report, so you can close the share
+        sheet and paste it here. It holds your saved game, scores, device model, app version and
+        app log. Issues here are public, so remove anything you don't want to share.
+      render: text
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      description: Only needed if you didn't paste the in-app report.
+      placeholder: Pixel 8, Android 15
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Only needed if you didn't paste the in-app report. It's in Android Settings → Apps → Game Lab (or Game Labs).
+      placeholder: 1.0.123

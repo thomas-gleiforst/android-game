@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Install or update help
+    url: https://github.com/thomas-gleiforst/android-game#install-on-a-phone-or-tablet
+    about: Step-by-step install guide, with fixes for common install problems
