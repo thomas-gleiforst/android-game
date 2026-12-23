@@ -184,7 +184,7 @@ class OverflowStateTest {
         }
         assertEquals(OverflowState.LEVELS_PER_ROW, game.level)
         assertEquals(2, game.rows)
-        assertEquals(OverflowState.START_INTERVAL, game.interval, 0.001f)
+        assertEquals(OverflowState.CALM_INTERVAL, game.interval, 0.001f)
         val newRow = game.tubesInRow(1)
         assertEquals(OverflowState.NEW_ROW_TUBES, newRow.size)
         assertEquals(before + (OverflowState.MAX_COLORS - OverflowState.START_COLORS) + OverflowState.NEW_ROW_TUBES, game.tubes.size)
@@ -249,7 +249,7 @@ class OverflowStateTest {
         }
         assertEquals(3, game.level)
         // Level 2 sped up; level 3 brought a colour instead.
-        assertEquals(OverflowState.START_INTERVAL * OverflowState.SPEEDUP, game.interval, 0.001f)
+        assertEquals(OverflowState.START_INTERVAL * OverflowState.FIRST_ROW_SPEEDUP, game.interval, 0.001f)
         assertEquals(OverflowState.START_COLORS + 1, game.colors)
         assertEquals(tubesBefore + 1, game.tubes.size)
     }
@@ -315,12 +315,25 @@ class OverflowStateTest {
             game.tap(1); game.tap(0)
             game.finishPours()
         }
-        assertEquals(OverflowState.START_INTERVAL, game.interval, 0.001f)
+        assertEquals(OverflowState.CALM_INTERVAL, game.interval, 0.001f)
         val copy = OverflowState()
         assertTrue(copy.loadFromString(game.saveToString()))
         assertTrue(copy.zen)
+        assertEquals(OverflowState.CALM_INTERVAL, copy.interval, 0.001f)
         game.reset()
         assertTrue(game.zen) // the mode sticks for the next game
+    }
+
+    @Test
+    fun switchingModeBeforeTheStartSwitchesThePace() {
+        val game = OverflowState(Random(1))
+        assertEquals(OverflowState.START_INTERVAL, game.nozzles[0].timer, 0.001f)
+        game.zen = true
+        assertEquals(OverflowState.CALM_INTERVAL, game.interval, 0.001f)
+        assertEquals(OverflowState.CALM_INTERVAL, game.nozzles[0].timer, 0.001f)
+        game.zen = false
+        assertEquals(OverflowState.START_INTERVAL, game.interval, 0.001f)
+        assertEquals(OverflowState.START_INTERVAL, game.nozzles[0].timer, 0.001f)
     }
 
     private fun botMove(game: OverflowState) {

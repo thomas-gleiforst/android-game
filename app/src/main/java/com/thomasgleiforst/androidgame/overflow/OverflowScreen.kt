@@ -212,7 +212,7 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                 !state.started && state.zen -> "Zen: no lives and no speed-up.\nIt only ends when a drip finds every tube full."
                 !state.started -> "Tap a tube, then another to pour onto any colour.\nFill a tube with one colour to clear it."
                 state.combo > 1 -> "Combo x${state.combo}!"
-                state.newRowThisLevel -> "A new row with its own pipe!\nThe pace starts over. Pour between rows freely."
+                state.newRowThisLevel -> "A new row with its own pipe!\nThe pace eases off. Pour between rows freely."
                 state.zen -> "Zen: spills don't hurt, but it ends\nwhen a drip finds every tube full."
                 else -> "Don't let the pipe drip into a full tube.\nTap the pipe to drip early for bonus points."
             }
