@@ -1,22 +1,27 @@
 package com.thomasgleiforst.androidgame.common
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.provider.MediaStore
 import android.util.Log
 import android.view.PixelCopy
 import android.widget.Toast
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.core.content.FileProvider
 import java.io.File
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -45,11 +50,23 @@ object GameLog {
 }
 
 /**
- * Builds a bug report (a screenshot plus a text file of game details), copies the text to
- * the clipboard and opens the share sheet. Nothing leaves the phone unless you share it.
+ * Builds a bug report (a screenshot plus text details), copies the text to the clipboard, saves
+ * the screenshot to the gallery and opens the project's bug form in the browser to paste them
+ * into. Without a browser it opens the share sheet instead. Only the name of the game goes into
+ * the link; the rest leaves the phone only if you paste or attach it.
  */
 object BugReport {
     private const val TAG = "GameLab"
+    private const val NEW_ISSUE = "https://github.com/thomas-gleiforst/android-game/issues/new"
+
+    /**
+     * The GitHub bug form with [where] already picked. The parameter names are the field ids in
+     * .github/ISSUE_TEMPLATE/bug_report.yml, and [where] must be one of its "game" options.
+     */
+    fun issueUrl(where: String): String {
+        fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
+        return "$NEW_ISSUE?template=bug_report.yml&title=${enc("$where: ")}&game=${enc(where)}"
+    }
 
     /** Remembers an uncaught crash so the next report can include it. */
     fun installCrashCatcher(context: Context) {
@@ -68,31 +85,80 @@ object BugReport {
 
     /**
      * Captures the screen, then calls [details] for the report text (so the caller can pause
-     * the game after the screenshot is taken) and shares both.
+     * the game after the screenshot is taken) and opens the bug form for [where].
      */
-    fun send(activity: Activity, title: String, details: () -> String) {
+    fun send(activity: Activity, where: String, details: () -> String) {
         val view = activity.window.decorView
         if (view.width <= 0 || view.height <= 0) {
-            share(activity, title, null, details())
+            open(activity, where, null, details())
             return
         }
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         try {
             PixelCopy.request(activity.window, bitmap, { result ->
-                share(activity, title, bitmap.takeIf { result == PixelCopy.SUCCESS }, details())
+                open(activity, where, bitmap.takeIf { result == PixelCopy.SUCCESS }, details())
             }, Handler(Looper.getMainLooper()))
         } catch (e: Exception) {
             Log.w(TAG, "Screenshot failed", e)
-            share(activity, title, null, details())
+            open(activity, where, null, details())
         }
     }
 
+    private fun open(activity: Activity, where: String, screenshot: Bitmap?, details: String) {
+        val title = "Game Lab bug report: $where"
+        try {
+            copy(activity, "$title\n\n$details")
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(issueUrl(where))))
+        } catch (e: ActivityNotFoundException) {
+            Log.w(TAG, "No browser for the bug form", e)
+            share(activity, title, screenshot, details)
+            return
+        } catch (e: Exception) {
+            Log.w(TAG, "Bug report failed", e)
+            Toast.makeText(activity, "Couldn't make a report: ${e.message}", Toast.LENGTH_LONG).show()
+            return
+        }
+        val saved = screenshot != null && saveToGallery(activity, screenshot)
+        val message = if (saved) "Report copied to paste into the form. Screenshot saved in Pictures." else "Report copied to paste into the form."
+        Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
+    }
+
+    private fun copy(activity: Activity, text: String) {
+        activity.getSystemService(ClipboardManager::class.java)
+            ?.setPrimaryClip(ClipData.newPlainText("Game Lab bug report", text))
+    }
+
+    /** Saves to Pictures/Game Lab so the form can attach it. Before Android 10 that needs a permission, so it's skipped. */
+    private fun saveToGallery(context: Context, screenshot: Bitmap): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        val resolver = context.contentResolver
+        var uri: Uri? = null
+        return try {
+            val values = ContentValues().apply {
+                put(MediaStore.Images.Media.DISPLAY_NAME, "${reportName()}.png")
+                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Game Lab")
+            }
+            uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+            val out = checkNotNull(uri?.let { resolver.openOutputStream(it) }) { "no output" }
+            check(out.use { screenshot.compress(Bitmap.CompressFormat.PNG, 100, it) }) { "not written" }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Couldn't save the screenshot", e)
+            uri?.let { runCatching { resolver.delete(it, null, null) } }
+            false
+        }
+    }
+
+    private fun reportName() = "game-lab-report-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+
+    /** The fallback without a browser: the share sheet, with the report already on the clipboard. */
     private fun share(activity: Activity, title: String, screenshot: Bitmap?, details: String) {
         try {
             val dir = File(activity.cacheDir, "reports").apply { mkdirs() }
             // Only the newest report is kept.
             dir.listFiles()?.forEach { it.delete() }
-            val name = "game-lab-report-" + SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val name = reportName()
             val text = "$title\n\n$details"
             val uris = ArrayList<Uri>()
             val authority = activity.packageName + ".reports"
@@ -104,8 +170,6 @@ object BugReport {
             val txt = File(dir, "$name.txt").apply { writeText(text) }
             uris += FileProvider.getUriForFile(activity, authority, txt)
 
-            val clipboard = activity.getSystemService(ClipboardManager::class.java)
-            clipboard?.setPrimaryClip(ClipData.newPlainText("Game Lab bug report", text))
             Toast.makeText(activity, "Report copied. Pick where to send it.", Toast.LENGTH_SHORT).show()
 
             val send = Intent(Intent.ACTION_SEND_MULTIPLE).apply {

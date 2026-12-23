@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -97,6 +98,7 @@ fun MenuScreen(
     inProgress: (Game) -> Boolean,
     onPlay: (Game) -> Unit,
     onShareAll: () -> Unit,
+    onReportBug: () -> Unit,
     /** Opens the dev tools; null hides the button (release builds). */
     onDevTools: (() -> Unit)? = null,
 ) {
@@ -119,9 +121,14 @@ fun MenuScreen(
             // Test builds keep the old "Prototypes" heading; the Play build shows the app's name.
             Text(if (BuildConfig.DEBUG) "Prototypes" else "Game Labs", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text(if (BuildConfig.DEBUG) "Pick one to try. Everything runs offline." else "Pick a game. Everything runs offline.", color = Color(0xFFB0BEC5))
-            if (Game.entries.any { scores.best(it.name) > 0 }) {
-                OutlinedButton(onClick = onShareAll) {
-                    Text("Share my best scores", color = Color.White)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (Game.entries.any { scores.best(it.name) > 0 }) {
+                    OutlinedButton(onClick = onShareAll) {
+                        Text("Share my best scores", color = Color.White)
+                    }
+                }
+                OutlinedButton(onClick = onReportBug) {
+                    Text("Report a bug", color = Color.White)
                 }
             }
             Spacer(Modifier.height(4.dp))

@@ -61,7 +61,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 - **Content rating (IARC questionnaire):** category *Game*. Answer No to violence, fear, sexuality, language, controlled substances, gambling with real money, user interaction/chat and sharing location. Boomtown and Lucky 21 use dice and cards but no real-money or simulated casino gambling, so answer No to "simulated gambling". Expected rating: Everyone / PEGI 3.
 - **Target audience:** 13+ is simplest (picking under-13 ages adds Families policy reviews). The app is fine for all ages either way.
 - **News app:** No. **COVID-19 tracing:** No. **Government app:** No. **Financial features:** None. **Health:** None.
-- **Data safety:** "Does your app collect or share any of the required user data types?" → **No**. The app has no internet permission; sharing a score picture or a bug report is started by the user through the Android share sheet, which Play doesn't count as collection. Encryption in transit and deletion requests then don't apply.
+- **Data safety:** "Does your app collect or share any of the required user data types?" → **No**. The app has no internet permission; sharing a score picture is started by the user through the Android share sheet, and a bug report is one the user pastes into a GitHub form in their own browser. Play doesn't count either as collection. Encryption in transit and deletion requests then don't apply.
 
 ## Privacy policy URL
 
