@@ -152,7 +152,16 @@ fun MergeScreen(state: MergeBoard, onExit: () -> Unit) {
     }
     val measurer = rememberTextMeasurer()
 
-    GameFrame(onExit) {
+    // Restarting mid-run still counts the score so far.
+    val restart = {
+        if (!board.isGameOver) best = scores.submit(Game.DROP_MERGE.name, board.score)
+        board.reset()
+        moves++
+        newBest = false
+        replay = null
+    }
+
+    GameFrame(onExit, game = state, onRestart = restart) {
         Column(
             Modifier
                 .fillMaxSize()

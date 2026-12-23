@@ -76,13 +76,15 @@ fun Lucky21Screen(state: Lucky21State, onExit: () -> Unit) {
             newBest = best > previous
         }
     }
+    // Restarting mid-run still counts the score so far.
     val restart = {
+        if (!state.isGameOver) best = scores.submit(Game.LUCKY_21.name, state.score)
         state.reset()
         newBest = false
         recorded = false
     }
 
-    GameFrame(onExit, background = Felt, game = state) {
+    GameFrame(onExit, background = Felt, game = state, onRestart = restart) {
         // Read every frame, so everything below redraws with the game.
         val f = frame
         BoxWithConstraints(

@@ -72,23 +72,44 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
     val splashes = remember { Splashes() }
     val measurer = rememberTextMeasurer()
 
+    /** Records the run's distance and pays out its coins. Call once, as the run ends. */
+    fun finishRun() {
+        // Practice runs from a checkpoint don't count for bests or unlocking maps.
+        if (!state.practice) scores.submit(Game.HILL_RIDER.name, state.distance)
+        result = if (state.practice) null else garage.recordRun(state.map, state.slot, state.distance)
+        garage.payOut(state)
+        wallet = garage.coins
+    }
+
+    fun driveAgain() {
+        garage.sendTo(state)
+        state.reset()
+        camera[0] = state.carX
+        camera[1] = state.carY
+    }
+
     val frame by rememberGameLoop { dt ->
         val wasOver = state.isGameOver
         state.update(dt)
-        if (!wasOver && state.isGameOver) {
-            // Practice runs from a checkpoint don't count for bests or unlocking maps.
-            if (!state.practice) scores.submit(Game.HILL_RIDER.name, state.distance)
-            result = if (state.practice) null else garage.recordRun(state.map, state.slot, state.distance)
-            garage.payOut(state)
-            wallet = garage.coins
-        }
+        if (!wasOver && state.isGameOver) finishRun()
         val k = min(1f, dt * 4f)
         camera[0] += (state.carX + 3f - camera[0]) * k
         camera[1] += (state.carY - camera[1]) * k
         splashes.update(state, dt)
     }
 
-    GameFrame(onExit, background = Color(0xFF4FC3F7), game = state) {
+    GameFrame(
+        onExit, background = Color(0xFF4FC3F7), game = state,
+        onRestart = {
+            // A run cut short still pays out like any other.
+            if (!state.isGameOver) finishRun()
+            driveAgain()
+        },
+        restartNote = {
+            if (state.practice) "You keep the coins from this run."
+            else "Your distance still counts, and you keep the coins from this run."
+        },
+    ) {
         Canvas(
             Modifier
                 .fillMaxSize()
@@ -312,12 +333,7 @@ fun HillRiderScreen(state: HillRiderState, garage: Garage, onGarage: () -> Unit,
                     Button(onClick = onGarage) { Text("Build") }
                     Spacer(Modifier.width(12.dp))
                     Button(
-                        onClick = {
-                            garage.sendTo(state)
-                            state.reset()
-                            camera[0] = state.carX
-                            camera[1] = state.carY
-                        },
+                        onClick = { driveAgain() },
                         enabled = state.timeSinceEnd > 0.8f,
                     ) { Text("Drive again") }
                 }
