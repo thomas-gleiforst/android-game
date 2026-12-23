@@ -11,7 +11,7 @@ object BotScores {
         "DROP_MERGE" to 26852,
         "TINY_TOWERS" to 43,
         "CASCADE" to 95541,
-        "OVERFLOW" to 106760,
+        "OVERFLOW" to 118890,
         "LUMEN" to 3900,
         "BOOMTOWN_10" to 1940,
         "BOOMTOWN_15" to 2925,

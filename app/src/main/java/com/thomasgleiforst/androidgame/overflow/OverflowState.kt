@@ -15,7 +15,7 @@ import kotlin.random.Random
  * The twist: each row of tubes has a pipe above it that keeps dripping. It shows which
  * tube it's over and which colour comes next, then drops it in. A drip into a full tube
  * spills and costs a life. Drips get much faster each level, and new colours (each with
- * a new tube) join. Every 10th level the pace resets but a new row arrives, with its own pipe,
+ * a new tube) join. Every 10th level the pace eases off but a new row arrives, with its own pipe,
  * up to MAX_ROWS rows.
  *
  * Pouring takes time, longer the more it pours, and both tubes are busy until it ends.
@@ -30,10 +30,15 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val MAX_COLORS = 7
         const val START_LIVES = 3
         const val FALL_TIME = 0.3f
-        const val START_INTERVAL = 3.0f
+        /** Seconds between drips when a Classic game starts. */
+        const val START_INTERVAL = 2.2f
+        /** The calmer pace of Zen mode, and of Classic whenever a new row has just arrived. */
+        const val CALM_INTERVAL = 3.0f
         const val MIN_INTERVAL = 0.55f
-        /** Each level's drips come this much faster than the last. */
+        /** Each speed-up makes drips come this much faster. */
         const val SPEEDUP = 0.8f
+        /** With one row it's gentler: the game starts brisk, but is no faster by the second row. */
+        const val FIRST_ROW_SPEEDUP = 0.85f
         /** Time to tip a tube before liquid flows, then per blob poured. */
         const val POUR_START = 0.3f
         const val POUR_PER_BLOB = 0.35f
@@ -43,7 +48,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         const val MAX_COMBO = 5
         /** Clears needed per level. */
         const val CLEARS_PER_LEVEL = 4
-        /** Every this many levels, the pace resets and a new row of tubes arrives. */
+        /** Every this many levels, the pace eases off and a new row of tubes arrives. */
         const val LEVELS_PER_ROW = 10
         /** No new rows past this many; later levels grow the rows or speed up instead. */
         const val MAX_ROWS = 4
@@ -116,8 +121,16 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
      * when a drip finds every tube full.
      * It can only be switched before the game has started.
      */
-    var zen = false
-        set(value) { if (!started) field = value }
+    var zen: Boolean
+        get() = zenMode
+        set(value) {
+            if (started || value == zenMode) return
+            zenMode = value
+            interval = startInterval
+            nozzles.forEach { it.timer = interval }
+        }
+    private var zenMode = false
+    private val startInterval get() = if (zenMode) CALM_INTERVAL else START_INTERVAL
 
     /** Nothing drips until the first tap. */
     var started = false
@@ -149,7 +162,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         combo = 0
         comboTimer = 0f
         selected = -1
-        interval = START_INTERVAL
+        interval = startInterval
         started = false
         isGameOver = false
         paused = false
@@ -307,7 +320,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         if (rowLevel && rows < MAX_ROWS && rowFull) {
             // Back to a calm pace, but with a whole new row and pipe to look after.
             addedRowAt = level
-            interval = START_INTERVAL
+            interval = CALM_INTERVAL
             val row = rows
             repeat(NEW_ROW_TUBES) { spawnTube(row) }
             // Its first drip comes half a beat after the others, so they don't land together.
@@ -319,7 +332,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
         // has to wait for the others to fill up brings a tube too. That's enough to get used
         // to, so those levels keep the drip speed as it was.
         if ((level % 2 == 0 && !rowLevel) || rowFull) {
-            if (!zen) interval = maxOf(MIN_INTERVAL, interval * SPEEDUP)
+            if (!zen) interval = maxOf(MIN_INTERVAL, interval * if (rows == 1) FIRST_ROW_SPEEDUP else SPEEDUP)
         } else {
             if (colors < MAX_COLORS) colors++
             spawnTube(row)
@@ -368,10 +381,7 @@ class OverflowState(private val random: Random = Random.Default) : SavableGame {
             pours.add(Pour(input.int(), input.int(), input.int(), input.int(), input.float(), input.float(), input.float()))
         }
         require(pours.all { it.from in tubes.indices && it.to in tubes.indices })
-        val wasStarted = started
-        started = false
-        zen = version >= 5 && input.bool()
-        started = wasStarted
+        zenMode = version >= 5 && input.bool()
         selected = -1
         effects.clear()
     }
