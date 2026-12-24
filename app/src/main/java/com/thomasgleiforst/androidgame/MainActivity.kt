@@ -36,6 +36,7 @@ import com.thomasgleiforst.androidgame.overflow.OverflowScreen
 import com.thomasgleiforst.androidgame.play.LocalProgress
 import com.thomasgleiforst.androidgame.play.PlayGamesLink
 import com.thomasgleiforst.androidgame.play.PlayGamesScreen
+import com.thomasgleiforst.androidgame.saves.SavesScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialsSeen
@@ -78,6 +79,7 @@ class MainActivity : ComponentActivity() {
                 var inGarage by rememberSaveable { mutableStateOf(false) }
                 var inPlayGames by rememberSaveable { mutableStateOf(false) }
                 var inDevTools by rememberSaveable { mutableStateOf(false) }
+                var inSaves by rememberSaveable { mutableStateOf(false) }
                 // The game whose tutorial is open, over the game itself or over the main menu.
                 var tutorial by rememberSaveable { mutableStateOf<String?>(null) }
                 val game = current?.let { name -> Game.entries.firstOrNull { it.name == name } }
@@ -104,6 +106,12 @@ class MainActivity : ComponentActivity() {
                         DevToolsScreen(garage, sessions, onBack = { inDevTools = false })
                     } else if (game == null && inPlayGames) {
                         PlayGamesScreen(playGames, onBack = { inPlayGames = false })
+                    } else if (game == null && inSaves) {
+                        SavesScreen(sessions, onBack = {
+                            inSaves = false
+                            // Imported progress goes to the cloud too, if that's on.
+                            playGames.update()
+                        })
                     } else if (game == Game.HILL_RIDER && inGarage) {
                         val rider = sessions.hillRider
                         GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
@@ -126,6 +134,7 @@ class MainActivity : ComponentActivity() {
                             onPlayGames = if (PlayGamesLink.available(this@MainActivity)) ({ inPlayGames = true }) else null,
                             onLeaderboards = if (playGames.boardsOn) ({ playGames.showLeaderboard() }) else null,
                             refreshed = playGames.refreshed,
+                            onSaves = { inSaves = true },
                             onDevTools = if (BuildConfig.DEBUG) ({ inDevTools = true }) else null,
                         )
                         Game.HILL_RIDER -> {

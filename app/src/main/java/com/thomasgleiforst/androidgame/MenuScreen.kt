@@ -109,6 +109,8 @@ fun MenuScreen(
     onLeaderboards: (() -> Unit)? = null,
     /** Goes up when cloud save replaced saved progress, so the cards are drawn again. */
     refreshed: Int = 0,
+    /** Opens the screen that exports and imports saves. */
+    onSaves: () -> Unit,
     /** Opens the dev tools; null hides the button (release builds). */
     onDevTools: (() -> Unit)? = null,
 ) {
@@ -149,6 +151,9 @@ fun MenuScreen(
                     OutlinedButton(onClick = onPlayGames) {
                         Text("Cloud save & leaderboards", color = Color.White)
                     }
+                }
+                OutlinedButton(onClick = onSaves) {
+                    Text("Move or back up saves", color = Color.White)
                 }
             }
             Spacer(Modifier.height(4.dp))

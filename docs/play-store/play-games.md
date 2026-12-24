@@ -19,4 +19,6 @@ Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't 
 
 If two devices both play offline after their last sync, their wallets can't be told apart, so the larger one is kept rather than the sum.
 
+Importing a save file from another device that also uses cloud save, before that device has synced, can count its newest coins twice.
+
 A new game needs an entry in `Leaderboards.kt` and `leaderboards.json`, then the workflow's **leaderboards** action again.
