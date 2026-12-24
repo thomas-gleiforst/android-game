@@ -36,6 +36,7 @@ import com.thomasgleiforst.androidgame.common.rememberHighScores
 import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.play.Leaderboards
 
 enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
     HILL_RIDER(
@@ -149,7 +150,7 @@ fun MenuScreen(
                 }
                 if (onPlayGames != null) {
                     OutlinedButton(onClick = onPlayGames) {
-                        Text("Cloud save & leaderboards", color = Color.White)
+                        Text(if (Leaderboards.live.isEmpty()) "Cloud save" else "Cloud save & leaderboards", color = Color.White)
                     }
                 }
                 OutlinedButton(onClick = onSaves) {

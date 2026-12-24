@@ -61,14 +61,16 @@ jobs:
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
         run: python3 scripts/play-upload.py check
-      - name: Create missing leaderboards
-        if: inputs.action == 'leaderboards'
+      # With "check" this only lists them, which also shows whether the account may see them.
+      - name: Leaderboards
+        if: inputs.action == 'leaderboards' || inputs.action == 'check'
         env:
           PLAY_ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+          COMMAND: ${{ inputs.action == 'leaderboards' && 'create' || 'list' }}
         run: |
           PLAY_GAMES_ID=$(sed -n 's/.*name="game_services_project_id"[^>]*>\([0-9]*\)<.*/\1/p' app/src/main/res/values/play_games.xml)
           export PLAY_GAMES_ID
-          python3 scripts/play-leaderboards.py create
+          python3 scripts/play-leaderboards.py "$COMMAND"
       - name: Upload and release
         if: inputs.action == 'upload'
         env:

@@ -40,6 +40,7 @@ fun PlayGamesScreen(link: PlayGamesLink, onBack: () -> Unit) {
     PlayGamesContent(
         cloudOn = link.cloudOn,
         boardsOn = link.boardsOn,
+        hasBoards = Leaderboards.live.isNotEmpty(),
         busy = link.busy,
         status = link.status,
         onCloud = { if (it) link.turnOnCloud() else link.turnOffCloud() },
@@ -54,6 +55,8 @@ fun PlayGamesScreen(link: PlayGamesLink, onBack: () -> Unit) {
 fun PlayGamesContent(
     cloudOn: Boolean,
     boardsOn: Boolean,
+    /** False until the leaderboards exist on Google Play; then only cloud save is offered. */
+    hasBoards: Boolean,
     busy: Boolean,
     status: String,
     onCloud: (Boolean) -> Unit,
@@ -72,10 +75,12 @@ fun PlayGamesContent(
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Cloud save & leaderboards", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(if (hasBoards) "Cloud save & leaderboards" else "Cloud save", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text(
-                "Both are optional and off until you turn them on. They use your Google Play Games profile. " +
-                    "Every game still works offline without them.",
+                if (hasBoards) "Both are optional and off until you turn them on. They use your Google Play Games profile. " +
+                    "Every game still works offline without them."
+                else "Optional, and off until you turn it on. It uses your Google Play Games profile. " +
+                    "Every game still works offline without it.",
                 color = Color(0xFFB0BEC5),
             )
             if (status.isNotEmpty()) Text(status, color = Color(0xFFFFE082))
@@ -86,7 +91,7 @@ fun PlayGamesContent(
                     "follow you to a new phone or a tablet. If two devices both have progress, bests, coins and " +
                     "unlocks are combined, and cars and unfinished games come from the one you played last.",
             )
-            Option(
+            if (hasBoards) Option(
                 "Leaderboards", boardsOn, !busy, onBoards,
                 "Posts your best scores, including the ones you already have, next to your Play Games name. " +
                     "Who can see them depends on your Play Games profile settings.",
