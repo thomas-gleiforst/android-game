@@ -9,19 +9,19 @@ import com.thomasgleiforst.androidgame.Game
  */
 object Leaderboards {
     val ids = mapOf(
-        "HILL_RIDER" to "",
-        "DROP_MERGE" to "",
-        "TINY_TOWERS" to "",
-        "CASCADE" to "",
-        "OVERFLOW" to "",
-        "LUMEN" to "",
-        "BOOMTOWN_10" to "",
-        "BOOMTOWN_15" to "",
-        "BOOMTOWN_20" to "",
-        "LUCKY_21" to "",
-        "WORD_VAULT" to "",
-        "WORD_ALCHEMY" to "",
-        "DODGE" to "",
+        "HILL_RIDER" to "CgkIl7z62rkSEAIQAQ",
+        "DROP_MERGE" to "CgkIl7z62rkSEAIQAg",
+        "TINY_TOWERS" to "CgkIl7z62rkSEAIQAw",
+        "CASCADE" to "CgkIl7z62rkSEAIQBA",
+        "OVERFLOW" to "CgkIl7z62rkSEAIQBQ",
+        "LUMEN" to "CgkIl7z62rkSEAIQBg",
+        "BOOMTOWN_10" to "CgkIl7z62rkSEAIQBw",
+        "BOOMTOWN_15" to "CgkIl7z62rkSEAIQCA",
+        "BOOMTOWN_20" to "CgkIl7z62rkSEAIQCQ",
+        "LUCKY_21" to "CgkIl7z62rkSEAIQCg",
+        "WORD_VAULT" to "CgkIl7z62rkSEAIQCw",
+        "WORD_ALCHEMY" to "CgkIl7z62rkSEAIQDA",
+        "DODGE" to "CgkIl7z62rkSEAIQDQ",
     )
 
     /** The leaderboards that exist on Google Play. */
