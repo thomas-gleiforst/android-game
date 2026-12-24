@@ -36,6 +36,9 @@ import kotlinx.coroutines.delay
 /** Opens the current game's tutorial; null outside a game. */
 val LocalTutorial = staticCompositionLocalOf<(() -> Unit)?> { null }
 
+/** Opens the current game's leaderboard; null outside a game or while leaderboards are off. */
+val LocalLeaderboard = staticCompositionLocalOf<(() -> Unit)?> { null }
+
 /** How long the screen stays awake in a game with nothing touching it. */
 private const val AWAKE_WITHOUT_TOUCH_MS = 5 * 60_000L
 
@@ -79,7 +82,8 @@ fun GameFrame(
         val report = LocalBugReport.current
         val shareScore = LocalScoreShare.current
         val tutorial = LocalTutorial.current
-        val hasMenu = report != null || shareScore != null || onRestart != null || tutorial != null
+        val leaderboard = LocalLeaderboard.current
+        val hasMenu = report != null || shareScore != null || onRestart != null || tutorial != null || leaderboard != null
         var menuOpen by remember { mutableStateOf(false) }
         var confirmRestart by remember { mutableStateOf(false) }
         Box(
@@ -119,6 +123,9 @@ fun GameFrame(
                     }
                     if (shareScore != null) {
                         DropdownMenuItem(text = { Text("Share best score") }, onClick = { menuOpen = false; shareScore() })
+                    }
+                    if (leaderboard != null) {
+                        DropdownMenuItem(text = { Text("Leaderboard") }, onClick = { menuOpen = false; leaderboard() })
                     }
                     if (report != null) {
                         DropdownMenuItem(text = { Text("Report a bug") }, onClick = { menuOpen = false; report() })

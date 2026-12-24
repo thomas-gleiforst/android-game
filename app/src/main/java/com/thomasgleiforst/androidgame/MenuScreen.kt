@@ -103,6 +103,12 @@ fun MenuScreen(
     onTutorial: (Game) -> Unit,
     onShareAll: () -> Unit,
     onReportBug: () -> Unit,
+    /** Opens the cloud save and leaderboards settings; null hides the button. */
+    onPlayGames: (() -> Unit)? = null,
+    /** Opens the leaderboards; null hides the button. */
+    onLeaderboards: (() -> Unit)? = null,
+    /** Goes up when cloud save replaced saved progress, so the cards are drawn again. */
+    refreshed: Int = 0,
     /** Opens the dev tools; null hides the button (release builds). */
     onDevTools: (() -> Unit)? = null,
 ) {
@@ -134,6 +140,16 @@ fun MenuScreen(
                 OutlinedButton(onClick = onReportBug) {
                     Text("Report a bug", color = Color.White)
                 }
+                if (onLeaderboards != null) {
+                    OutlinedButton(onClick = onLeaderboards) {
+                        Text("Leaderboards", color = Color.White)
+                    }
+                }
+                if (onPlayGames != null) {
+                    OutlinedButton(onClick = onPlayGames) {
+                        Text("Cloud save & leaderboards", color = Color.White)
+                    }
+                }
             }
             Spacer(Modifier.height(4.dp))
             Game.entries.forEach { game ->
@@ -143,6 +159,7 @@ fun MenuScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(18.dp)) {
+                        check(refreshed >= 0) // Stored bests aren't Compose state; this redraws the card.
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(game.title, color = game.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             if (inProgress(game)) {

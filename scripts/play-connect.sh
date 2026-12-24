@@ -24,7 +24,8 @@ retry() {
 gcloud projects describe "$PROJECT" >/dev/null 2>&1 ||
   gcloud projects create "$PROJECT" --name="Game Labs Play"
 retry services enable androidpublisher.googleapis.com iam.googleapis.com \
-  iamcredentials.googleapis.com sts.googleapis.com --project="$PROJECT"
+  iamcredentials.googleapis.com sts.googleapis.com \
+  games.googleapis.com gamesconfiguration.googleapis.com --project="$PROJECT"
 
 gcloud iam service-accounts describe "$ACCOUNT" --project="$PROJECT" >/dev/null 2>&1 ||
   retry iam service-accounts create play-upload --project="$PROJECT" \

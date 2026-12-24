@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and newer. The Play Games opt-in belongs to one device, so it isn't backed up. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="play_games.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="play_games.xml" />
+    </device-transfer>
+</data-extraction-rules>

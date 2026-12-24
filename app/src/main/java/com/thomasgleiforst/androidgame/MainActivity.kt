@@ -21,6 +21,7 @@ import com.thomasgleiforst.androidgame.common.BugReport
 import com.thomasgleiforst.androidgame.common.GameLog
 import com.thomasgleiforst.androidgame.common.HighScores
 import com.thomasgleiforst.androidgame.common.LocalBugReport
+import com.thomasgleiforst.androidgame.common.LocalLeaderboard
 import com.thomasgleiforst.androidgame.common.LocalScoreShare
 import com.thomasgleiforst.androidgame.common.LocalTutorial
 import com.thomasgleiforst.androidgame.common.PrefsStore
@@ -32,6 +33,9 @@ import com.thomasgleiforst.androidgame.lucky21.Lucky21Screen
 import com.thomasgleiforst.androidgame.lumen.LumenScreen
 import com.thomasgleiforst.androidgame.merge.MergeScreen
 import com.thomasgleiforst.androidgame.overflow.OverflowScreen
+import com.thomasgleiforst.androidgame.play.LocalProgress
+import com.thomasgleiforst.androidgame.play.PlayGamesLink
+import com.thomasgleiforst.androidgame.play.PlayGamesScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialsSeen
@@ -42,6 +46,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var garage: Garage
     private lateinit var scoreBoard: ScoreBoard
     private lateinit var tutorials: TutorialsSeen
+    private lateinit var progress: LocalProgress
+    private lateinit var playGames: PlayGamesLink
+
+    /**
+     * False while a game is open, null until the first screen shows. Progress from the cloud is
+     * only put in place on the main menu.
+     */
+    private var onMenu: Boolean? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,11 +64,19 @@ class MainActivity : ComponentActivity() {
         val scores = HighScores(applicationContext)
         scoreBoard = ScoreBoard(scores, garage)
         tutorials = TutorialsSeen(PrefsStore(applicationContext, "tutorials"))
+        progress = LocalProgress(applicationContext)
+        playGames = PlayGamesLink(
+            this, progress, scores,
+            onMenu = { onMenu == true },
+            saveGames = sessions::pauseAndSaveAll,
+            runsReplaced = sessions::reload,
+        )
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
                 var inGarage by rememberSaveable { mutableStateOf(false) }
+                var inPlayGames by rememberSaveable { mutableStateOf(false) }
                 var inDevTools by rememberSaveable { mutableStateOf(false) }
                 // The game whose tutorial is open, over the game itself or over the main menu.
                 var tutorial by rememberSaveable { mutableStateOf<String?>(null) }
@@ -66,17 +86,24 @@ class MainActivity : ComponentActivity() {
                 }
                 val learning = tutorial?.let { name -> Game.entries.firstOrNull { it.name == name } }
                 if (learning != null && learning == game) SideEffect { sessions.holdForTutorial(learning) }
+                SideEffect { onMenu = game == null }
+                // Runs once the game's screen is gone, as some games record their score on the way out.
+                LaunchedEffect(game == null) { if (game == null) playGames.update() }
                 val exit = {
                     game?.let { sessions.leave(it) }
                     current = null
+                    progress.markPlayed()
                 }
                 CompositionLocalProvider(
                     LocalBugReport provides game?.let { g -> { sendReport(g) } },
                     LocalScoreShare provides game?.let { g -> { ScoreShare.shareGame(this@MainActivity, scoreBoard.entry(g)) } },
+                    LocalLeaderboard provides game?.takeIf { playGames.boardsOn }?.let { g -> { playGames.showLeaderboard(g) } },
                     LocalTutorial provides game?.let { g -> { tutorial = g.name } },
                 ) {
                     if (game == null && inDevTools && BuildConfig.DEBUG) {
                         DevToolsScreen(garage, sessions, onBack = { inDevTools = false })
+                    } else if (game == null && inPlayGames) {
+                        PlayGamesScreen(playGames, onBack = { inPlayGames = false })
                     } else if (game == Game.HILL_RIDER && inGarage) {
                         val rider = sessions.hillRider
                         GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
@@ -96,6 +123,9 @@ class MainActivity : ComponentActivity() {
                             onTutorial = { tutorial = it.name },
                             onShareAll = { ScoreShare.shareAll(this@MainActivity, scoreBoard.all()) },
                             onReportBug = { sendReport(null) },
+                            onPlayGames = if (PlayGamesLink.available(this@MainActivity)) ({ inPlayGames = true }) else null,
+                            onLeaderboards = if (playGames.boardsOn) ({ playGames.showLeaderboard() }) else null,
+                            refreshed = playGames.refreshed,
                             onDevTools = if (BuildConfig.DEBUG) ({ inDevTools = true }) else null,
                         )
                         Game.HILL_RIDER -> {
@@ -156,8 +186,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        playGames.resume()
+    }
+
     override fun onStop() {
         super.onStop()
         sessions.pauseAndSaveAll()
+        if (onMenu == false) progress.markPlayed()
+        playGames.update()
     }
 }

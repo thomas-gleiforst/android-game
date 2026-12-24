@@ -116,6 +116,11 @@ class GameSessions(private val context: Context) {
         prefs.edit().remove(game.name).apply()
     }
 
+    /** Forgets loaded games whose saved run was replaced by one from the cloud. */
+    fun reload(names: Set<String>) {
+        live.keys.removeAll { it.name in names }
+    }
+
     /** Called when the app goes to the background. */
     fun pauseAndSaveAll() {
         live.forEach { (game, state) ->

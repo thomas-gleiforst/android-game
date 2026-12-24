@@ -1,0 +1,128 @@
+package com.thomasgleiforst.androidgame.play
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Where cloud save and leaderboards are turned on and off. Says what each one sends first. */
+@Composable
+fun PlayGamesScreen(link: PlayGamesLink, onBack: () -> Unit) {
+    PlayGamesContent(
+        cloudOn = link.cloudOn,
+        boardsOn = link.boardsOn,
+        busy = link.busy,
+        status = link.status,
+        onCloud = { if (it) link.turnOnCloud() else link.turnOffCloud() },
+        onBoards = { if (it) link.turnOnBoards() else link.turnOffBoards() },
+        onShowBoards = { link.showLeaderboard() },
+        onDelete = link::deleteCloudSave,
+        onBack = onBack,
+    )
+}
+
+@Composable
+fun PlayGamesContent(
+    cloudOn: Boolean,
+    boardsOn: Boolean,
+    busy: Boolean,
+    status: String,
+    onCloud: (Boolean) -> Unit,
+    onBoards: (Boolean) -> Unit,
+    onShowBoards: () -> Unit,
+    onDelete: () -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    var confirmDelete by remember { mutableStateOf(false) }
+    Box(
+        Modifier.fillMaxSize().background(Color(0xFF101418)).safeDrawingPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("Cloud save & leaderboards", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Both are optional and off until you turn them on. They use your Google Play Games profile. " +
+                    "Every game still works offline without them.",
+                color = Color(0xFFB0BEC5),
+            )
+            if (status.isNotEmpty()) Text(status, color = Color(0xFFFFE082))
+
+            Option(
+                "Cloud save", cloudOn, !busy, onCloud,
+                "Keeps your best scores, unfinished games and Hill Rider garage in your Google account, so they " +
+                    "follow you to a new phone or a tablet. If two devices both have progress, bests, coins and " +
+                    "unlocks are combined, and cars and unfinished games come from the one you played last.",
+            )
+            Option(
+                "Leaderboards", boardsOn, !busy, onBoards,
+                "Posts your best scores, including the ones you already have, next to your Play Games name. " +
+                    "Who can see them depends on your Play Games profile settings.",
+            )
+            if (boardsOn) OutlinedButton(onClick = onShowBoards) { Text("Show leaderboards", color = Color.White) }
+            OutlinedButton(onClick = { confirmDelete = true }, enabled = !busy) {
+                Text("Delete my cloud save", color = Color(0xFFEF9A9A))
+            }
+            OutlinedButton(onClick = onBack) { Text("Back to menu", color = Color.White) }
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete your cloud save?") },
+            text = { Text("This deletes the copy in your Google account and turns cloud save off. Progress on this device stays.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; onDelete() }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun Option(title: String, on: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit, about: String) {
+    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF1C2329)), modifier = Modifier.fillMaxWidth()) {
+        Column(
+            Modifier
+                .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                Switch(checked = on, onCheckedChange = null, enabled = enabled)
+            }
+            Text(about, color = Color(0xFFCFD8DC))
+        }
+    }
+}
