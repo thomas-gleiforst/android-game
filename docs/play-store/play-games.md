@@ -1,6 +1,6 @@
 # Cloud save and leaderboards (Google Play Games Services)
 
-Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't start it until the player turns on cloud save or leaderboards. The SDK also adds a provider that contacts Play Games on every app start; `AndroidManifest.xml` removes it. After updating the SDK, check that the merged manifest has no new one. While `game_services_project_id` in `app/src/main/res/values/play_games.xml` is `0`, the feature is hidden. Test builds (`game-lab.apk`) never show it, because Google ties sign-in to the Play package name and signing key.
+Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't start it until the player turns on cloud save or leaderboards. The SDK also adds a provider that contacts Play Games on every app start; `AndroidManifest.xml` removes it. After updating the SDK, check that the merged manifest has no new one. Starting the SDK late has a catch: it only learns which screen is showing when one opens, and without that it can't show Google's sign-in. So the first time a switch is turned on, `PlayGamesLink` starts the SDK, reopens the app's screen and then signs in. While `game_services_project_id` in `app/src/main/res/values/play_games.xml` is `0`, the feature is hidden. Test builds (`game-lab.apk`) never show it, because Google ties sign-in to the Play package name and signing key.
 
 ## One-time setup
 

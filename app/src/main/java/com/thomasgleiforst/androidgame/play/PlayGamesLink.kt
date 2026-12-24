@@ -66,7 +66,17 @@ class PlayGamesLink(
 
     /** Signs in again if something is turned on. Call when the app comes to the front. */
     fun resume() {
-        if (!available(activity) || !(cloudOn || boardsOn)) return
+        if (!available(activity)) return
+        afterRestart?.let {
+            afterRestart = null
+            when (it) {
+                CLOUD -> turnOnCloud()
+                BOARDS -> turnOnBoards()
+                else -> deleteCloudSave()
+            }
+            return
+        }
+        if (!(cloudOn || boardsOn)) return
         if (signedIn) update() else signIn(ask = false) { if (it) update() else status = SIGNED_OUT }
     }
 
@@ -99,6 +109,7 @@ class PlayGamesLink(
     }
 
     private fun turnOn(what: String, then: () -> Unit) {
+        if (restartedFor(what)) return
         busy = true
         status = "Connecting to Google Play Games..."
         signIn(ask = true) { ok ->
@@ -111,6 +122,28 @@ class PlayGamesLink(
                 status = "Couldn't sign in to Google Play Games, so this is still off."
             }
         }
+    }
+
+    /**
+     * Google's SDK only learns which screen is showing when one opens, and without that it fails
+     * instead of showing its sign-in. So the first time it's started, this opens our screen again
+     * and [resume] carries on with [what]. Returns true if it did.
+     */
+    private fun restartedFor(what: String): Boolean {
+        if (started) return false
+        busy = true
+        status = "Connecting to Google Play Games..."
+        try {
+            startSdk(activity)
+        } catch (e: Exception) {
+            GameLog.log("Play Games didn't start: $e")
+            busy = false
+            status = "Couldn't start Google Play Games on this device."
+            return true
+        }
+        afterRestart = what
+        activity.recreate()
+        return true
     }
 
     /** Starts Google's SDK if needed and signs in. With [ask], Google may show its sign-in screens. */
@@ -127,6 +160,7 @@ class PlayGamesLink(
                 if (first.isSuccessful && first.result.isAuthenticated) finish(true)
                 else if (!ask) finish(false)
                 else client.signIn().addOnCompleteListener { second ->
+                    second.exception?.let { GameLog.log("Play Games sign-in error: $it") }
                     finish(second.isSuccessful && second.result.isAuthenticated)
                 }
             }
@@ -289,6 +323,7 @@ class PlayGamesLink(
 
     /** Deletes the copy in the cloud and turns cloud save off. Progress on this device stays. */
     fun deleteCloudSave() {
+        if (restartedFor(DELETE)) return
         busy = true
         status = "Deleting..."
         signIn(ask = true) { ok ->
@@ -362,6 +397,7 @@ class PlayGamesLink(
         private const val NAME = "progress"
         private const val CLOUD = "cloud_save_on"
         private const val BOARDS = "leaderboards_on"
+        private const val DELETE = "delete"
         private const val REQUEST = 9004
         private const val CONFLICT_TRIES = 5
         private const val SIGNED_OUT = "Not signed in to Google Play Games right now. Your progress is safe on this device."
@@ -372,6 +408,9 @@ class PlayGamesLink(
         private fun upToDate() = "Saved to the cloud at " + DateFormat.getTimeInstance(DateFormat.SHORT).format(Date()) + "."
 
         private var started = false
+
+        /** What to carry on with once the screen has opened again. See [restartedFor]. */
+        private var afterRestart: String? = null
 
         /**
          * Whether to offer this at all. It needs the game's ID from Play Console, and test builds
