@@ -1,6 +1,6 @@
 # Game Lab (android-game)
 
-A handful of small, fully offline Android game prototypes in Kotlin and Jetpack Compose. Each one draws on a Compose `Canvas` driven by a frame-synced game loop, so there's no engine dependency. The app has no internet permission and no ads, and the layout adapts to phones and tablets in either orientation.
+A handful of small, fully offline Android game prototypes in Kotlin and Jetpack Compose. Each one draws on a Compose `Canvas` driven by a frame-synced game loop, so there's no engine dependency. There are no ads, nothing goes online unless you turn on cloud save or leaderboards, and the layout adapts to phones and tablets in either orientation.
 
 **[Download Game Lab for Android](https://github.com/thomas-gleiforst/android-game/releases/latest/download/game-lab.apk)**. First time installing? Follow the [step-by-step guide](#install-on-a-phone-or-tablet) below.
 
@@ -19,7 +19,9 @@ Best scores are stored on the device and shown on the menu and in each game.
 
 **How to play:** every game has a short tutorial with an animated picture for each step. It opens by itself the first time you play a game, and any time from **Menu → How to play** in a game or **How to play** on the main menu.
 
-**Sharing scores:** in any game, tap **Menu → Share best score** to send that game's best. On the main menu, **Share my best scores** sends every game's best at once (with Hill Rider's best per map, Overflow's Zen best and Lumen's Zen boards solved). Both open the share sheet with a picture card drawn on the device plus the same scores as text, so they work in any messaging app. Nothing is uploaded and there are no accounts.
+**Sharing scores:** in any game, tap **Menu → Share best score** to send that game's best. On the main menu, **Share my best scores** sends every game's best at once (with Hill Rider's best per map, Overflow's Zen best and Lumen's Zen boards solved). Both open the share sheet with a picture card drawn on the device plus the same scores as text, so they work in any messaging app. Nothing is uploaded.
+
+**Cloud save and leaderboards:** optional, off by default, and only in the Google Play version. Turn on either under **Cloud save & leaderboards** on the main menu; both use Google Play Games. Cloud save keeps bests, unfinished games and the Hill Rider garage in your Google account and combines progress from several devices. Leaderboards post your best in each game. Setup and sync rules are in [play-games.md](docs/play-store/play-games.md).
 
 **Starting over:** in any game, tap **Menu → Restart**. If a run is in progress it asks first. The score so far still counts towards your best (Hill Rider also pays out the run's coins), except in Boomtown, where only finished games count.
 

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Play Games Services project ID from Play Console. While it's 0, cloud save and leaderboards are hidden. -->
+    <string name="game_services_project_id" translatable="false">633966861847</string>
+</resources>

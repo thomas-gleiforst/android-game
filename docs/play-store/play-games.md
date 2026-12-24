@@ -1,0 +1,24 @@
+# Cloud save and leaderboards (Google Play Games Services)
+
+Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't start it until the player turns on cloud save or leaderboards. The SDK also adds a provider that contacts Play Games on every app start; `AndroidManifest.xml` removes it. After updating the SDK, check that the merged manifest has no new one. While `game_services_project_id` in `app/src/main/res/values/play_games.xml` is `0`, the feature is hidden. Test builds (`game-lab.apk`) never show it, because Google ties sign-in to the Play package name and signing key.
+
+## One-time setup
+
+1. **Turn on two APIs** in Google Cloud project `game-labs-play-7f3k2`: [Play Game Services](https://console.cloud.google.com/apis/library/games.googleapis.com?project=game-labs-play-7f3k2) and [Play Game Services Publishing](https://console.cloud.google.com/apis/library/gamesconfiguration.googleapis.com?project=game-labs-play-7f3k2).
+2. **Create the Play Games project.** Play Console → Game Labs → **Grow users → Play Games Services → Setup and management → Configuration**. Choose **Yes, my game already uses Google APIs**, pick `game-labs-play-7f3k2` and click **Use**. The number shown under the game's name is the project ID.
+3. **Consent screen.** On the same page, **Configure** opens Google Cloud. App name `Game Labs`, support and developer email `labs@gleiforst.com`, audience **External**, scopes `games` and `games_lite`. Then **Publish app**. These scopes need no Google review.
+4. **Credential.** **Add credential → Android → Create OAuth client**: type **Android**, package `com.gleiforst.gamelab`, and the **App signing key certificate** SHA-1 from **Test and release → Setup → App signing** (not the upload key's). Back in Play Console, pick it and **Save changes**.
+5. **Saved Games.** **Edit properties → Saved Games → On → Save**. It can take 24 hours to start working.
+6. **Testers.** **Play Games Services → Setup and management → Testers → Release tracks → Add tracks**, and pick closed testing. Until the Play Games project is published, only testers can sign in.
+7. **Leaderboards.** Under **Users and permissions**, give `play-upload@game-labs-play-7f3k2.iam.gserviceaccount.com` the permission **Edit Google Play Games Services projects**. Put the project ID in `play_games.xml`, merge, run the **Upload to Google Play** workflow with **leaderboards**, and paste the IDs it prints into `Leaderboards.kt`.
+8. **Publish** under **Play Games Services → Setup and management → Publishing** before the app goes to production. It asks for a description, icon and feature graphic; reuse the ones in [listing.md](listing.md).
+
+## How syncing works
+
+`CloudSave.kt` holds the merge rules and `PlayGamesLink.kt` talks to Google. A sync runs when the app opens, when you return to the main menu and when you leave the app. Downloaded progress is only put in place on the main menu, never during a game. New saved data is picked up by itself if it's in the `high_scores`, `hill_rider_garage`, `tutorials` or `saved_games` preferences; anything that can go down as well as up (like coins) needs a rule in `CloudSave.merge`.
+
+If two devices both play offline after their last sync, their wallets can't be told apart, so the larger one is kept rather than the sum.
+
+Importing a save file from another device that also uses cloud save, before that device has synced, can count its newest coins twice.
+
+A new game needs an entry in `Leaderboards.kt` and `leaderboards.json`, then the workflow's **leaderboards** action again.

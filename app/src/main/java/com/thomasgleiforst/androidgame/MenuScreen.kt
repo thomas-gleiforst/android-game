@@ -36,6 +36,7 @@ import com.thomasgleiforst.androidgame.common.rememberHighScores
 import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.play.Leaderboards
 
 enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
     HILL_RIDER(
@@ -103,6 +104,12 @@ fun MenuScreen(
     onTutorial: (Game) -> Unit,
     onShareAll: () -> Unit,
     onReportBug: () -> Unit,
+    /** Opens the cloud save and leaderboards settings; null hides the button. */
+    onPlayGames: (() -> Unit)? = null,
+    /** Opens the leaderboards; null hides the button. */
+    onLeaderboards: (() -> Unit)? = null,
+    /** Goes up when cloud save replaced saved progress, so the cards are drawn again. */
+    refreshed: Int = 0,
     /** Opens the screen that exports and imports saves. */
     onSaves: () -> Unit,
     /** Opens the dev tools; null hides the button (release builds). */
@@ -136,6 +143,16 @@ fun MenuScreen(
                 OutlinedButton(onClick = onReportBug) {
                     Text("Report a bug", color = Color.White)
                 }
+                if (onLeaderboards != null) {
+                    OutlinedButton(onClick = onLeaderboards) {
+                        Text("Leaderboards", color = Color.White)
+                    }
+                }
+                if (onPlayGames != null) {
+                    OutlinedButton(onClick = onPlayGames) {
+                        Text(if (Leaderboards.live.isEmpty()) "Cloud save" else "Cloud save & leaderboards", color = Color.White)
+                    }
+                }
                 OutlinedButton(onClick = onSaves) {
                     Text("Move or back up saves", color = Color.White)
                 }
@@ -148,6 +165,7 @@ fun MenuScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(18.dp)) {
+                        check(refreshed >= 0) // Stored bests aren't Compose state; this redraws the card.
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(game.title, color = game.accent, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                             if (inProgress(game)) {

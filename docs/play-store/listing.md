@@ -23,7 +23,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 
 **Full description** (4000 max):
 
-> Game Labs is a pocket collection of quick, original games that all run offline. No ads, no accounts, no internet needed, so it's perfect for flights, commutes and waiting rooms.
+> Game Labs is a pocket collection of quick, original games that all run offline. No ads, no account and no internet needed, so it's perfect for flights, commutes and waiting rooms.
 >
 > WHAT'S INSIDE
 > • Hill Rider: drive a bouncy car over endless hills, collect coins and build your own car part by part on a grid.
@@ -43,10 +43,11 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 > • Every game pauses and saves when you leave, so you can pick up later.
 > • Each game has a "bot score to beat" and keeps your best score.
 > • Share a picture of your best scores with friends through any messaging app.
+> • Optional cloud save and leaderboards through Google Play Games. Both are off until you turn them on.
 > • Works on phones and tablets, in portrait or landscape.
 >
 > PRIVATE BY DESIGN
-> Game Labs has no ads, no in-app purchases, no tracking and no internet permission. Your scores and saves stay on your device.
+> Game Labs has no ads and no in-app purchases. Your scores and saves stay on your device unless you choose to turn on cloud save or leaderboards.
 
 **Category:** Game → Casual (Puzzle also fits)
 **Tags:** Casual, Puzzle, Arcade, Card, Word, Strategy, Offline
@@ -58,11 +59,30 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 
 - **Privacy policy:** the URL of the public policy page.
 - **Ads:** No, the app doesn't contain ads.
-- **App access:** All functionality is available without special access.
-- **Content rating (IARC questionnaire):** category *Game*. Answer No to violence, fear, sexuality, language, controlled substances, gambling with real money, user interaction/chat and sharing location. Boomtown and Lucky 21 use dice and cards but no real-money or simulated casino gambling, so answer No to "simulated gambling". Expected rating: Everyone / PEGI 3.
-- **Target audience:** 13+ is simplest (picking under-13 ages adds Families policy reviews). The app is fine for all ages either way.
+- **App access:** All functionality is available without special access. Cloud save and leaderboards are optional and use the reviewer's own Google account.
+- **Content rating (IARC questionnaire):** category *Game*. Answer No to violence, fear, sexuality, language, controlled substances, gambling with real money, user interaction/chat and sharing location. Leaderboards only show names and scores, with no way to message anyone, so user interaction stays No. Boomtown and Lucky 21 use dice and cards but no real-money or simulated casino gambling, so answer No to "simulated gambling". Expected rating: Everyone / PEGI 3.
+- **Target audience:** 13+ is simplest (picking under-13 ages adds Families policy reviews and limits on Play Games sign-in).
 - **News app:** No. **COVID-19 tracing:** No. **Government app:** No. **Financial features:** None. **Health:** None.
-- **Data safety:** "Does your app collect or share any of the required user data types?" → **No**. The app has no internet permission; sharing a score picture is started by the user through the Android share sheet, and a bug report is one the user pastes into a GitHub form in their own browser. Play doesn't count either as collection. Encryption in transit and deletion requests then don't apply.
+- **Data safety:** see below.
+
+### Data safety, from the first version with cloud save and leaderboards
+
+Google counts what its Play Games SDK sends as collected by the app, even though it's optional. Based on [Google's list for Play Games Services](https://developer.android.com/games/pgs/data-collection).
+
+- **Does your app collect or share any of the required user data types?** Yes
+- **Is all of the user data collected by your app encrypted in transit?** Yes
+- **Account creation:** My app does not allow users to create an account. If asked whether people can log in with an account made elsewhere: Yes (Google Play Games, optional).
+- **Do you provide a way for users to request that their data is deleted?** Yes. Link: the privacy policy URL.
+- **Data types.** For every one: **Collected** (not shared), **not** processed ephemerally, **Users can choose** whether it's collected.
+
+| Data type | Why it's there | Purposes to tick |
+| --- | --- | --- |
+| Personal info → User IDs | Play Games player ID and name | App functionality |
+| App activity → App interactions | The SDK's own analytics | Analytics |
+| App activity → Other actions | Scores and saved games | App functionality |
+| App info and performance → Diagnostics | The SDK's own diagnostics | Analytics |
+
+Not "shared": Google processes it to run the feature, and scores appear on a leaderboard only after the player turns that on, on a screen that says so. A shared score picture and a bug report are sent by the player from other apps, so they don't count either.
 
 ## Privacy policy URL
 

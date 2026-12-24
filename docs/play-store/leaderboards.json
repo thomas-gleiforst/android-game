@@ -1,0 +1,15 @@
+[
+  {"key": "HILL_RIDER", "name": "Hill Rider", "unit": "m"},
+  {"key": "DROP_MERGE", "name": "Drop & Merge", "unit": "pts"},
+  {"key": "TINY_TOWERS", "name": "Tiny Towers", "unit": "waves"},
+  {"key": "CASCADE", "name": "Cascade", "unit": "pts"},
+  {"key": "OVERFLOW", "name": "Overflow", "unit": "pts"},
+  {"key": "LUMEN", "name": "Lumen", "unit": "pts"},
+  {"key": "BOOMTOWN_10", "name": "Boomtown, 10 rounds", "unit": "net worth"},
+  {"key": "BOOMTOWN_15", "name": "Boomtown, 15 rounds", "unit": "net worth"},
+  {"key": "BOOMTOWN_20", "name": "Boomtown, 20 rounds", "unit": "net worth"},
+  {"key": "LUCKY_21", "name": "Lucky 21", "unit": "pts"},
+  {"key": "WORD_VAULT", "name": "Word Vault", "unit": "pts"},
+  {"key": "WORD_ALCHEMY", "name": "Word Alchemy", "unit": "pts"},
+  {"key": "DODGE", "name": "Dodge", "unit": "s"}
+]
