@@ -103,6 +103,8 @@ fun MenuScreen(
     onTutorial: (Game) -> Unit,
     onShareAll: () -> Unit,
     onReportBug: () -> Unit,
+    /** Opens the screen that exports and imports saves. */
+    onSaves: () -> Unit,
     /** Opens the dev tools; null hides the button (release builds). */
     onDevTools: (() -> Unit)? = null,
 ) {
@@ -133,6 +135,9 @@ fun MenuScreen(
                 }
                 OutlinedButton(onClick = onReportBug) {
                     Text("Report a bug", color = Color.White)
+                }
+                OutlinedButton(onClick = onSaves) {
+                    Text("Move or back up saves", color = Color.White)
                 }
             }
             Spacer(Modifier.height(4.dp))
