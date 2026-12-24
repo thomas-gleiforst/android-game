@@ -27,6 +27,8 @@ Leaving a game (Menu button, back gesture, or switching apps) pauses it and save
 
 The screen stays awake while a game is open, and goes back to the phone's normal sleep timer after 5 minutes with nothing touching it, or when you leave the game.
 
+**Moving saves:** the GitHub and Google Play versions are separate apps to Android, so neither sees the other's saves. On the main menu of the one with your progress, tap **Move or back up saves → Export saves** and pick a folder such as Downloads. Then do the same in the other app with **Import saves** and pick that file. Best scores, coins and unlocks keep the better of the two; cars and unfinished games that both have come from the file, and you see what would be replaced before importing.
+
 **Bug reports:** tap **Menu → Report a bug** in any game, or **Report a bug** on the main menu. The app copies a text report to the clipboard, saves a screenshot to **Pictures/Game Lab** (Android 10 and newer) and opens the [bug report form](https://github.com/thomas-gleiforst/android-game/issues/new?template=bug_report.yml) in your browser with the game already filled in. Paste the report and attach the screenshot there; you need a GitHub account, and issues are public. The report holds the game's save (enough to restore that exact moment), best scores, the Hill Rider garage, app version, device, recent app events, the last crash if there was one, and the app's own system log. Only the game's name goes into the link, and nothing else is sent unless you submit it. Without a browser, the share sheet opens instead.
 
 ## Install on a phone or tablet

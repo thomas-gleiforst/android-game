@@ -32,6 +32,7 @@ import com.thomasgleiforst.androidgame.lucky21.Lucky21Screen
 import com.thomasgleiforst.androidgame.lumen.LumenScreen
 import com.thomasgleiforst.androidgame.merge.MergeScreen
 import com.thomasgleiforst.androidgame.overflow.OverflowScreen
+import com.thomasgleiforst.androidgame.saves.SavesScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialsSeen
@@ -58,6 +59,7 @@ class MainActivity : ComponentActivity() {
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
                 var inGarage by rememberSaveable { mutableStateOf(false) }
                 var inDevTools by rememberSaveable { mutableStateOf(false) }
+                var inSaves by rememberSaveable { mutableStateOf(false) }
                 // The game whose tutorial is open, over the game itself or over the main menu.
                 var tutorial by rememberSaveable { mutableStateOf<String?>(null) }
                 val game = current?.let { name -> Game.entries.firstOrNull { it.name == name } }
@@ -77,6 +79,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     if (game == null && inDevTools && BuildConfig.DEBUG) {
                         DevToolsScreen(garage, sessions, onBack = { inDevTools = false })
+                    } else if (game == null && inSaves) {
+                        SavesScreen(sessions, onBack = { inSaves = false })
                     } else if (game == Game.HILL_RIDER && inGarage) {
                         val rider = sessions.hillRider
                         GarageScreen(garage, runInProgress = rider.hasProgress && !rider.isGameOver) {
@@ -96,6 +100,7 @@ class MainActivity : ComponentActivity() {
                             onTutorial = { tutorial = it.name },
                             onShareAll = { ScoreShare.shareAll(this@MainActivity, scoreBoard.all()) },
                             onReportBug = { sendReport(null) },
+                            onSaves = { inSaves = true },
                             onDevTools = if (BuildConfig.DEBUG) ({ inDevTools = true }) else null,
                         )
                         Game.HILL_RIDER -> {
