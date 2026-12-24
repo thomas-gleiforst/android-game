@@ -32,7 +32,7 @@ concurrency:
 
 env:
   # Neither of these is a secret: Google only accepts this workflow on this repo's main branch.
-  PROJECT_NUMBER: "REPLACE_WITH_PROJECT_NUMBER"
+  PROJECT_NUMBER: "633966861847"
   SERVICE_ACCOUNT: play-upload@game-labs-play-7f3k2.iam.gserviceaccount.com
 
 jobs:
