@@ -2,8 +2,11 @@ package com.thomasgleiforst.androidgame.tutorial
 
 import androidx.compose.ui.graphics.Color
 import com.thomasgleiforst.androidgame.cascade.CascadeState
+import com.thomasgleiforst.androidgame.cascade.Well
 import com.thomasgleiforst.androidgame.cascade.drawBlock
+import com.thomasgleiforst.androidgame.cascade.drawGhost
 import com.thomasgleiforst.androidgame.cascade.drawLink
+import kotlin.math.roundToInt
 
 private const val CELL = 7f
 private const val LEFT = 22f
@@ -16,7 +19,10 @@ private const val GREEN = 4
 /** A block at column [x], [y] rows up from the floor. */
 private class B(val x: Int, val y: Int, val color: Int)
 
-private fun Stage.well() = box(LEFT, 2f, CELL * 8, 56f, Color(0xFF101418))
+private fun Stage.well() {
+    backdrop(Color(0xFF101418))
+    box(LEFT, 2f, CELL * 8, 56f, Well, round = CELL * 0.2f)
+}
 
 private fun corner(x: Float, y: Float) = LEFT + x * CELL to BOTTOM - (y + 1) * CELL
 
@@ -33,12 +39,20 @@ private fun Stage.piece(blocks: List<B>, dx: Float = 0f, dy: Float = 0f) {
     }
 }
 
+/** The outline of where [blocks] will land. */
+private fun Stage.ghost(blocks: List<B>, dx: Float = 0f) {
+    for (b in blocks) {
+        val (x, y) = corner(b.x + dx, b.y.toFloat())
+        drawGhost(b.color, px(x, y), CELL * u)
+    }
+}
+
 /** White flash over [blocks] that fades as [k] goes from 0 to 1. */
 private fun Stage.flash(blocks: List<B>, k: Float) {
     if (k <= 0f || k >= 1f) return
     for (b in blocks) {
         val (x, y) = corner(b.x.toFloat(), b.y.toFloat())
-        box(x + 0.4f, y + 0.4f, CELL - 0.8f, CELL - 0.8f, Color.White.fade(1f - k))
+        box(x + CELL * 0.05f, y + CELL * 0.05f, CELL * 0.9f, CELL * 0.9f, Color.White.fade(0.6f * (1f - k)), round = CELL * 0.2f)
     }
 }
 
@@ -49,14 +63,17 @@ internal val cascadeTutorial = listOf(
     TutorialStep(
         "Move, turn and drop",
         "Drag left or right to move the falling piece. Tap to turn it. Swipe down to drop it straight away. The outline " +
-            "in the game shows where it will land.",
+            "shows where it will land.",
         seconds = 5.5f,
     ) { t ->
         well()
         piece(listOf(B(0, 0, GREEN), B(1, 0, GREEN), B(2, 0, YELLOW), B(3, 0, YELLOW)))
-        val move = ease(t, 0.6f, 1.5f) * 2f
+        // Pieces hop a whole column at a time.
+        val dx = (ease(t, 0.6f, 1.5f) * 2f).roundToInt() - 1f
         val drop = part(t, 4f, 4.25f)
-        piece(if (t < 2.5f) ell else ellTurned, dx = move - 1.5f + (if (t < 2.5f) 0.5f else 0.5f), dy = mix(5f, 0f, drop * drop))
+        val shape = if (t < 2.5f) ell else ellTurned
+        if (drop < 1f) ghost(shape.map { B(it.x, it.y + if (dx < 0f) 1 else 0, it.color) }, dx)
+        piece(shape, dx = dx, dy = mix(5f, 0f, drop * drop))
         when {
             t < 1.8f -> finger(mix(40f, 58f, ease(t, 0.6f, 1.5f)), 46f, down = t in 0.4f..1.6f)
             t < 3.4f -> finger(58f, 46f, down = t in 2.3f..2.7f)
@@ -67,7 +84,7 @@ internal val cascadeTutorial = listOf(
     },
     TutorialStep(
         "Fill a row",
-        "A row with no gaps clears, whatever its colours.",
+        "Fill every space in a row and it clears. The colours don't matter.",
         seconds = 4f,
     ) { t ->
         well()
@@ -76,7 +93,8 @@ internal val cascadeTutorial = listOf(
         val gone = t > 1.7f
         if (!gone) {
             piece(row.take(4)); piece(row.drop(4))
-            piece(listOf(B(4, 0, RED), B(5, 0, RED), B(4, 1, BLUE), B(4, 2, BLUE)), dy = mix(5f, 0f, drop * drop))
+            if (drop < 1f) ghost(ellTurned)
+            piece(ellTurned, dy = mix(5f, 0f, drop * drop))
         } else {
             val fall = part(t, 2.2f, 2.4f)
             piece(listOf(B(4, 1, BLUE), B(4, 2, BLUE)), dy = -fall)
@@ -94,7 +112,8 @@ internal val cascadeTutorial = listOf(
         val top = listOf(B(2, 1, RED), B(3, 1, RED), B(4, 1, RED), B(5, 1, YELLOW))
         val drop = part(t, 0.6f, 1.1f)
         if (t < 1.7f) {
-            piece(low); piece(top, dy = mix(5f, 0f, drop * drop))
+            piece(low); if (drop < 1f) ghost(top)
+            piece(top, dy = mix(5f, 0f, drop * drop))
         } else piece(listOf(B(5, 0, GREEN))).also { piece(listOf(B(5, 1, YELLOW))) }
         flash((low + top).filter { it.color == RED }, part(t, 1.4f, 2.2f))
         if (t > 1.7f) label("6 reds!", 50f, 14f, 7f, Color(0xFFFFD54F))
@@ -102,7 +121,7 @@ internal val cascadeTutorial = listOf(
     TutorialStep(
         "Pieces stay stuck together",
         "The white links show blocks that hold on to each other. After a clear, only pieces with nothing under them fall. " +
-            "One that still rests on something stays up, gap and all.",
+            "A piece that still rests on something stays up, even with a gap under part of it.",
         seconds = 4.5f,
     ) { t ->
         well()

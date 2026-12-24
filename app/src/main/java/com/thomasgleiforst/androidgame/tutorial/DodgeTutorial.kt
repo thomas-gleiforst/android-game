@@ -14,6 +14,7 @@ internal val dodgeTutorial = listOf(
             "the run.",
         seconds = 4f,
     ) { t ->
+        backdrop(Color(0xFF101418))
         block(30f, -10f + t * 32f, 9f)
         block(62f, -38f + t * 32f, 11f)
         val x = if (t < 2f) mix(30f, 62f, ease(t, 0.5f, 1.2f)) else mix(62f, 30f, ease(t, 2f, 2.7f))
@@ -26,6 +27,7 @@ internal val dodgeTutorial = listOf(
             "the middle to keep both ways out open.",
         seconds = 4f,
     ) { t ->
+        backdrop(Color(0xFF101418))
         val fall = t * t * 14f
         listOf(20f to 0f, 78f to 30f, 34f to 70f, 66f to 100f, 22f to 135f, 80f to 165f).forEach { (x, wait) -> block(x, fall - wait - 5f, 9f) }
         disc(50f, 48f, 4f, Player)

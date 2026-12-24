@@ -2,68 +2,96 @@ package com.thomasgleiforst.androidgame.tutorial
 
 import androidx.compose.ui.graphics.Color
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.overflow.POUR_TILT
+import com.thomasgleiforst.androidgame.overflow.TubeGlass
+import com.thomasgleiforst.androidgame.overflow.blobRadius
+import com.thomasgleiforst.androidgame.overflow.dangerOutline
+import com.thomasgleiforst.androidgame.overflow.drawDraining
+import com.thomasgleiforst.androidgame.overflow.drawNextBlob
+import com.thomasgleiforst.androidgame.overflow.drawPipe
+import com.thomasgleiforst.androidgame.overflow.drawSpill
+import com.thomasgleiforst.androidgame.overflow.drawStream
+import com.thomasgleiforst.androidgame.overflow.drawTube
+import com.thomasgleiforst.androidgame.overflow.liquid
+import com.thomasgleiforst.androidgame.overflow.pourSpot
+import com.thomasgleiforst.androidgame.overflow.spoutBottom
+import com.thomasgleiforst.androidgame.overflow.tipped
+import com.thomasgleiforst.androidgame.overflow.tubeHeight
+import com.thomasgleiforst.androidgame.overflow.tubeUnit
 
+// The game's liquids, by number.
+private const val RED = 0
+private const val YELLOW = 1
+private const val BLUE = 2
+private const val GREEN = 3
+private const val PURPLE = 4
+
+private val Back = Color(0xFF12161F)
 private val Teal = Color(0xFF26C6DA)
-private val Red = Color(0xFFEF5350)
-private val Blue = Color(0xFF42A5F5)
-private val Green = Color(0xFF66BB6A)
-private val Yellow = Color(0xFFFFD54F)
-private val Glass = Color(0xCCB0BEC5)
+private val Points = Color(0xFFFFF59D)
 
-private const val TUBE = 9f
-private const val BLOB = 7f
-private const val TALL = OverflowState.CAPACITY * BLOB + 3f
+/** A tube's width, the space each one gets, and where they all stand. */
+private const val WIDE = 8f
+private const val SLOT = WIDE / 0.68f
+private const val BOTTOM = 57.5f
+private val TOP = BOTTOM - tubeHeight(WIDE)
+private val PIPE = TOP - SLOT * 1.05f
 
-/** A tube with its base at [bottom], centred on [x]. [blobs] go bottom to top; the top one can be part full. */
-private fun Stage.tube(x: Float, blobs: List<Color>, bottom: Float = 56f, topFill: Float = 1f, outline: Color = Glass) {
-    box(x - TUBE / 2f, bottom - TALL, TUBE, TALL, Color(0x22FFFFFF), round = 2f)
-    blobs.forEachIndexed { i, c ->
-        val h = BLOB * if (i == blobs.lastIndex) topFill else 1f
-        box(x - TUBE / 2f + 0.7f, bottom - 0.7f - i * BLOB - h, TUBE - 1.4f, h, c, round = 0.6f)
-    }
-    box(x - TUBE / 2f, bottom - TALL, TUBE, TALL, outline, round = 2f, outline = 0.7f)
+/** The game's own tube, centred on [x]. [blobs] go bottom to top. A [picked] tube is lifted, as in the game. */
+private fun Stage.tube(x: Float, blobs: List<Int>, picked: Boolean = false, danger: Double? = null) {
+    val top = if (picked) TOP - tubeUnit(WIDE) * 0.6f else TOP
+    val at = px(x - WIDE / 2f, top)
+    val outline = if (danger != null) dangerOutline(danger) else if (picked) Color.White else TubeGlass
+    drawTube(WIDE * u, blobs, at.x, at.y, outline, bold = picked || danger != null)
 }
 
-private fun Stage.pipe(x: Float, drip: Color, left: Float, right: Float) {
-    line(left, 5f, right, 5f, Color(0xFF546E7A), 2.6f)
-    box(x - 2.5f, 4f, 5f, 5.5f, Color(0xFF78909C), round = 0.8f)
-    if (drip.alpha > 0f) disc(x, 12f, 2.4f, drip)
+/** How many of [amount] blobs have been poured, [k] of the way through [pouring]. */
+private fun poured(k: Float, amount: Int) = (part(k, 0.25f, 0.8f) * amount).toInt()
+
+/** The tube at [from] tipping over the one at [to], which holds [level] blobs, to pour [amount] blobs of [color]. */
+private fun Stage.pouring(from: Float, to: Float, keep: List<Int>, color: Int, amount: Int, level: Int, k: Float) {
+    val tip = ease(k, 0f, 0.25f) * (1f - ease(k, 0.8f, 1f))
+    val target = px(to, TOP)
+    val rest = px(from, TOP)
+    val mouth = rest + (pourSpot(target, 1f, WIDE * u) - rest) * tip
+    val stage = this
+    tipped(rest, mouth, POUR_TILT * tip) { stage.tube(from, keep + List(amount - poured(k, amount)) { color }) }
+    if (k in 0.25f..0.8f) drawStream(color, mouth, px(to, BOTTOM - tubeUnit(WIDE) * (level + poured(k, amount))), WIDE * u, k * 1.5)
+}
+
+private fun Stage.pipe(left: Float, right: Float, spout: Float) {
+    val y = px(0f, PIPE).y
+    drawPipe(px(left - SLOT / 2f, 0f).x, px(right + SLOT / 2f, 0f).x, y, px(spout, 0f).x, SLOT * u, WIDE * u)
+}
+
+/** Where a blob hangs under the spout. */
+private val DRIP = spoutBottom(PIPE, SLOT) + blobRadius(WIDE)
+
+private fun Stage.waiting(x: Float, color: Int, left: Float) = drawNextBlob(color, px(x, DRIP), WIDE * u, left)
+
+/** A drip on its way down to a tube holding [level] blobs, [k] of the way there. */
+private fun Stage.falling(x: Float, color: Int, level: Int, k: Float) {
+    val end = BOTTOM - tubeUnit(WIDE) * level - blobRadius(WIDE)
+    disc(x, mix(DRIP, end, k * k), blobRadius(WIDE), liquid(color))
 }
 
 private fun Stage.hearts(full: Int) {
-    for (i in 0 until OverflowState.START_LIVES) label(if (i < full) "♥" else "♡", 80f + i * 6f, 30f, 7f, Red)
+    label("♥".repeat(full) + "♡".repeat(OverflowState.START_LIVES - full), 83f, 30f, 8f, Color(0xFFEF5350))
 }
-
-/** A tube tipping over [to] from [from] and pouring one [color] blob at a time. */
-private fun Stage.pouring(from: Float, to: Float, keep: List<Color>, color: Color, amount: Int, k: Float) {
-    val tip = ease(k, 0f, 0.25f) * (1f - ease(k, 0.8f, 1f))
-    val flow = part(k, 0.25f, 0.8f) * amount
-    val x = mix(from, to - 13f, tip)
-    if (k in 0.25f..0.8f) line(to - 1f, 20f, to, 54f, color, 1.6f)
-    turned(62f * tip, x, 40f - 14f * tip) {
-        val left = amount - flow
-        val whole = kotlin.math.ceil(left).toInt()
-        val fill = if (whole == 0) 1f else (left - (whole - 1)).coerceIn(0.05f, 1f)
-        tube(x, keep + List(whole) { color }, bottom = 56f - 14f * tip, topFill = if (whole == 0) 1f else fill)
-    }
-}
-
-private fun poured(k: Float, amount: Int) = part(k, 0.25f, 0.8f) * amount
 
 internal val overflowTutorial = listOf(
     TutorialStep(
         "Tap, then tap to pour",
-        "Tap a tube to pick it up, then tap another to pour its top colour across. You can pour onto any colour, as long " +
+        "Tap a tube to pick it up, then tap another to pour its top colour across. You can pour onto any colour as long " +
             "as there's room.",
         seconds = 4.5f,
     ) { t ->
+        backdrop(Back)
         val k = part(t, 1.9f, 3.8f)
-        val got = poured(k, 2)
-        val whole = kotlin.math.ceil(got).toInt()
-        tube(50f, listOf(Green, Yellow))
-        tube(74f, listOf(Blue) + List(whole) { Red }, topFill = if (whole == 0) 1f else got - (whole - 1))
-        if (t < 1.9f) tube(26f, listOf(Blue, Red, Red), bottom = if (t > 0.8f) 51f else 56f, outline = if (t > 0.8f) Color.White else Glass)
-        else pouring(26f, 74f, listOf(Blue), Red, 2, k)
+        tube(50f, listOf(GREEN, YELLOW))
+        tube(74f, listOf(BLUE) + List(poured(k, 2)) { RED })
+        if (t < 1.9f) tube(26f, listOf(BLUE, RED, RED), picked = t > 0.8f)
+        else pouring(26f, 74f, listOf(BLUE), RED, 2, 1, k)
         if (t < 2.2f) finger(mix(28f, 76f, ease(t, 1f, 1.6f)), 44f, down = t in 0.6f..0.9f || t in 1.7f..2f)
     },
     TutorialStep(
@@ -72,19 +100,18 @@ internal val overflowTutorial = listOf(
             "worth up to x${OverflowState.MAX_COMBO}.",
         seconds = 4f,
     ) { t ->
-        val k = part(t, 0.4f, 2.2f)
-        val got = poured(k, 1)
-        val cleared = t > 2.2f
-        tube(26f, listOf(Green, Yellow, Blue))
-        if (!cleared) {
-            tube(74f, List(3) { Teal } + (if (got > 0f) listOf(Teal) else emptyList()), topFill = if (got > 0f) got else 1f)
-        } else {
-            tube(74f, emptyList())
-            val fade = part(t, 2.2f, 2.8f)
-            box(70.2f, 27f, 7.6f, 28f, Teal.fade(1f - fade), round = 1f)
-            label("+10", 74f, 20f - 6f * part(t, 2.2f, 3.4f), 7f, Yellow.fade(1f - part(t, 3.2f, 3.8f)))
+        backdrop(Back)
+        val k = part(t, 0.4f, 2.4f)
+        val done = 0.4f + 2f * 0.8f
+        tube(26f, listOf(GREEN, YELLOW, BLUE))
+        tube(74f, if (t < done) List(3) { PURPLE } else emptyList())
+        pouring(50f, 74f, listOf(RED), PURPLE, 1, 3, k)
+        if (t > done) {
+            val drain = part(t, done, done + OverflowState.EFFECT_TIME)
+            val at = px(74f - WIDE / 2f, TOP)
+            if (drain < 1f) drawDraining(PURPLE, WIDE * u, at.x, at.y, drain)
+            label("+10", 74f, TOP - 4f - 5f * part(t, done, done + 1f), 6f, Points.fade(1f - part(t, 3.2f, 3.8f)))
         }
-        pouring(50f, 74f, listOf(Red), Teal, 1, k)
     },
     TutorialStep(
         "Watch the pipe",
@@ -92,17 +119,20 @@ internal val overflowTutorial = listOf(
             "you lose one of ${OverflowState.START_LIVES} lives. Pour some out before the drip lands.",
         seconds = 4f,
     ) { t ->
-        pipe(26f, if (t < 1.6f) Yellow else Color.Transparent, 12f, 72f)
-        val danger = t < 1.9f && (t * 4f).toInt() % 2 == 0
-        tube(26f, listOf(Red, Blue, Blue, Green), outline = if (danger) Color(0xFFFF5252) else Glass)
-        tube(58f, listOf(Teal))
-        if (t in 1.6f..1.9f) disc(26f, mix(12f, 24f, part(t, 1.6f, 1.9f)), 2.4f, Yellow)
-        if (t > 1.9f) {
-            val k = part(t, 1.9f, 2.7f)
-            for (i in -2..2) disc(26f + i * 5f * k, 24f - 8f * k + 20f * k * k + kotlin.math.abs(i) * 2f, 1.3f, Yellow.fade(1f - k))
-            label("Spill!", 42f, 18f, 6f, Color(0xFFFF8A80).fade(1f - part(t, 3.2f, 3.8f)))
+        backdrop(Back)
+        val land = 1.9f
+        pipe(18f, 54f, mix(18f, 36f, ease(t, 2.1f, 2.4f)))
+        tube(18f, listOf(RED, BLUE, BLUE, GREEN), danger = if (t < land) t.toDouble() else null)
+        tube(36f, listOf(PURPLE)); tube(54f, listOf(YELLOW, GREEN))
+        if (t < 1.6f) waiting(18f, YELLOW, 1f - t / 1.6f)
+        else if (t < land) falling(18f, YELLOW, OverflowState.CAPACITY, part(t, 1.6f, land))
+        else {
+            val splash = part(t, land, land + 0.8f)
+            if (splash < 1f) drawSpill(YELLOW, px(18f, TOP), WIDE * u, splash)
+            if (t > 2.4f) waiting(36f, RED, 1f - (t - 2.4f) / 4f)
+            label("Spill!", 83f, 42f, 6f, Color(0xFFFF8A80))
         }
-        hearts(if (t > 1.9f) 2 else 3)
+        hearts(if (t > land) 2 else 3)
     },
     TutorialStep(
         "Keep up as it speeds up",
@@ -110,24 +140,27 @@ internal val overflowTutorial = listOf(
             "quick? Tap the pipe to drip early for a few bonus points.",
         seconds = 4f,
     ) { t ->
-        val fall = part(t, 1.3f, 1.6f)
-        pipe(26f, if (t < 1.3f) Red else Color.Transparent, 12f, 88f)
-        tube(26f, if (t > 1.6f) listOf(Red, Red) else listOf(Red))
-        tube(50f, listOf(Blue, Green)); tube(74f, listOf(Yellow, Teal, Teal))
-        if (fall in 0.01f..0.99f) disc(26f, mix(12f, 40f, fall), 2.4f, Red)
-        finger(44f, 7f, down = t in 1.1f..1.5f)
-        if (t > 1.4f) label("+1", 58f, 16f - 4f * part(t, 1.4f, 2.4f), 6f, Yellow.fade(1f - part(t, 2.2f, 2.8f)))
+        backdrop(Back)
+        pipe(23f, 77f, mix(23f, 41f, ease(t, 1.8f, 2.1f)))
+        tube(23f, if (t > 1.6f) listOf(RED, RED) else listOf(RED))
+        tube(41f, listOf(BLUE, GREEN)); tube(59f, listOf(YELLOW, PURPLE, PURPLE)); tube(77f, emptyList())
+        if (t < 1.3f) waiting(23f, RED, 1f - t / 4f)
+        else if (t < 1.6f) falling(23f, RED, 1, part(t, 1.3f, 1.6f))
+        else if (t > 2.1f) waiting(41f, BLUE, 1f - (t - 2.1f) / 4f)
+        if (t < 2.4f) finger(62f, PIPE + 1f, down = t in 1.1f..1.5f)
+        if (t > 1.4f) label("+1", 74f, 14f - 4f * part(t, 1.4f, 2.4f), 6f, Points.fade(1f - part(t, 2.2f, 2.8f)))
     },
     TutorialStep(
         "Or relax in Zen",
         "Pick Zen before your first pour for no lives and no speed-up. It only ends when a drip finds every tube full.",
         seconds = 4f,
     ) { t ->
+        backdrop(Back)
         val zen = t > 1.6f
-        box(18f, 22f, 32f, 13f, if (zen) Color(0xFF263238) else Teal, round = 6f)
-        box(54f, 22f, 26f, 13f, if (zen) Teal else Color(0xFF263238), round = 6f)
-        label("Classic", 34f, 28.5f, 6f, if (zen) Color(0xFFCFD8DC) else Color(0xFF12161F))
-        label("Zen", 67f, 28.5f, 6f, if (zen) Color(0xFF12161F) else Color(0xFFCFD8DC))
+        box(18f, 22f, 32f, 13f, if (zen) Color(0xFF263238) else Teal, round = 6.5f)
+        box(54f, 22f, 26f, 13f, if (zen) Teal else Color(0xFF263238), round = 6.5f)
+        label("Classic", 34f, 28.5f, 6f, if (zen) Color(0xFFCFD8DC) else Back)
+        label("Zen", 67f, 28.5f, 6f, if (zen) Back else Color(0xFFCFD8DC))
         val k = ease(t, 0.6f, 1.4f)
         finger(mix(40f, 72f, k), mix(48f, 33f, k), down = t in 1.5f..1.9f)
     },

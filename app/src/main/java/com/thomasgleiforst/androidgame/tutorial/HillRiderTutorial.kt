@@ -1,63 +1,67 @@
 package com.thomasgleiforst.androidgame.tutorial
 
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import com.thomasgleiforst.androidgame.hillrider.Design
+import com.thomasgleiforst.androidgame.hillrider.GridGeometry
 import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.hillrider.Part
 import com.thomasgleiforst.androidgame.hillrider.Placed
+import com.thomasgleiforst.androidgame.hillrider.drawCoin
 import com.thomasgleiforst.androidgame.hillrider.drawDesign
+import com.thomasgleiforst.androidgame.hillrider.drawFuelCan
+import com.thomasgleiforst.androidgame.hillrider.drawGrid
 import com.thomasgleiforst.androidgame.hillrider.drawPart
+import com.thomasgleiforst.androidgame.hillrider.drawPartIcon
+import com.thomasgleiforst.androidgame.hillrider.skyAt
 import kotlin.math.PI
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.sin
 
-private val Sky = Color(0xFF4FC3F7)
-private val Dirt = Color(0xFF8D6E63)
-private val Grass = Color(0xFF7CB342)
+private val Dirt = Color(HillMap.MEADOW.ground)
+private val Grass = Color(HillMap.MEADOW.top)
 private val Fuel = Color(0xFFFFB300)
-private val Coin = Color(0xFFFFC107)
+
+/** The size of a car's grid squares, and the metre that goes with it. */
+private const val SQUARE = 4f
+private const val METRE = SQUARE / Part.CELL
 
 /** Rolling ground: its height on the stage at world position [x]. */
 private fun hill(x: Float) = 44f + 3f * sin(x * 0.075f)
 private fun hillTilt(x: Float) = atan(3f * 0.075f * cos(x * 0.075f)) * 180f / PI.toFloat()
 
 private fun Stage.ground(height: (Float) -> Float) {
-    box(0f, 0f, 100f, 60f, Sky, round = 0f)
+    val (sky, horizon) = skyAt(HillMap.MEADOW, 0f)
+    drawRect(Brush.verticalGradient(listOf(sky, horizon)))
     val top = Path()
     for (x in 0..100 step 2) px(x.toFloat(), height(x.toFloat())).let { if (x == 0) top.moveTo(it.x, it.y) else top.lineTo(it.x, it.y) }
     val end = px(100f, 60f)
     val start = px(0f, 60f)
     top.lineTo(end.x, end.y); top.lineTo(start.x, start.y); top.close()
     drawPath(top, Dirt)
-    for (x in 0 until 100 step 2) line(x.toFloat(), height(x.toFloat()), x + 2f, height(x + 2f), Grass, 2f)
+    for (x in 0 until 100 step 2) line(x.toFloat(), height(x.toFloat()), x + 2f, height(x + 2f), Grass, METRE * 0.35f)
 }
 
 /** The starter car with its wheels resting on [x], [y], turned [angle] degrees clockwise. */
 private fun Stage.car(x: Float, y: Float, angle: Float) {
-    val cell = 4f
+    val cell = SQUARE
     turned(angle, x, y - 5f) {
         drawDesign(Design.STARTER, px(x - 3 * cell, y + 0.6f), cell * u)
     }
 }
 
 private fun Stage.pedals(brake: Boolean, gas: Boolean) {
-    box(4f, 48f, 20f, 9f, Color.White.copy(alpha = if (brake) 0.75f else 0.25f))
-    box(76f, 48f, 20f, 9f, Color.White.copy(alpha = if (gas) 0.75f else 0.25f))
-    label("Brake", 14f, 52.5f, 4f, if (brake) Color(0xFF101418) else Color.White)
-    label("Gas", 86f, 52.5f, 4f, if (gas) Color(0xFF101418) else Color.White)
+    box(4f, 48f, 20f, 9f, Color.White.copy(alpha = if (brake) 0.53f else 0.27f))
+    box(76f, 48f, 20f, 9f, Color.White.copy(alpha = if (gas) 0.53f else 0.27f))
+    label("Brake", 14f, 52.5f, 4f)
+    label("Gas", 86f, 52.5f, 4f)
 }
 
-private fun Stage.fuelCan(x: Float, y: Float) {
-    box(x - 2.5f, y - 7f, 5f, 6.5f, Fuel, round = 0.8f)
-    box(x - 1.4f, y - 5f, 2.8f, 2.8f, Color(0xFFE65100), round = 0.2f)
-}
+private fun Stage.fuelCan(x: Float, y: Float) = drawFuelCan(px(x, y), METRE * u)
 
-private fun Stage.coin(x: Float, y: Float, r: Float = 2.2f) {
-    disc(x, y, r, Coin)
-    disc(x, y, r * 0.6f, Color(0xFFFFE082))
-}
+private fun Stage.coin(x: Float, y: Float) = drawCoin(px(x, y), METRE * u)
 
 internal val hillRiderTutorial = listOf(
     TutorialStep(
@@ -104,28 +108,28 @@ internal val hillRiderTutorial = listOf(
         car(34f, hill(34f + x), hillTilt(34f + x))
         val got = (x - 58f) / 22f
         val level = if (got < 0f) mix(0.5f, 0.12f, x / 58f) else mix(0.12f, 1f, ease(got, 0f, 0.4f))
-        box(6f, 6f, 40f, 5f, Color(0x66000000), round = 2.5f)
+        box(6f, 6f, 40f, 5f, Color(0x55000000), round = 2.5f)
         box(6f, 6f, 40f * level, 5f, if (level > 0.25f) Fuel else Color(0xFFE53935), round = 2.5f)
-        label("Fuel", 53f, 8.5f, 4.5f)
+        label("Fuel", 6f, 14f, 4f, bold = false, fromLeft = true)
     },
     TutorialStep(
         "Build a better car",
         "Tap \"Build your car\" before a run. Drag parts onto the grid, and spend coins on new parts and a higher build " +
-            "limit. Every run pays coins: the ones you pick up, plus some for the distance you drove.",
+            "limit. Every run pays the coins you pick up and extra for how far you drove.",
         seconds = 4.5f,
     ) { t ->
         val cell = 7f
-        for (c in 0..8) line(18.5f + c * cell, 8f, 18.5f + c * cell, 43f, Color(0x3390A4AE), 0.3f)
-        for (r in 0..5) line(18.5f, 8f + r * cell, 74.5f, 8f + r * cell, Color(0x3390A4AE), 0.3f)
+        backdrop(Color(0xFF101418))
+        drawGrid(GridGeometry(px(18.5f, 43f), cell * u, cols = 8, rows = 5))
+        box(0f, 51f, 100f, 2.5f, Color(0xFF101418), round = 0f) // The tray goes where the grid's ground line is.
         val target = Placed(1, 2, Part.BLOCK)
         val placed = t > 2.6f
         val design = if (placed) Design.STARTER.with(target) else Design.STARTER
         drawDesign(design, px(25.5f, 43f), cell * u)
         val parts = listOf(Part.BLOCK, Part.ENGINE, Part.TANK, Part.SMALL_WHEEL)
         parts.forEachIndexed { i, p ->
-            box(24f + i * 14f, 47f, 10f, 10f, Color(0xFF37474F))
-            if (p == Part.SMALL_WHEEL) disc(29f + i * 14f, 52f, 3.4f, Color(0xFF90A4AE), outline = 1.6f)
-            else drawPart(Placed(0, 0, p), px(29f + i * 14f, 52f), 7f * u)
+            box(23.5f + i * 14f, 47f, 11f, 11f, Color(0xFF263238), round = 2f)
+            drawPartIcon(p, 0, px(29f + i * 14f, 52.5f), 9f * u, fit = true)
         }
         // The block is dragged from the parts tray to just behind the driver.
         val k = ease(t, 0.9f, 2.4f)
@@ -138,10 +142,11 @@ internal val hillRiderTutorial = listOf(
     },
     TutorialStep(
         "Unlock new maps",
-        "Reach ${HillMap.UNLOCK_DISTANCE} m on a map to open the next one, from mud and ice to the Moon. Each map has " +
+        "Reach ${HillMap.UNLOCK_DISTANCE} m on a map to open the next one. There's mud, ice and even the Moon. Each map has " +
             "its own coins, parts and cars. Switch with the Map button before a run.",
         seconds = 4f,
     ) { t ->
+        backdrop(Color(0xFF101418))
         HillMap.ORDER.take(4).forEachIndexed { i, m ->
             val open = i == 0 || (i == 1 && t > 2f)
             val x = 6f + i * 22.6f

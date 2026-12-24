@@ -3,65 +3,55 @@ package com.thomasgleiforst.androidgame.tutorial
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import com.thomasgleiforst.androidgame.lumen.LumenState
-import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
+import com.thomasgleiforst.androidgame.lumen.beamPulse
+import com.thomasgleiforst.androidgame.lumen.drawBeam
+import com.thomasgleiforst.androidgame.lumen.drawCell
+import com.thomasgleiforst.androidgame.lumen.drawCrystal
+import com.thomasgleiforst.androidgame.lumen.drawFlare
+import com.thomasgleiforst.androidgame.lumen.drawLaser
+import com.thomasgleiforst.androidgame.lumen.drawMine
+import com.thomasgleiforst.androidgame.lumen.drawMirror
+import com.thomasgleiforst.androidgame.lumen.drawWall
 
 private const val CELL = 13f
 private const val TOP = 4f
-private val Tile = Color(0xFF111726)
-private val Beam = Color(0xFFFF5252)
-private val Accent = Color(0xFFFFCA28)
-
 private const val LEFT = 21f
+private val Back = Color(0xFF0E1220)
+private val Accent = Color(0xFFFFCA28)
+private val Shout = Color(0xFFFFF59D)
+
 private fun cx(col: Float) = LEFT + (col + 0.5f) * CELL
 private fun cy(row: Float) = TOP + (row + 0.5f) * CELL
+private fun Stage.at(col: Int, row: Int) = px(cx(col.toFloat()), cy(row.toFloat()))
 
-/** A 5 by 4 board with the laser to the left of [laserRow]. */
-private fun Stage.board(laserRow: Int) {
-    for (r in 0 until 4) for (c in 0 until 5) box(LEFT + c * CELL + 0.5f, TOP + r * CELL + 0.5f, CELL - 1f, CELL - 1f, Tile)
-    box(cx(-1f) - 3.6f, cy(laserRow.toFloat()) - 3.6f, 7.2f, 7.2f, Color(0xFF37474F))
-    disc(cx(-1f), cy(laserRow.toFloat()), 1.8f, Beam)
+/** A 5 by 4 board. The piece at [bolted], if any, can't be turned. */
+private fun Stage.board(bolted: Pair<Int, Int>? = null) {
+    backdrop(Back)
+    for (r in 0 until 4) for (c in 0 until 5) drawCell(at(c, r), CELL * u, fixed = bolted == c to r)
 }
 
-/** The beam through [points], given as column and row. */
-private fun Stage.beam(vararg points: Pair<Float, Float>) {
-    for ((width, color) in listOf(2.8f to Color(0x55FF5252), 1.2f to Beam, 0.5f to Color(0xFFFFCDD2))) {
-        points.toList().zipWithNext { a, b -> line(cx(a.first), cy(a.second), cx(b.first), cy(b.second), color, width) }
+/** Beams through each run of points, given as column and row, and the laser they start from. */
+private fun Stage.beam(t: Float, vararg runs: List<Pair<Float, Float>>) {
+    val path = Path()
+    for (run in runs) run.forEachIndexed { i, (c, r) ->
+        val p = px(cx(c), cy(r))
+        if (i == 0) path.moveTo(p.x, p.y) else path.lineTo(p.x, p.y)
     }
+    drawBeam(path, CELL * u, beamPulse(t.toDouble()))
+    drawLaser(px(cx(runs[0][0].first), cy(runs[0][0].second)), CELL * u)
 }
 
-/** A mirror. [turn] 0 is /, 1 is \, and in between it's swinging round. */
-private fun Stage.mirror(col: Int, row: Int, turn: Float, color: Color = Color(0xFFE0F7FA), dashed: Boolean = false) {
-    val a = (-45f + 90f * turn) * PI.toFloat() / 180f
-    val dx = cos(a) * 5f
-    val dy = sin(a) * 5f
-    val x = cx(col.toFloat())
-    val y = cy(row.toFloat())
-    if (dashed) for (i in 0 until 5) {
-        val from = -1f + i * 0.42f
-        line(x + dx * from, y + dy * from, x + dx * (from + 0.2f), y + dy * (from + 0.2f), color, 1f)
-    } else line(x - dx, y - dy, x + dx, y + dy, color, 1.4f)
-}
+/** A mirror. [turn] 0 is /, 1 is \\, and in between it's swinging round. */
+private fun Stage.mirror(col: Int, row: Int, turn: Float, splitter: Boolean = false, bolted: Boolean = false) =
+    drawMirror(at(col, row), CELL * u, -45f + 90f * turn, splitter, bolted)
 
-private fun Stage.crystal(col: Int, row: Int, lit: Boolean) {
-    val c = px(cx(col.toFloat()), cy(row.toFloat()))
-    val r = 3.8f * u
-    val gem = Path().apply { moveTo(c.x, c.y - r); lineTo(c.x + r * 0.75f, c.y); lineTo(c.x, c.y + r); lineTo(c.x - r * 0.75f, c.y); close() }
-    if (lit) disc(cx(col.toFloat()), cy(row.toFloat()), 5.8f, Color(0x55FFF59D))
-    drawPath(gem, if (lit) Color(0xFFFFF176) else Color(0xFF2B6F78))
-}
+private fun Stage.crystal(t: Float, col: Int, row: Int, lit: Boolean) = drawCrystal(at(col, row), CELL * u, lit, beamPulse(t.toDouble()))
 
-private fun Stage.mine(col: Int, row: Int, lit: Boolean = false) {
-    val x = cx(col.toFloat())
-    val y = cy(row.toFloat())
-    val color = if (lit) Color(0xFFFF1744) else Color(0xFF8E3434)
-    for (k in 0 until 8) line(x, y, x + 4.4f * cos(k * PI.toFloat() / 4f), y + 4.4f * sin(k * PI.toFloat() / 4f), color, 0.8f)
-    disc(x, y, 2.9f, color)
-    disc(x, y, 1f, Tile)
+/** The rings that spread from [crystals] when a board is solved, [since] seconds ago. */
+private fun Stage.solved(since: Float, vararg crystals: Pair<Int, Int>) {
+    val k = since / LumenState.SOLVE_PAUSE
+    if (k in 0f..1f) for ((c, r) in crystals) drawFlare(at(c, r), CELL * u, k)
 }
-
-private fun Stage.wall(col: Int, row: Int) = box(LEFT + col * CELL + 1f, TOP + row * CELL + 1f, CELL - 2f, CELL - 2f, Color(0xFF455A64))
 
 internal val lumenTutorial = listOf(
     TutorialStep(
@@ -70,11 +60,12 @@ internal val lumenTutorial = listOf(
             "the beam the other way.",
         seconds = 3.5f,
     ) { t ->
-        board(1)
+        board()
         val k = ease(t, 1.2f, 1.5f)
-        if (k < 0.5f) beam(-1f to 1f, 2f to 1f, 2f to -0.5f) else beam(-1f to 1f, 2f to 1f, 2f to 3f)
+        if (k < 0.5f) beam(t, listOf(-1f to 1f, 2f to 1f, 2f to -0.5f)) else beam(t, listOf(-1f to 1f, 2f to 1f, 2f to 3.5f))
         mirror(2, 1, k)
-        crystal(2, 3, lit = k >= 0.5f)
+        crystal(t, 2, 3, lit = k >= 0.5f)
+        solved(t - 1.4f, 2 to 3)
         finger(cx(2f) + 3f, cy(1f) + 3f, down = t in 1f..1.4f)
     },
     TutorialStep(
@@ -83,36 +74,39 @@ internal val lumenTutorial = listOf(
             "can light several.",
         seconds = 4.5f,
     ) { t ->
-        board(0)
+        board()
         val a = ease(t, 0.9f, 1.2f)
         val b = ease(t, 2.2f, 2.5f)
         when {
-            a < 0.5f -> beam(-1f to 0f, 1f to 0f, 1f to -0.5f)
-            b < 0.5f -> beam(-1f to 0f, 1f to 0f, 1f to 3f, -0.5f to 3f)
-            else -> beam(-1f to 0f, 1f to 0f, 1f to 3f, 4.5f to 3f)
+            a < 0.5f -> beam(t, listOf(-1f to 0f, 1f to 0f, 1f to -0.5f))
+            b < 0.5f -> beam(t, listOf(-1f to 0f, 1f to 0f, 1f to 3f, -0.5f to 3f))
+            else -> beam(t, listOf(-1f to 0f, 1f to 0f, 1f to 3f, 4.5f to 3f))
         }
         mirror(1, 0, a); mirror(1, 3, b)
-        crystal(1, 1, lit = a >= 0.5f)
-        crystal(3, 3, lit = b >= 0.5f)
+        crystal(t, 1, 1, lit = a >= 0.5f)
+        crystal(t, 3, 3, lit = b >= 0.5f)
+        solved(t - 2.4f, 1 to 1, 3 to 3)
         if (t < 1.6f) finger(cx(1f) + 3f, cy(0f) + 3f, down = t in 0.7f..1.1f)
         else if (t < 3f) finger(cx(1f) + 3f, cy(3f) + 3f, down = t in 2f..2.4f)
-        else label("Solved!", cx(3f), cy(1f), 7f, Accent)
+        else label("Solved!", cx(3f), cy(1f), 7f, Shout)
     },
     TutorialStep(
         "Keep off the mines",
         "Later boards add walls that stop the beam and mines that must stay dark. If the beam touches a mine, the board " +
-            "isn't solved, even with every crystal lit.",
+            "isn't solved even when every crystal is lit.",
         seconds = 4f,
     ) { t ->
-        board(1)
+        board()
         val k = ease(t, 1.8f, 2.1f)
         val safe = k >= 0.5f
         // Both ways round reach the crystal, but only one misses the mine.
-        wall(3, 2)
-        if (safe) beam(-1f to 1f, 1f to 1f, 1f to 3f, 4.5f to 3f) else beam(-1f to 1f, 1f to 1f, 1f to 0f, 4f to 0f, 4f to 3.5f)
+        if (safe) beam(t, listOf(-1f to 1f, 1f to 1f, 1f to 3f, 4.5f to 3f))
+        else beam(t, listOf(-1f to 1f, 1f to 1f, 1f to 0f, 4f to 0f, 4f to 3.5f))
+        drawWall(at(3, 2), CELL * u)
         mirror(1, 1, k); mirror(1, 0, 0f); mirror(1, 3, 1f); mirror(4, 0, 1f)
-        mine(3, 0, lit = !safe)
-        crystal(4, 3, lit = true)
+        drawMine(at(3, 0), CELL * u, lit = !safe, time = t.toDouble())
+        crystal(t, 4, 3, lit = true)
+        solved(t - 2f, 4 to 3)
         if (t < 2.4f) finger(cx(1f) + 3f, cy(1f) + 3f, down = t in 1.6f..2f)
     },
     TutorialStep(
@@ -121,32 +115,29 @@ internal val lumenTutorial = listOf(
             "down and can't be turned.",
         seconds = 4f,
     ) { t ->
-        board(1)
-        val glow = 0.7f + 0.3f * sin(t * 2f * PI.toFloat() / 4f * 3f)
-        beam(-1f to 1f, 4f to 1f, 4f to 3f); beam(2f to 1f, 2f to 3.5f)
-        mirror(2, 1, 1f, Color(0xFF80DEEA), dashed = true)
-        mirror(4, 1, 1f, Color(0xFF90A4AE))
-        box(LEFT + 4 * CELL + 0.9f, TOP + CELL + 0.9f, CELL - 1.8f, CELL - 1.8f, Color(0xFF90A4AE).fade(glow), outline = 0.6f)
-        crystal(2, 3, true); crystal(4, 3, true); crystal(3, 1, true)
+        board(bolted = 4 to 1)
+        beam(t, listOf(-1f to 1f, 4f to 1f, 4f to 3.5f), listOf(2f to 1f, 2f to 3.5f))
+        mirror(2, 1, 1f, splitter = true)
+        mirror(4, 1, 1f, bolted = true)
+        crystal(t, 2, 3, true); crystal(t, 4, 3, true); crystal(t, 3, 1, true)
     },
     TutorialStep(
         "Beat the clock",
-        "The clock starts on your first tap. Solving a board adds time, and solving it in par, the fewest possible turns, " +
-            "scores double. Skipping costs ${LumenState.SKIP_COST.toInt()} seconds. For no clock at all, pick Zen before your first tap.",
+        "The clock starts on your first tap. Solving a board adds time. Par is the fewest moves it can take, and solving in par " +
+            "scores double. Skipping costs ${LumenState.SKIP_COST.toInt()} seconds. Pick Zen before you start for no clock at all.",
         seconds = 4f,
     ) { t ->
+        backdrop(Back)
         val solved = t > 2f
-        val time = if (solved) 38 else 30 - (t * 2f).toInt()
-        val left = (if (solved) 0.75f else 0.6f - 0.1f * t / 2f)
-        disc(28f, 28f, 16f, Color(0xFF263238), outline = 3f)
-        drawArc(
-            if (solved) Color(0xFF69F0AE) else Accent, -90f, 360f * left, useCenter = false,
-            topLeft = px(12f, 12f), size = androidx.compose.ui.geometry.Size(32f * u, 32f * u),
-            style = androidx.compose.ui.graphics.drawscope.Stroke(3f * u),
-        )
-        label("$time", 28f, 28f, 11f)
-        label("Turns ${if (solved) 2 else if (t > 1f) 1 else 0}", 70f, 18f, 6.5f)
-        label("Par 2", 70f, 28f, 6.5f, Color(0xFFB0BEC5))
-        if (solved) label("In par: points x2", 68f, 42f, 5.5f, Accent)
+        val points = LumenState.points(1, true)
+        val bonus = LumenState.timeBonus(2, true).toInt()
+        val time = 31f - t + if (solved) bonus.toFloat() else 0f
+        label(if (solved) "$points" else "0", 14f, 12f, 11f, fromLeft = true)
+        label("${time.toInt()}s", 58f, 12f, 10f, Accent, fromLeft = true)
+        // The clock is a bar that's full at a minute.
+        box(10f, 24f, 80f, 2.4f, Color(0xFF263238), round = 1.2f)
+        box(10f, 24f, 80f * time / 60f, 2.4f, Accent, round = 1.2f)
+        if (solved) label("Perfect! +$points  +${bonus}s", 50f, 41f, 8f, Shout)
+        else label("Moves ${if (t > 1f) 1 else 0}   Par 2", 50f, 41f, 6f, Color(0xFFCFD8DC))
     },
 )

@@ -59,8 +59,11 @@ class Stage(private val scope: DrawScope, val measurer: TextMeasurer) : DrawScop
         scope.rotate(degrees, px(x, y)) { stage.block() }
     }
 
-    /** Text centred on [x], [y], [size] units tall whatever the phone's font size setting. */
-    fun label(text: String, x: Float, y: Float, size: Float, color: Color = Color.White, bold: Boolean = true) {
+    /** Fills the picture with the game's own background colour. */
+    fun backdrop(color: Color) = drawRect(color)
+
+    /** Text centred on [x], [y], [size] units tall whatever the phone's font size setting. [fromLeft] starts it at [x] instead. */
+    fun label(text: String, x: Float, y: Float, size: Float, color: Color = Color.White, bold: Boolean = true, fromLeft: Boolean = false) {
         val alpha = color.alpha
         if (alpha <= 0.01f) return
         val layout = measurer.measure(
@@ -71,7 +74,7 @@ class Stage(private val scope: DrawScope, val measurer: TextMeasurer) : DrawScop
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
             ),
         )
-        drawText(layout, topLeft = px(x, y) - Offset(layout.size.width / 2f, layout.size.height / 2f))
+        drawText(layout, topLeft = px(x, y) - Offset(if (fromLeft) 0f else layout.size.width / 2f, layout.size.height / 2f))
     }
 
     /** A fingertip at [x], [y]. While [down] it's solid with a ring around it. */
