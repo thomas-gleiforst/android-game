@@ -2,6 +2,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Lets SignInLog see whether these are installed, for bug reports about sign-in. -->
+    <queries>
+        <package android:name="com.google.android.play.games" />
+        <package android:name="com.google.android.gms" />
+    </queries>
+
     <application
         android:name=".GameLabApp"
         android:allowBackup="true"
