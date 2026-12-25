@@ -40,6 +40,7 @@ import com.thomasgleiforst.androidgame.BuildConfig
 import com.thomasgleiforst.androidgame.Game
 import com.thomasgleiforst.androidgame.GameSessions
 import com.thomasgleiforst.androidgame.common.GameLog
+import com.thomasgleiforst.androidgame.common.ScreenHeader
 import com.thomasgleiforst.androidgame.play.CloudSave
 import com.thomasgleiforst.androidgame.play.LocalProgress
 import java.time.LocalDate
@@ -96,7 +97,7 @@ fun SavesScreen(sessions: GameSessions, onBack: () -> Unit) {
             Modifier.widthIn(max = 560.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Move or back up saves", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            ScreenHeader("Move or back up saves", onBack)
             Text(
                 "Use a file to move your best scores, unfinished games and Hill Rider garage to another copy of " +
                     "the app, such as from the GitHub version to the Google Play one, or to a new device.",
@@ -112,7 +113,6 @@ fun SavesScreen(sessions: GameSessions, onBack: () -> Unit) {
                 // Some file apps lose track of a file's type, so any file can be picked.
                 import.launch(arrayOf("*/*"))
             }
-            OutlinedButton(onClick = onBack) { Text("Back to menu", color = Color.White) }
         }
     }
 
