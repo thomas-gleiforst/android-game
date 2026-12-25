@@ -9,9 +9,13 @@ Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't 
 3. **Consent screen.** On the same page, **Configure** opens Google Cloud. App name `Game Labs`, support and developer email `labs@gleiforst.com`, audience **External**, scopes `games` and `games_lite`. Then **Publish app**. These scopes need no Google review.
 4. **Credential.** **Add credential → Android → Create OAuth client**: type **Android**, package `com.gleiforst.gamelab`, and the **App signing key certificate** SHA-1 from **Test and release → Setup → App signing** (not the upload key's). Back in Play Console, pick it and **Save changes**.
 5. **Saved Games.** **Edit properties → Saved Games → On → Save**. It can take 24 hours to start working.
-6. **Testers.** **Play Games Services → Setup and management → Testers → Release tracks → Add tracks**, and pick closed testing. Until the Play Games project is published, only testers can sign in.
+6. **Testers.** Under **Play Games Services → Setup and management → Testers**, use **Add testers** to add the Google account on your own phone (owning the app isn't enough), then **Release tracks → Add tracks** and pick closed testing. Until the Play Games project is published, only testers can sign in, and a new tester can take a couple of hours to work.
 7. **Leaderboards.** Under **Users and permissions**, give `play-upload@game-labs-play-7f3k2.iam.gserviceaccount.com` the permission **Edit Google Play Games Services projects**. Put the project ID in `play_games.xml`, merge, run the **Upload to Google Play** workflow with **leaderboards**, and paste the IDs it prints into `Leaderboards.kt`.
 8. **Publish** under **Play Games Services → Setup and management → Publishing** before the app goes to production. It asks for a description, icon and feature graphic; reuse the ones in [listing.md](listing.md).
+
+## When sign-in fails
+
+Google's SDK only says "not signed in", so `SignInLog.kt` adds more to **Recent events** in bug reports: the versions of the Play Games app and Play services, whether Google's sign-in screen opened, how long it stayed open and the code it closed with. If it closes by itself within a second or two, check steps 3, 4 and 6 first. `SignInLog.kt` uses names inside the SDK, so check that it still works after updating the SDK.
 
 ## How syncing works
 
