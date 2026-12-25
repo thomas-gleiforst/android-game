@@ -5,27 +5,76 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.os.Build
 import android.os.Bundle
 import android.os.ResultReceiver
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
+import com.google.android.gms.common.api.CommonStatusCodes
+import com.google.android.gms.common.api.Status
+import com.google.android.gms.tasks.Task
 import com.thomasgleiforst.androidgame.common.GameLog
+import java.lang.reflect.Proxy
+import java.security.MessageDigest
 
 /**
- * Adds to bug reports why Google turned down a sign-in. Its SDK only tells the app "not signed in",
- * and drops the answer that Google's sign-in screen gives it. This listens in on that answer.
- * It relies on names inside the SDK, so if an update changes them it logs nothing and sign-in
- * carries on as normal. Before Android 10 there's no way to listen in, so it does nothing.
+ * Adds to bug reports why Google turned down a sign-in. Its SDK only tells the app "not signed in".
+ * This listens in on the two answers the SDK gets: from Google's sign-in screen (Android 10 and
+ * newer) and from Google Play services, which it asks before and after that screen.
+ * Both rely on names inside the SDK, so if an update changes them this logs less and sign-in
+ * carries on as normal. proguard-rules.pro keeps the names.
  */
 object SignInLog {
     private const val SCREEN = "com.google.android.gms.games.internal.v2.resolution.GamesResolutionActivity"
     private const val RECEIVER = "resultReceiver"
 
-    fun install(context: Context) {
+    /** The SDK class that hands out its sign-in manager, and the interface that asks Play services. */
+    private const val MANAGERS = "com.google.android.gms.internal.games_v2.zzay"
+    private const val AUTHENTICATOR = "com.google.android.gms.internal.games_v2.zzbr"
+
+    /** Call before the SDK starts. */
+    fun followScreen(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             (context.applicationContext as Application).registerActivityLifecycleCallbacks(Listener())
         }
+    }
+
+    /** Call once the SDK has started. Puts a stand-in that logs in front of its authenticator. */
+    fun followAnswers(context: Context) {
+        try {
+            val manager = Class.forName(MANAGERS).declaredMethods
+                .single { it.parameterTypes.contentEquals(arrayOf(Application::class.java)) }
+                .apply { isAccessible = true }.invoke(null, context.applicationContext)!!
+            val type = Class.forName(AUTHENTICATOR)
+            val field = manager.javaClass.declaredFields.single { it.type == type }.apply { isAccessible = true }
+            val google = field.get(manager)!!
+            field.set(manager, Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, args ->
+                method.isAccessible = true
+                val answer = method.invoke(google, *args.orEmpty())
+                val step = if ("ResolutionResult=null" in "${args?.firstOrNull()}") "first try" else "after its screen"
+                (answer as? Task<*>)?.addOnCompleteListener { logAnswer(step, it) }
+                answer
+            })
+        } catch (e: Exception) {
+            GameLog.log("Play Games: can't follow Google's answers: $e")
+        }
+    }
+
+    private fun logAnswer(step: String, task: Task<*>) {
+        val result = try {
+            task.exception?.toString() ?: task.result.let { answer ->
+                val status = answer.javaClass.declaredFields.single { it.type == Status::class.java }
+                    .apply { isAccessible = true }.get(answer) as Status
+                if (status.isSuccess) "accepted"
+                else "${CommonStatusCodes.getStatusCodeString(status.statusCode)} (${status.statusCode}), " +
+                    "${status.statusMessage}, has a screen to show: ${status.hasResolution()}"
+            }
+        } catch (e: Exception) {
+            "can't read it: $e"
+        }
+        // Reports get pasted into GitHub, so leave out anything that might be an email address.
+        GameLog.log("Play Games: Google's answer, $step: ${result.replace(Regex("\\S+@\\S+"), "(email)").take(300)}")
     }
 
     /** The versions of the two Google apps that sign-in goes through. */
@@ -36,6 +85,26 @@ object SignInLog {
             "not found"
         }
         GameLog.log("Play Games app: ${version("com.google.android.play.games")}, Play services: ${version("com.google.android.gms")}")
+    }
+
+    /**
+     * The keys this install is signed with, to compare with the credentials in Play Console. Google
+     * Play signs with a different key for Android 17 and newer, and Google refuses keys it has no
+     * credential for.
+     */
+    fun logSigningKeys(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val packages = context.packageManager
+            val info = packages.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+            fun sha1(keys: Array<Signature>?) = keys.orEmpty().joinToString { key ->
+                MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString(":") { "%02X".format(it) }
+            }
+            GameLog.log("Signed with ${sha1(info?.apkContentsSigners)}, earlier keys: ${sha1(info?.signingCertificateHistory)}")
+            GameLog.log("Installed by ${packages.getInstallSourceInfo(context.packageName).installingPackageName}")
+        } catch (e: Exception) {
+            GameLog.log("Can't read the signing keys: $e")
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)

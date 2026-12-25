@@ -155,7 +155,10 @@ class PlayGamesLink(
         }
         try {
             startSdk(activity)
-            if (ask) SignInLog.logGoogleApps(activity)
+            if (ask) {
+                SignInLog.logGoogleApps(activity)
+                SignInLog.logSigningKeys(activity)
+            }
             val client = PlayGames.getGamesSignInClient(activity)
             client.isAuthenticated().addOnCompleteListener { first ->
                 first.exception?.let { GameLog.log("Play Games sign-in check error: $it") }
@@ -242,10 +245,12 @@ class PlayGamesLink(
         task.addOnCompleteListener {
             try {
                 val result = it.result
-                val conflict = result.conflict
-                if (!result.isConflict || conflict == null) {
+                // Google throws if you ask for the conflict when there isn't one.
+                val conflict = if (result.isConflict) result.conflict else null
+                if (conflict == null) {
                     combine(client, checkNotNull(result.data))
                 } else if (tries == 0) {
+                    GameLog.log("Cloud save error: conflicts kept coming back")
                     finished(FAILED)
                 } else {
                     // Two devices saved without seeing each other, usually while offline.
@@ -256,7 +261,7 @@ class PlayGamesLink(
                         client.resolveConflict(conflict.conflictId, conflict.snapshot)
                     } else {
                         val contents = conflict.resolutionSnapshotContents
-                        contents.writeBytes(both.encode().toByteArray())
+                        check(contents.writeBytes(both.encode().toByteArray())) { "not written" }
                         client.resolveConflict(conflict.conflictId, conflict.snapshot.metadata.snapshotId, describe(both), contents)
                     }.let { next -> opened(client, next, tries - 1) }
                 }
@@ -313,11 +318,13 @@ class PlayGamesLink(
             return
         }
         progress.uploading = merged
-        snapshot.snapshotContents.writeBytes(merged.encode().toByteArray())
+        check(snapshot.snapshotContents.writeBytes(merged.encode().toByteArray())) { "not written" }
         client.commitAndClose(snapshot, describe(merged)).addOnCompleteListener {
             if (it.isSuccessful) {
                 progress.synced = merged
                 progress.uploading = null
+            } else {
+                GameLog.log("Cloud save upload error: ${it.exception}")
             }
             finished(if (it.isSuccessful) upToDate() else FAILED)
         }
@@ -346,7 +353,10 @@ class PlayGamesLink(
                         buffer.release()
                     }
                     if (saves.isEmpty()) deleted(true)
-                    else client.delete(saves.first()).addOnCompleteListener { deleted(it.isSuccessful) }
+                    else client.delete(saves.first()).addOnCompleteListener {
+                        it.exception?.let { e -> GameLog.log("Cloud save delete error: $e") }
+                        deleted(it.isSuccessful)
+                    }
                 } catch (e: Exception) {
                     GameLog.log("Cloud save delete error: $e")
                     deleted(false)
@@ -424,8 +434,9 @@ class PlayGamesLink(
         /** Starts Google's SDK, which signs in by itself. Only call once the player has opted in. */
         private fun startSdk(context: Context) {
             if (started) return
-            SignInLog.install(context)
+            SignInLog.followScreen(context)
             PlayGamesSdk.initialize(context.applicationContext)
+            SignInLog.followAnswers(context)
             started = true
         }
 
