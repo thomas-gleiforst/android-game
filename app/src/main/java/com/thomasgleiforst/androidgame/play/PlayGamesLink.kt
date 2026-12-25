@@ -249,6 +249,7 @@ class PlayGamesLink(
                 if (!result.isConflict || conflict == null) {
                     combine(client, checkNotNull(result.data))
                 } else if (tries == 0) {
+                    GameLog.log("Cloud save error: conflicts kept coming back")
                     finished(FAILED)
                 } else {
                     // Two devices saved without seeing each other, usually while offline.
@@ -321,6 +322,8 @@ class PlayGamesLink(
             if (it.isSuccessful) {
                 progress.synced = merged
                 progress.uploading = null
+            } else {
+                GameLog.log("Cloud save upload error: ${it.exception}")
             }
             finished(if (it.isSuccessful) upToDate() else FAILED)
         }
@@ -349,7 +352,10 @@ class PlayGamesLink(
                         buffer.release()
                     }
                     if (saves.isEmpty()) deleted(true)
-                    else client.delete(saves.first()).addOnCompleteListener { deleted(it.isSuccessful) }
+                    else client.delete(saves.first()).addOnCompleteListener {
+                        it.exception?.let { e -> GameLog.log("Cloud save delete error: $e") }
+                        deleted(it.isSuccessful)
+                    }
                 } catch (e: Exception) {
                     GameLog.log("Cloud save delete error: $e")
                     deleted(false)

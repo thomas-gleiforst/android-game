@@ -23,6 +23,8 @@ Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't 
 
 Google's SDK only says "not signed in", so `SignInLog.kt` adds more to **Recent events** in bug reports: the versions of the Play Games app and Play services, whether Google's sign-in screen opened, how long it stayed open and the code it closed with, and what Play services answered before and after that screen. If it closes by itself within a second or two, check steps 3, 4 and 6 first. The report also lists the SHA-1 of the keys that install is signed with; each needs a credential from step 4. `SignInLog.kt` uses names inside the SDK, so check that it still works after updating the SDK.
 
+If sign-in works but cloud save says it couldn't reach the cloud save, look for **Cloud save error** or **Cloud save upload error** in the same place. Turning on Saved Games (step 5) can take 24 hours to start working.
+
 ## How syncing works
 
 `CloudSave.kt` holds the merge rules and `PlayGamesLink.kt` talks to Google. A sync runs when the app opens, when you return to the main menu and when you leave the app. Downloaded progress is only put in place on the main menu, never during a game. New saved data is picked up by itself if it's in the `high_scores`, `hill_rider_garage`, `tutorials` or `saved_games` preferences; anything that can go down as well as up (like coins) needs a rule in `CloudSave.merge`.
