@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,10 +18,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -96,7 +100,6 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MenuScreen(
     inProgress: (Game) -> Boolean,
@@ -104,9 +107,9 @@ fun MenuScreen(
     onTutorial: (Game) -> Unit,
     onShareAll: () -> Unit,
     onReportBug: () -> Unit,
-    /** Opens the cloud save and leaderboards settings; null hides the button. */
+    /** Opens the cloud save and leaderboards settings; null hides it from the menu. */
     onPlayGames: (() -> Unit)? = null,
-    /** Opens the leaderboards; null hides the button. */
+    /** Opens the leaderboards; null hides it from the menu. */
     onLeaderboards: (() -> Unit)? = null,
     /** Goes up when cloud save replaced saved progress, so the cards are drawn again. */
     refreshed: Int = 0,
@@ -131,32 +134,21 @@ fun MenuScreen(
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Test builds keep the old "Prototypes" heading; the Play build shows the app's name.
-            Text(if (BuildConfig.DEBUG) "Prototypes" else "Game Labs", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-            Text(if (BuildConfig.DEBUG) "Pick one to try. Everything runs offline." else "Pick a game. Everything runs offline.", color = Color(0xFFB0BEC5))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (Game.entries.any { scores.best(it.name) > 0 }) {
-                    OutlinedButton(onClick = onShareAll) {
-                        Text("Share my best scores", color = Color.White)
-                    }
-                }
-                OutlinedButton(onClick = onReportBug) {
-                    Text("Report a bug", color = Color.White)
-                }
-                if (onLeaderboards != null) {
-                    OutlinedButton(onClick = onLeaderboards) {
-                        Text("Leaderboards", color = Color.White)
-                    }
-                }
-                if (onPlayGames != null) {
-                    OutlinedButton(onClick = onPlayGames) {
-                        Text(if (Leaderboards.live.isEmpty()) "Cloud save" else "Cloud save & leaderboards", color = Color.White)
-                    }
-                }
-                OutlinedButton(onClick = onSaves) {
-                    Text("Move or back up saves", color = Color.White)
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Test builds keep the old "Prototypes" heading; the Play build shows the app's name.
+                Text(
+                    if (BuildConfig.DEBUG) "Prototypes" else "Game Labs",
+                    color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                )
+                MainMenuButton(
+                    onLeaderboards = onLeaderboards,
+                    onShareAll = onShareAll.takeIf { Game.entries.any { scores.best(it.name) > 0 } },
+                    onPlayGames = onPlayGames,
+                    onSaves = onSaves,
+                    onReportBug = onReportBug,
+                )
             }
+            Text(if (BuildConfig.DEBUG) "Pick one to try. Everything runs offline." else "Pick a game. Everything runs offline.", color = Color(0xFFB0BEC5))
             Spacer(Modifier.height(4.dp))
             Game.entries.forEach { game ->
                 Card(
@@ -227,6 +219,33 @@ fun MenuScreen(
                     Text("Dev tools: reset one game or all", color = Color(0xFF90A4AE))
                 }
             }
+        }
+    }
+}
+
+/** The same "Menu" button the games have, for everything on the main menu that isn't a game. Null hides an item. */
+@Composable
+private fun MainMenuButton(
+    onLeaderboards: (() -> Unit)?,
+    onShareAll: (() -> Unit)?,
+    onPlayGames: (() -> Unit)?,
+    onSaves: () -> Unit,
+    onReportBug: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { open = true }, modifier = Modifier.background(Color(0xFF1C2329), RoundedCornerShape(50))) {
+            Text("Menu", color = Color.White)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            @Composable
+            fun item(text: String, onClick: () -> Unit) =
+                DropdownMenuItem(text = { Text(text) }, onClick = { open = false; onClick() })
+            if (onLeaderboards != null) item("Leaderboards", onLeaderboards)
+            if (onShareAll != null) item("Share my best scores", onShareAll)
+            if (onPlayGames != null) item(if (Leaderboards.live.isEmpty()) "Cloud save" else "Cloud save & leaderboards", onPlayGames)
+            item("Move or back up saves", onSaves)
+            item("Report a bug", onReportBug)
         }
     }
 }
