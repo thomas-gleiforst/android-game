@@ -245,8 +245,9 @@ class PlayGamesLink(
         task.addOnCompleteListener {
             try {
                 val result = it.result
-                val conflict = result.conflict
-                if (!result.isConflict || conflict == null) {
+                // Google throws if you ask for the conflict when there isn't one.
+                val conflict = if (result.isConflict) result.conflict else null
+                if (conflict == null) {
                     combine(client, checkNotNull(result.data))
                 } else if (tries == 0) {
                     GameLog.log("Cloud save error: conflicts kept coming back")
@@ -260,7 +261,7 @@ class PlayGamesLink(
                         client.resolveConflict(conflict.conflictId, conflict.snapshot)
                     } else {
                         val contents = conflict.resolutionSnapshotContents
-                        contents.writeBytes(both.encode().toByteArray())
+                        check(contents.writeBytes(both.encode().toByteArray())) { "not written" }
                         client.resolveConflict(conflict.conflictId, conflict.snapshot.metadata.snapshotId, describe(both), contents)
                     }.let { next -> opened(client, next, tries - 1) }
                 }
@@ -317,7 +318,7 @@ class PlayGamesLink(
             return
         }
         progress.uploading = merged
-        snapshot.snapshotContents.writeBytes(merged.encode().toByteArray())
+        check(snapshot.snapshotContents.writeBytes(merged.encode().toByteArray())) { "not written" }
         client.commitAndClose(snapshot, describe(merged)).addOnCompleteListener {
             if (it.isSuccessful) {
                 progress.synced = merged
