@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import android.os.Build
 import android.os.Bundle
 import android.os.ResultReceiver
@@ -15,6 +16,7 @@ import com.google.android.gms.common.api.Status
 import com.google.android.gms.tasks.Task
 import com.thomasgleiforst.androidgame.common.GameLog
 import java.lang.reflect.Proxy
+import java.security.MessageDigest
 
 /**
  * Adds to bug reports why Google turned down a sign-in. Its SDK only tells the app "not signed in".
@@ -83,6 +85,26 @@ object SignInLog {
             "not found"
         }
         GameLog.log("Play Games app: ${version("com.google.android.play.games")}, Play services: ${version("com.google.android.gms")}")
+    }
+
+    /**
+     * The keys this install is signed with, to compare with the credentials in Play Console. Google
+     * Play signs with a different key for Android 17 and newer, and Google refuses keys it has no
+     * credential for.
+     */
+    fun logSigningKeys(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val packages = context.packageManager
+            val info = packages.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+            fun sha1(keys: Array<Signature>?) = keys.orEmpty().joinToString { key ->
+                MessageDigest.getInstance("SHA-1").digest(key.toByteArray()).joinToString(":") { "%02X".format(it) }
+            }
+            GameLog.log("Signed with ${sha1(info?.apkContentsSigners)}, earlier keys: ${sha1(info?.signingCertificateHistory)}")
+            GameLog.log("Installed by ${packages.getInstallSourceInfo(context.packageName).installingPackageName}")
+        } catch (e: Exception) {
+            GameLog.log("Can't read the signing keys: $e")
+        }
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)

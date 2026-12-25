@@ -155,7 +155,10 @@ class PlayGamesLink(
         }
         try {
             startSdk(activity)
-            if (ask) SignInLog.logGoogleApps(activity)
+            if (ask) {
+                SignInLog.logGoogleApps(activity)
+                SignInLog.logSigningKeys(activity)
+            }
             val client = PlayGames.getGamesSignInClient(activity)
             client.isAuthenticated().addOnCompleteListener { first ->
                 first.exception?.let { GameLog.log("Play Games sign-in check error: $it") }
