@@ -8,7 +8,7 @@ Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't 
 2. **Create the Play Games project.** Play Console → Game Labs → **Grow users → Play Games Services → Setup and management → Configuration**. Choose **Yes, my game already uses Google APIs**, pick `game-labs-play-7f3k2` and click **Use**. The number shown under the game's name is the project ID.
 3. **Consent screen.** On the same page, **Configure** opens Google Cloud. App name `Game Labs`, support and developer email `labs@gleiforst.com`, audience **External**, scopes `games` and `games_lite`. Then on [Branding](https://console.cloud.google.com/auth/branding?project=game-labs-play-7f3k2), which has to be complete before the app can be published:
    - Authorized domain (add this first): `gleiforst.com`
-   - Home page: `https://www.gleiforst.com`
+   - Home page: `https://www.gleiforst.com/game-labs/` (Google wants a page about the app that links to its privacy policy)
    - Privacy policy: `https://www.gleiforst.com/game-labs/privacy-policy.html`
    - Terms of service and logo: leave blank
 
