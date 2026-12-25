@@ -6,7 +6,13 @@ Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't 
 
 1. **Turn on two APIs** in Google Cloud project `game-labs-play-7f3k2`: [Play Game Services](https://console.cloud.google.com/apis/library/games.googleapis.com?project=game-labs-play-7f3k2) and [Play Game Services Publishing](https://console.cloud.google.com/apis/library/gamesconfiguration.googleapis.com?project=game-labs-play-7f3k2).
 2. **Create the Play Games project.** Play Console → Game Labs → **Grow users → Play Games Services → Setup and management → Configuration**. Choose **Yes, my game already uses Google APIs**, pick `game-labs-play-7f3k2` and click **Use**. The number shown under the game's name is the project ID.
-3. **Consent screen.** On the same page, **Configure** opens Google Cloud. App name `Game Labs`, support and developer email `labs@gleiforst.com`, audience **External**, scopes `games` and `games_lite`. Then **Publish app**. These scopes need no Google review.
+3. **Consent screen.** On the same page, **Configure** opens Google Cloud. App name `Game Labs`, support and developer email `labs@gleiforst.com`, audience **External**, scopes `games` and `games_lite`. Then on [Branding](https://console.cloud.google.com/auth/branding?project=game-labs-play-7f3k2), which has to be complete before the app can be published:
+   - Authorized domain (add this first): `gleiforst.com`
+   - Home page: `https://www.gleiforst.com`
+   - Privacy policy: `https://www.gleiforst.com/game-labs/privacy-policy.html`
+   - Terms of service and logo: leave blank
+
+   Save, then choose **Publish app** on [Audience](https://console.cloud.google.com/auth/audience?project=game-labs-play-7f3k2) and check that it says **In production**. While it says Testing, only accounts on Google Cloud's own test user list can sign in, and Play Console testers aren't on it. These scopes need no Google review.
 4. **Credential.** **Add credential → Android → Create OAuth client**: type **Android**, package `com.gleiforst.gamelab`, and the **App signing key certificate** SHA-1 from **Test and release → Setup → App signing** (not the upload key's). Back in Play Console, pick it and **Save changes**.
 5. **Saved Games.** **Edit properties → Saved Games → On → Save**. It can take 24 hours to start working.
 6. **Testers.** Under **Play Games Services → Setup and management → Testers**, use **Add testers** to add the Google account on your own phone (owning the app isn't enough), then **Release tracks → Add tracks** and pick closed testing. Until the Play Games project is published, only testers can sign in, and a new tester can take a couple of hours to work.
