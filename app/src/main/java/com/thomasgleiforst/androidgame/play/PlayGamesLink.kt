@@ -424,8 +424,9 @@ class PlayGamesLink(
         /** Starts Google's SDK, which signs in by itself. Only call once the player has opted in. */
         private fun startSdk(context: Context) {
             if (started) return
-            SignInLog.install(context)
+            SignInLog.followScreen(context)
             PlayGamesSdk.initialize(context.applicationContext)
+            SignInLog.followAnswers(context)
             started = true
         }
 

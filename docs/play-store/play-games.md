@@ -21,7 +21,7 @@ Both are opt-in. Google's SDK signs in as soon as it starts, so the app doesn't 
 
 ## When sign-in fails
 
-Google's SDK only says "not signed in", so `SignInLog.kt` adds more to **Recent events** in bug reports: the versions of the Play Games app and Play services, whether Google's sign-in screen opened, how long it stayed open and the code it closed with. If it closes by itself within a second or two, check steps 3, 4 and 6 first. `SignInLog.kt` uses names inside the SDK, so check that it still works after updating the SDK.
+Google's SDK only says "not signed in", so `SignInLog.kt` adds more to **Recent events** in bug reports: the versions of the Play Games app and Play services, whether Google's sign-in screen opened, how long it stayed open and the code it closed with, and what Play services answered before and after that screen. If it closes by itself within a second or two, check steps 3, 4 and 6 first. `SignInLog.kt` uses names inside the SDK, so check that it still works after updating the SDK.
 
 ## How syncing works
 
