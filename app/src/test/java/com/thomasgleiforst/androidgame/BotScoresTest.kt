@@ -333,7 +333,7 @@ class BotScoresTest {
      * words: a random third of the answer list. When none of those fit, it tries any real word.
      */
     private fun wordVault(seed: Int): Int {
-        val bank = WordBank.fromText(File(wordsDir, "answers.txt").readText(), File(wordsDir, "valid.txt").readText())
+        val bank = WordBank.load { File(wordsDir, it).readText() }
         val s = WordVaultState(bank, Random(seed))
         var vaults = 0
         while (!s.isGameOver && vaults++ < 300) {
@@ -359,7 +359,7 @@ class BotScoresTest {
         }
     }
 
-    private val validWords by lazy { File(wordsDir, "valid.txt").readLines().map { it.trim().lowercase() }.filter { it.isNotEmpty() } }
+    private val validWords by lazy { listOf("valid.txt", "valid-long.txt").flatMap { File(wordsDir, it).readLines() }.map { it.trim().lowercase() }.filter { it.isNotEmpty() } }
     private fun allWords(length: Int) = validWords.filter { it.length == length }
 
     /** Knows the shortest chain, but a third of the time tries some other word first. */

@@ -41,7 +41,7 @@ class GameSessions(private val context: Context) {
 
     /** Word lists bundled in the app, read the first time a word game opens. */
     private fun readWords(name: String) = context.assets.open("words/$name").bufferedReader().use { it.readText() }
-    private val words by lazy { WordBank.fromText(answers = readWords("answers.txt"), valid = readWords("valid.txt")) }
+    private val words by lazy { WordBank.load(::readWords) }
     private val wordGraph by lazy { WordGraph.fromText(common = readWords("answers.txt"), valid = readWords("valid.txt")) }
 
     private fun get(game: Game): SavableGame = live.getOrPut(game) {

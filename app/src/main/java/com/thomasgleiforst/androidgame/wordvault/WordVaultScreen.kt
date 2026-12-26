@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -69,6 +70,9 @@ private fun Mark.color(): Color = when (this) {
 /** How long each tile of a new guess takes to turn over. */
 private const val FLIP_MS = 220
 
+/** The longest a whole row takes to turn over, so long words don't keep you waiting. */
+private const val MAX_ROW_FLIP_MS = 1400
+
 @Composable
 fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
     val scores = rememberHighScores()
@@ -101,7 +105,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
         if (state.guesses.size > revealedRows) {
             revealedRows = state.guesses.size
             reveal.snapTo(0f)
-            reveal.animateTo(1f, tween(FLIP_MS * state.length))
+            reveal.animateTo(1f, tween((FLIP_MS * state.length).coerceAtMost(MAX_ROW_FLIP_MS)))
         } else {
             revealedRows = state.guesses.size
             reveal.snapTo(1f)
@@ -167,7 +171,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             ) {
                 val gap = 6.dp
                 val byWidth = (min(maxWidth, 460.dp) - gap * (state.length - 1)) / state.length
-                val byHeight = (maxHeight - gap * (WordVaultState.MAX_GUESSES - 1)) / WordVaultState.MAX_GUESSES
+                val byHeight = (maxHeight - gap * (state.maxGuesses - 1)) / state.maxGuesses
                 val tile = min(min(byWidth, byHeight), 72.dp)
                 Board(state, tile, gap, reveal.value, shake.value, tick)
             }
@@ -211,6 +215,7 @@ private fun Header(state: WordVaultState, best: Int, tick: Int) {
     ) {
         Column(Modifier.weight(1f)) {
             Text("Vault ${state.vault + 1}", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("${state.length} letters", color = Dim, fontSize = 13.sp)
             Text(
                 "Score ${"%,d".format(state.score)}   Best ${"%,d".format(maxOf(best, state.score))}",
                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
@@ -240,7 +245,7 @@ private fun Header(state: WordVaultState, best: Int, tick: Int) {
 private fun Board(state: WordVaultState, tile: Dp, gap: Dp, reveal: Float, shake: Float, tick: Int) {
     check(tick >= 0)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        for (row in 0 until WordVaultState.MAX_GUESSES) {
+        for (row in 0 until state.maxGuesses) {
             val guess = state.guesses.getOrNull(row)
             val isNewest = guess != null && row == state.guesses.size - 1
             val isInput = row == state.guesses.size && state.phase == Phase.PLAYING
@@ -324,7 +329,7 @@ private fun Status(
     onRestart: () -> Unit,
 ) {
     check(tick >= 0)
-    Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
         when {
             animating -> {}
             state.phase == Phase.PLAYING -> Row(

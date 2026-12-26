@@ -85,7 +85,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
     WORD_VAULT(
         "Word Vault",
-        "Crack secret words one vault after another. Coloured letters show what's right and what's close. Fewer guesses and longer streaks score more; fail a vault and you lose a key.",
+        "Crack secret words one vault after another, from 4 letters up to 10. Coloured letters show what's right and what's close. Fewer guesses and longer streaks score more; fail a vault and you lose a key.",
         "pts", Color(0xFFE0B354),
     ),
     WORD_ALCHEMY(

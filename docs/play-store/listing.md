@@ -34,7 +34,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 > • Lumen: turn mirrors to steer a laser through every crystal and around the mines.
 > • Boomtown: buy up a little town against 1 to 3 AI rivals, charge rent and haggle for the lots you need.
 > • Lucky 21: a solo card game. Hit exactly 21 in four lanes, chain clears for bigger multipliers and beat the clock.
-> • Word Vault: crack secret words one vault after another.
+> • Word Vault: crack secret words one vault after another. They grow from 4 letters to 10.
 > • Word Alchemy: turn one word into another, one real word at a time.
 > • Dodge: drag to dodge falling blocks that keep getting faster.
 >

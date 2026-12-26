@@ -10,7 +10,7 @@ enum class Mark { UNKNOWN, ABSENT, PRESENT, CORRECT }
 
 /**
  * The words the game knows: [answers] are familiar words it picks secrets from, [valid] is
- * every word it accepts as a guess. Both are lower case, 4 to 6 letters.
+ * every word it accepts as a guess. Both are lower case, 4 to 10 letters.
  */
 class WordBank(answers: Collection<String>, valid: Collection<String>) {
     private val answersByLength: Map<Int, List<String>> = answers.map { it.trim().lowercase() }
@@ -22,20 +22,27 @@ class WordBank(answers: Collection<String>, valid: Collection<String>) {
     fun answers(length: Int): List<String> = answersByLength[length].orEmpty()
 
     companion object {
-        /** Reads one word per line. */
-        fun fromText(answers: String, valid: String) = WordBank(answers.lines(), valid.lines())
+        /**
+         * Builds the bank from the bundled lists, one word per line. The 7 to 10 letter words are
+         * in their own files, because Word Alchemy only needs the short ones.
+         */
+        fun load(read: (name: String) -> String) = WordBank(
+            answers = read("answers.txt").lines() + read("answers-long.txt").lines(),
+            valid = read("valid.txt").lines() + read("valid-long.txt").lines(),
+        )
     }
 }
 
 /**
  * Word Vault: crack a run of secret words, one vault at a time.
  *
- * Each vault hides a word and gives [MAX_GUESSES] guesses. Every guess colours its letters:
+ * Each vault hides a word and gives up to [MAX_GUESSES] guesses. Every guess colours its letters:
  * right letter in the right spot, right letter in the wrong spot, or not in the word.
- * The first vaults use 4-letter words, then 5, then 5 or 6. Cracking a vault scores more for
+ * Words start at 4 letters and keep growing to 10 (see [lengthFor]). Each guess
+ * at a long word gives away more letters, so the longer ones allow fewer guesses (see [guessesFor]). Cracking a vault scores more for
  * fewer guesses, longer words and a streak of cracks in a row. Failing one costs a key, and
- * the run ends when the last key is gone. Cracking a vault in 3 guesses or fewer wins a key
- * back. Hints reveal one letter, but each one costs a key and halves what the vault is worth,
+ * the run ends when the last key is gone. Cracking a vault in half its guesses or fewer wins
+ * a key back. Hints reveal one letter, but each one costs a key and halves what the vault is worth,
  * and a hinted vault can't win a key back. The last key can't be spent on a hint.
  */
 class WordVaultState(
@@ -71,7 +78,9 @@ class WordVaultState(
     init { newVault() }
 
     val length get() = secret.length
-    val guessesLeft get() = MAX_GUESSES - guesses.size
+    /** How many guesses this vault allows. */
+    val maxGuesses get() = guessesFor(length)
+    val guessesLeft get() = maxGuesses - guesses.size
     override val isGameOver get() = phase == Phase.OVER
     override val hasProgress get() = vault > 0 || guesses.isNotEmpty() || hinted.isNotEmpty()
 
@@ -89,12 +98,6 @@ class WordVaultState(
         secret = pickSecret(lengthFor(vault))
         guesses.clear(); hinted.clear(); input = ""; message = null
         phase = Phase.PLAYING
-    }
-
-    private fun lengthFor(vault: Int) = when {
-        vault < 2 -> 4
-        vault < 5 -> 5
-        else -> if (random.nextBoolean()) 5 else 6
     }
 
     private fun pickSecret(length: Int): String {
@@ -124,7 +127,7 @@ class WordVaultState(
         input = ""
         message = null
         if (guesses.last() == secret) crack()
-        else if (guesses.size >= MAX_GUESSES) fail()
+        else if (guesses.size >= maxGuesses) fail()
         return true
     }
 
@@ -150,7 +153,7 @@ class WordVaultState(
         score += points
         cracked++
         streak++
-        lastKeyWon = guesses.size <= 3 && keys < START_KEYS && hinted.isEmpty()
+        lastKeyWon = guesses.size <= maxGuesses / 2 && keys < START_KEYS && hinted.isEmpty()
         if (lastKeyWon) keys++
         phase = Phase.CRACKED
     }
@@ -225,7 +228,7 @@ class WordVaultState(
         val guesses = List(input.int()) { readWord(input) }
         val typed = readWord(input)
         val hinted = List(input.int()) { input.int() }
-        check(guesses.size <= MAX_GUESSES && guesses.all { it.length == secret.length })
+        check(guesses.size <= guessesFor(secret.length) && guesses.all { it.length == secret.length })
         check(typed.length <= secret.length && hinted.all { it in secret.indices })
         this.phase = phase; this.score = score; this.keys = keys; this.streak = streak
         this.cracked = cracked; this.vault = vault; this.lastPoints = lastPoints; this.lastKeyWon = lastKeyWon
@@ -243,15 +246,33 @@ class WordVaultState(
 
     private fun readWord(input: SaveReader): String {
         val n = input.int()
-        check(n in 0..8)
+        check(n in 0..LENGTHS.last)
         return String(CharArray(n) { 'a' + input.int().also { v -> check(v in 0..25) } })
     }
 
     companion object {
         const val MAX_GUESSES = 6
         const val START_KEYS = 3
-        val LENGTHS = 4..6
+        val LENGTHS = 4..10
         private const val SAVE_VERSION = 1
+
+        /** Letters in the word of a 0-based [vault]: a quick warm-up, then a longer word every few vaults. */
+        fun lengthFor(vault: Int) = when {
+            vault < 1 -> 4
+            vault < 3 -> 5
+            vault < 7 -> 6
+            vault < 10 -> 7
+            vault < 13 -> 8
+            vault < 16 -> 9
+            else -> 10
+        }
+
+        /** Guesses allowed for a word of [length] letters. */
+        fun guessesFor(length: Int) = when {
+            length <= 6 -> MAX_GUESSES
+            length <= 8 -> 5
+            else -> 4
+        }
 
         /** Marks [guess] against [secret]: exact matches first, then other letters left over. */
         fun markGuess(guess: String, secret: String): List<Mark> {
