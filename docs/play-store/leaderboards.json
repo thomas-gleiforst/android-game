@@ -5,6 +5,7 @@
   {"key": "CASCADE", "name": "Cascade", "unit": "pts"},
   {"key": "OVERFLOW", "name": "Overflow", "unit": "pts"},
   {"key": "LUMEN", "name": "Lumen", "unit": "pts"},
+  {"key": "RICOCHET", "name": "Ricochet", "unit": "pts"},
   {"key": "BOOMTOWN_10", "name": "Boomtown, 10 rounds", "unit": "net worth"},
   {"key": "BOOMTOWN_15", "name": "Boomtown, 15 rounds", "unit": "net worth"},
   {"key": "BOOMTOWN_20", "name": "Boomtown, 20 rounds", "unit": "net worth"},
