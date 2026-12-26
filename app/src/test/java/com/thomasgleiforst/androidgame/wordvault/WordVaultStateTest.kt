@@ -14,8 +14,8 @@ import kotlin.random.Random
 
 class WordVaultStateTest {
     private val small = WordBank(
-        answers = listOf("lamp", "cold", "stone", "crane", "planet", "garden"),
-        valid = listOf("lamb", "cart", "stony", "abcd"),
+        answers = listOf("lamp", "cold", "stone", "crane", "planet", "garden", "kitchen", "mountain", "adventure", "basketball"),
+        valid = listOf("lamb", "cart", "stony", "abcd", "appreciate"),
     )
 
     private fun WordVaultState.guess(word: String): Boolean {
@@ -26,7 +26,7 @@ class WordVaultStateTest {
 
     /** A valid word that isn't the secret. */
     private fun WordVaultState.wrong(): String =
-        listOf("abcd", "lamb", "stony", "stone", "planet", "garden").first { it.length == length && it != secret }
+        listOf("abcd", "lamb", "stony", "stone", "crane", "planet", "garden").first { it.length == length && it != secret }
 
     @Test
     fun repeatedLettersAreMarkedOnlyAsOftenAsTheyAppear() {
@@ -38,16 +38,15 @@ class WordVaultStateTest {
     }
 
     @Test
-    fun firstVaultsAreShortThenGrow() {
+    fun wordsKeepGettingLonger() {
         val s = WordVaultState(small, Random(1))
         val lengths = mutableListOf<Int>()
-        repeat(12) {
+        repeat(20) {
             lengths += s.length
             assertTrue(s.guess(s.secret))
             s.next()
         }
-        assertEquals(listOf(4, 4, 5, 5, 5), lengths.take(5))
-        assertTrue(lengths.drop(5).all { it == 5 || it == 6 })
+        assertEquals(listOf(4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 10), lengths)
     }
 
     @Test
@@ -69,7 +68,7 @@ class WordVaultStateTest {
         assertEquals(6 * 4 * 10, s.lastPoints)
         s.next()
         s.guess(s.secret)
-        assertEquals((6 * 4 * 10 * 1.5f).toInt(), s.lastPoints)
+        assertEquals((6 * 5 * 10 * 1.5f).toInt(), s.lastPoints)
         assertEquals(2, s.streak)
     }
 
@@ -97,6 +96,27 @@ class WordVaultStateTest {
         s.next()
         assertEquals(2, s.keys)
         s.guess(s.wrong())
+        s.guess(s.secret)
+        assertTrue(s.lastKeyWon)
+        assertEquals(3, s.keys)
+    }
+
+    @Test
+    fun longWordsAllowFewerGuesses() {
+        assertEquals(listOf(6, 6, 6, 5, 5, 4, 4), WordVaultState.LENGTHS.map(WordVaultState::guessesFor))
+        val s = WordVaultState(small, Random(10))
+        while (s.length < 10) { s.guess(s.secret); s.next() }
+        assertEquals(4, s.guessesLeft)
+        repeat(4) { s.guess("appreciate") }
+        assertEquals(Phase.FAILED, s.phase)
+        assertEquals(2, s.keys)
+        // Three guesses is more than half of four, so no key comes back. Two is quick enough.
+        s.next()
+        repeat(2) { s.guess("appreciate") }
+        s.guess(s.secret)
+        assertFalse(s.lastKeyWon)
+        s.next()
+        s.guess("appreciate")
         s.guess(s.secret)
         assertTrue(s.lastKeyWon)
         assertEquals(3, s.keys)
@@ -145,11 +165,22 @@ class WordVaultStateTest {
     }
 
     @Test
+    fun saveRoundTripsWithTheLongestWord() {
+        val s = WordVaultState(small, Random(9))
+        while (s.length < WordVaultState.LENGTHS.last) { s.guess(s.secret); s.next() }
+        repeat(s.length) { s.type('a') }
+        val t = WordVaultState(small, Random(99))
+        assertTrue(t.loadFromString(s.saveToString()))
+        assertEquals("basketball", t.secret)
+        assertEquals("aaaaaaaaaa", t.input)
+    }
+
+    @Test
     fun bundledWordListsAreUsable() {
         val dir = listOf(File("src/main/assets/words"), File("app/src/main/assets/words")).first { it.isDirectory }
-        val bank = WordBank.fromText(File(dir, "answers.txt").readText(), File(dir, "valid.txt").readText())
+        val bank = WordBank.load { File(dir, it).readText() }
         for (n in WordVaultState.LENGTHS) {
-            assertTrue("few $n-letter answers", bank.answers(n).size > 500)
+            assertTrue("few $n-letter answers", bank.answers(n).size > 400)
             assertTrue(bank.answers(n).all { bank.isWord(it) })
         }
         assertTrue(bank.isWord("crane"))

@@ -17,7 +17,7 @@ object BotScores {
         "BOOMTOWN_15" to 2925,
         "BOOMTOWN_20" to 3766,
         "LUCKY_21" to 8059,
-        "WORD_VAULT" to 10505,
+        "WORD_VAULT" to 13025,
         "WORD_ALCHEMY" to 2325,
         "DODGE" to 110,
     )

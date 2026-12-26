@@ -51,7 +51,8 @@ internal val wordVaultTutorial = listOf(
     TutorialStep(
         "Guess the secret word",
         "Each vault hides a word. Type any real word of the right length and press Enter. You get " +
-            "${WordVaultState.MAX_GUESSES} guesses per vault.",
+            "${WordVaultState.MAX_GUESSES} guesses, but only ${WordVaultState.guessesFor(7)} for 7 and 8 letters and " +
+            "${WordVaultState.guessesFor(9)} for longer words.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
@@ -78,8 +79,8 @@ internal val wordVaultTutorial = listOf(
     },
     TutorialStep(
         "Crack it for points",
-        "Use the clues to work out the word. Fewer guesses and longer words score more, and cracking vaults in a row raises " +
-            "your multiplier up to x3.",
+        "Fewer guesses score more. Words start at ${WordVaultState.LENGTHS.first} letters and grow to " +
+            "${WordVaultState.LENGTHS.last}. Longer words score more too. Crack vaults in a row to raise your multiplier up to x3.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
@@ -90,7 +91,7 @@ internal val wordVaultTutorial = listOf(
     TutorialStep(
         "Look after your keys",
         "Failing a vault costs one of your ${WordVaultState.START_KEYS} keys, and the run ends when they're gone. Crack a vault " +
-            "in 3 guesses or fewer, without hints, to win a key back.",
+            "in half its guesses or fewer, without hints, to win a key back.",
         seconds = 4.5f,
     ) { t ->
         backdrop(Back)
