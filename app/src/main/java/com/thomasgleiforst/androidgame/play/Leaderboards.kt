@@ -21,6 +21,7 @@ object Leaderboards {
         "LUCKY_21" to "CgkIl7z62rkSEAIQCg",
         "WORD_VAULT" to "CgkIl7z62rkSEAIQCw",
         "WORD_ALCHEMY" to "CgkIl7z62rkSEAIQDA",
+        "SNUG" to "", // Not created on Google Play yet.
         "DODGE" to "CgkIl7z62rkSEAIQDQ",
     )
 
