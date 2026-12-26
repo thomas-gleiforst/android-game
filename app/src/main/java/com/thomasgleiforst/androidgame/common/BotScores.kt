@@ -19,6 +19,7 @@ object BotScores {
         "LUCKY_21" to 8059,
         "WORD_VAULT" to 10505,
         "WORD_ALCHEMY" to 2325,
+        "SNUG" to 118350,
         "DODGE" to 110,
     )
 

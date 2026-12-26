@@ -16,6 +16,7 @@ object Tutorials {
         Game.LUCKY_21 -> lucky21Tutorial
         Game.WORD_VAULT -> wordVaultTutorial
         Game.WORD_ALCHEMY -> alchemyTutorial
+        Game.SNUG -> snugTutorial
         Game.DODGE -> dodgeTutorial
     }
 }

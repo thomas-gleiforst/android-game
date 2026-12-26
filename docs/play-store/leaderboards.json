@@ -11,5 +11,6 @@
   {"key": "LUCKY_21", "name": "Lucky 21", "unit": "pts"},
   {"key": "WORD_VAULT", "name": "Word Vault", "unit": "pts"},
   {"key": "WORD_ALCHEMY", "name": "Word Alchemy", "unit": "pts"},
+  {"key": "SNUG", "name": "Snug", "unit": "pts"},
   {"key": "DODGE", "name": "Dodge", "unit": "s"}
 ]
