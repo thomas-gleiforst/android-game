@@ -13,6 +13,7 @@ import com.thomasgleiforst.androidgame.lucky21.Lucky21State
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.ricochet.RicochetState
 import com.thomasgleiforst.androidgame.towers.TowersState
 import com.thomasgleiforst.androidgame.wordvault.WordBank
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState
@@ -34,6 +35,7 @@ class GameSessions(private val context: Context) {
     val cascade get() = get(Game.CASCADE) as CascadeState
     val overflow get() = get(Game.OVERFLOW) as OverflowState
     val lumen get() = get(Game.LUMEN) as LumenState
+    val ricochet get() = get(Game.RICOCHET) as RicochetState
     val boomtown get() = get(Game.BOOMTOWN) as BoomtownState
     val lucky21 get() = get(Game.LUCKY_21) as Lucky21State
     val wordVault get() = get(Game.WORD_VAULT) as WordVaultState
@@ -53,6 +55,7 @@ class GameSessions(private val context: Context) {
             Game.CASCADE -> CascadeState(freshRandom())
             Game.OVERFLOW -> OverflowState(freshRandom())
             Game.LUMEN -> LumenState(freshRandom())
+            Game.RICOCHET -> RicochetState(freshRandom())
             Game.BOOMTOWN -> BoomtownState(freshRandom())
             Game.LUCKY_21 -> Lucky21State(freshRandom())
             Game.WORD_VAULT -> WordVaultState(words, freshRandom())
