@@ -5,8 +5,10 @@ import com.thomasgleiforst.androidgame.alchemy.AlchemyState
 import com.thomasgleiforst.androidgame.alchemy.Move
 import com.thomasgleiforst.androidgame.alchemy.WordGraph
 import com.thomasgleiforst.androidgame.common.KeyValueStore
+import com.thomasgleiforst.androidgame.common.SaveWriter
 import com.thomasgleiforst.androidgame.lucky21.Lucky21State
 import com.thomasgleiforst.androidgame.lucky21.Lucky21State.Outcome
+import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.wordvault.Mark
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 import java.io.File
@@ -62,6 +64,40 @@ class TutorialsTest {
         assertEquals(Outcome.FIVE, Lucky21State.outcome(small))
         assertEquals(Outcome.CLEAR, Lucky21State.outcome(flush))
         assertTrue(Lucky21State.isFlush(flush))
+    }
+
+    /** A Snug game with a picture's board on it and [pieces] in the tray. */
+    private fun snug(board: List<String>, vararg pieces: SnugState.Piece): SnugState {
+        assertTrue(board.size == SnugState.SIZE && board.all { it.length == SnugState.SIZE })
+        val out = SaveWriter().int(1).int(10).int(1).int(0).int(0).int(1)
+        for (line in board) for (ch in line) out.int(if (ch == '.') 0 else ch.digitToInt() * 2)
+        for (i in 0 until SnugState.TRAY) pieces.getOrNull(i).let { if (it == null) out.int(-1) else out.int(it.shape).int(it.dealt).int(it.turns).int(it.gem) }
+        return SnugState().also { assertTrue(it.loadFromString(out.toString())) }
+    }
+
+    @Test
+    fun `snug moves do what the pictures say`() = with(SnugBoards) {
+        for ((move, clearedRow) in listOf(row to 7, gem to 7, comboFirst to 7, comboSecond to 6, crowded to 0)) {
+            val game = snug(move.board, move.piece)
+            assertTrue(game.place(0, move.col, move.row))
+            assertEquals((0 until SnugState.SIZE).map { SnugState.Cell(it, clearedRow) }.toSet(), game.lastClear!!.cells.keys)
+            assertEquals(100, game.lastClear!!.points)
+        }
+        assertEquals(comboSecond.board, comboFirst.board.dropLast(1) + "........")
+        assertTrue(gem.board[gemCell.row][gemCell.col] != '.')
+
+        assertTrue(spin.piece.turned)
+        val spun = snug(spin.board, spin.piece)
+        assertTrue(spun.place(0, spin.col, spin.row))
+        assertEquals(null, spun.lastClear)
+        assertEquals(0, spun.spins)
+
+        // The long bar only fits once the short one has cleared the top row.
+        val full = snug(crowded.board, bar5, bar2)
+        assertFalse((0 until 64).any { full.canPlace(bar5, it % 8, it / 8) })
+        assertTrue(full.place(1, crowded.col, crowded.row))
+        assertTrue(full.place(0, roomy.col, roomy.row))
+        assertEquals(null, full.lastClear)
     }
 
     @Test

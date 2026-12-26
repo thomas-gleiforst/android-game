@@ -36,6 +36,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 > • Lucky 21: a solo card game. Hit exactly 21 in four lanes, chain clears for bigger multipliers and beat the clock.
 > • Word Vault: crack secret words one vault after another. They grow from 4 letters to 10.
 > • Word Alchemy: turn one word into another, one real word at a time.
+> • Snug: fit pieces onto the board to fill rows and columns. Every deal can be placed if you find the order.
 > • Dodge: drag to dodge falling blocks that keep getting faster.
 >
 > MADE FOR QUICK BREAKS

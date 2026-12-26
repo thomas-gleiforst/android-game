@@ -93,6 +93,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Turn one word into another, one real word at a time: change, add or drop a letter, or shuffle them all. Every word costs a drop of elixir, and short, clever chains pour it back.",
         "pts", Color(0xFFB388FF),
     ),
+    SNUG(
+        "Snug",
+        "Fit pieces onto the board to fill rows and columns. Every deal can be placed if you find the order. Clear gems to earn spins, and spend them turning awkward pieces.",
+        "pts", Color(0xFF4FC3F7),
+    ),
     DODGE(
         "Dodge",
         "Drag to dodge falling blocks. They keep getting faster.",
