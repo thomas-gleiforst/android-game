@@ -13,6 +13,7 @@ import com.thomasgleiforst.androidgame.lucky21.Lucky21State
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.towers.TowersState
 import com.thomasgleiforst.androidgame.wordvault.WordBank
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState
@@ -38,6 +39,7 @@ class GameSessions(private val context: Context) {
     val lucky21 get() = get(Game.LUCKY_21) as Lucky21State
     val wordVault get() = get(Game.WORD_VAULT) as WordVaultState
     val alchemy get() = get(Game.WORD_ALCHEMY) as AlchemyState
+    val snug get() = get(Game.SNUG) as SnugState
 
     /** Word lists bundled in the app, read the first time a word game opens. */
     private fun readWords(name: String) = context.assets.open("words/$name").bufferedReader().use { it.readText() }
@@ -57,6 +59,7 @@ class GameSessions(private val context: Context) {
             Game.LUCKY_21 -> Lucky21State(freshRandom())
             Game.WORD_VAULT -> WordVaultState(words, freshRandom())
             Game.WORD_ALCHEMY -> AlchemyState(wordGraph, freshRandom())
+            Game.SNUG -> SnugState(freshRandom())
         }
         prefs.getString(game.name, null)?.let {
             if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")

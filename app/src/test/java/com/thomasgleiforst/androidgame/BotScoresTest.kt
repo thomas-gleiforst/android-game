@@ -16,6 +16,7 @@ import com.thomasgleiforst.androidgame.lucky21.Lucky21State.Outcome
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.towers.TowerType
 import com.thomasgleiforst.androidgame.towers.TowersState
 import com.thomasgleiforst.androidgame.wordvault.Mark
@@ -75,6 +76,7 @@ class BotScoresTest {
             "LUCKY_21" to best("LUCKY_21") { lucky21(it) },
             "WORD_VAULT" to best("WORD_VAULT") { wordVault(it) },
             "WORD_ALCHEMY" to best("WORD_ALCHEMY") { alchemy(it) },
+            "SNUG" to best("SNUG") { snug(it) },
             "DODGE" to best("DODGE") { dodge(it) },
         )
         println("Bot best scores, for BotScores.kt:")
@@ -380,6 +382,47 @@ class BotScoresTest {
                 }
                 else -> s.next()
             }
+        }
+        return s.score
+    }
+
+    /**
+     * Places one piece at a time wherever it leaves the tidiest board, without planning how the
+     * other two will fit. It saves its spins for when nothing fits as dealt.
+     */
+    private fun snug(seed: Int): Int {
+        val s = SnugState(Random(seed))
+        val n = SnugState.SIZE
+        var guard = 0
+        while (!s.isGameOver && guard++ < 20_000) {
+            var bestValue = Int.MIN_VALUE
+            var move = Triple(-1, 0, 0)
+            for ((slot, piece) in s.tray.withIndex()) {
+                if (piece == null) continue
+                for (row in 0 until n) for (col in 0 until n) {
+                    if (!s.canPlace(piece, col, row)) continue
+                    val gone = s.wouldClear(piece, col, row)
+                    val added = piece.cells.map { SnugState.Cell(col + it.col, row + it.row) }.toSet()
+                    fun full(c: Int, r: Int): Boolean {
+                        if (c !in 0 until n || r !in 0 until n) return true
+                        val cell = SnugState.Cell(c, r)
+                        return cell !in gone && (cell in added || s[c, r] != 0)
+                    }
+                    // Fewer edges between filled and empty cells means fewer awkward gaps.
+                    var edges = 0
+                    for (r in 0 until n) for (c in 0 until n) if (!full(c, r)) {
+                        if (full(c - 1, r)) edges++
+                        if (full(c + 1, r)) edges++
+                        if (full(c, r - 1)) edges++
+                        if (full(c, r + 1)) edges++
+                    }
+                    val value = gone.size * 2 - edges + piece.cells.size
+                    if (value > bestValue) { bestValue = value; move = Triple(slot, col, row) }
+                }
+            }
+            if (move.first >= 0) { s.place(move.first, move.second, move.third); continue }
+            // Nothing fits as it lies: turn a piece that would fit another way.
+            s.turn((0 until SnugState.TRAY).first { s.canPlaceAnywhere(it) })
         }
         return s.score
     }
