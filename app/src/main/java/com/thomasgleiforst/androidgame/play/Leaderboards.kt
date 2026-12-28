@@ -15,6 +15,7 @@ object Leaderboards {
         "CASCADE" to "CgkIl7z62rkSEAIQBA",
         "OVERFLOW" to "CgkIl7z62rkSEAIQBQ",
         "LUMEN" to "CgkIl7z62rkSEAIQBg",
+        "RICOCHET" to "",
         "BOOMTOWN_10" to "CgkIl7z62rkSEAIQBw",
         "BOOMTOWN_15" to "CgkIl7z62rkSEAIQCA",
         "BOOMTOWN_20" to "CgkIl7z62rkSEAIQCQ",

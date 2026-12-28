@@ -32,6 +32,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 > • Cascade: falling coloured blocks. Clear rows or groups of six, then watch loose blocks tumble into chain reactions.
 > • Overflow: sort colours into tubes while a pipe keeps dripping. Never let a drip land in a full tube.
 > • Lumen: turn mirrors to steer a laser through every crystal and around the mines.
+> • Ricochet: launch a stream of balls through numbered bricks, with bombs, lasers and angled bricks to bounce off.
 > • Boomtown: buy up a little town against 1 to 3 AI rivals, charge rent and haggle for the lots you need.
 > • Lucky 21: a solo card game. Hit exactly 21 in four lanes, chain clears for bigger multipliers and beat the clock.
 > • Word Vault: crack secret words one vault after another.

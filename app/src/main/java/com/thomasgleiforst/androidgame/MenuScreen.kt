@@ -73,6 +73,11 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
         "Turn mirrors to steer a laser through every crystal, and keep it off the mines. Solve boards fast to win more time, or relax in Zen.",
         "pts", Color(0xFFFFCA28),
     ),
+    RICOCHET(
+        "Ricochet",
+        "Aim a stream of balls and let them bounce through numbered bricks. Collect more balls, set off bombs and lasers, and break the bricks before they reach you.",
+        "pts", Color(0xFFFF8A65),
+    ),
     BOOMTOWN(
         "Boomtown",
         "Buy up a little town against 1 to 3 AI rivals. Charge rent, build up your lots, steer your dice, and haggle for the lots you need. Play 10, 15 or 20 rounds, or endlessly until one player is left.",
