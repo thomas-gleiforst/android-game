@@ -21,6 +21,8 @@ object Leaderboards {
         "BOOMTOWN_20" to "CgkIl7z62rkSEAIQCQ",
         "LUCKY_21" to "CgkIl7z62rkSEAIQCg",
         "WORD_VAULT" to "CgkIl7z62rkSEAIQCw",
+        // Paste its ID here once the leaderboards action has created it, which only works from main.
+        "WORD_VAULT_TIMED" to "",
         "WORD_ALCHEMY" to "CgkIl7z62rkSEAIQDA",
         "SNUG" to "CgkIl7z62rkSEAIQEQ",
         "DODGE" to "CgkIl7z62rkSEAIQDQ",
@@ -29,6 +31,7 @@ object Leaderboards {
     /** The leaderboards that exist on Google Play. */
     val live: Map<String, String> = ids.filterValues { it.isNotEmpty() }
 
-    /** [game]'s leaderboard ID, or null if it has none or several (Boomtown has one per length). */
-    fun idFor(game: Game): String? = live[game.name]
+    /** [game]'s leaderboard ID, or null if it has none or several (one per length in Boomtown, one per mode in Word Vault). */
+    fun idFor(game: Game): String? =
+        live.filterKeys { it == game.name || it.startsWith(game.name + "_") }.values.singleOrNull()
 }

@@ -16,8 +16,8 @@ private val Typed = Color(0xFF6B7686)
 
 /** The words in the pictures. A test checks the game accepts them all. */
 internal object VaultWords {
-    const val SECRET = "lamp"
-    const val GUESS = "mail"
+    const val SECRET = "plant"
+    const val GUESS = "pearl"
 }
 
 private fun color(mark: Mark) = when (mark) {
@@ -32,8 +32,8 @@ private fun Stage.tile(x: Float, y: Float, size: Float, fill: Color = Empty, edg
     if (edge != null) box(x, y, size, size, edge, round = size * 0.11f, outline = size * 0.04f)
 }
 
-/** A row of four letter tiles starting at [x]. Letters past [shown] stay face down. */
-private fun Stage.word(word: String, x: Float, y: Float, size: Float, shown: Float = 4f, typed: Int = 4) {
+/** A row of letter tiles starting at [x]. Letters past [shown] stay face down. */
+private fun Stage.word(word: String, x: Float, y: Float, size: Float, shown: Float = 5f, typed: Int = 5) {
     val marks = WordVaultState.markGuess(word, VaultWords.SECRET)
     word.forEachIndexed { i, c ->
         val left = x + i * (size + 1.5f)
@@ -51,13 +51,12 @@ internal val wordVaultTutorial = listOf(
     TutorialStep(
         "Guess the secret word",
         "Each vault hides a word. Type any real word of the right length and press Enter. You get " +
-            "${WordVaultState.MAX_GUESSES} guesses, but only ${WordVaultState.guessesFor(7)} for 7 and 8 letters and " +
-            "${WordVaultState.guessesFor(9)} for longer words.",
+            "${WordVaultState.MAX_GUESSES} guesses per vault.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
-        word(VaultWords.GUESS, 22.5f, 10f, 12.5f, shown = part(t, 2.2f, 3.2f) * 4f, typed = (t / 0.35f).toInt())
-        repeat(4) { i -> tile(22.5f + i * 14f, 24f, 12.5f) }
+        word(VaultWords.GUESS, 16f, 10f, 12.5f, shown = part(t, 2.2f, 3.2f) * 5f, typed = (t / 0.35f).toInt())
+        repeat(5) { i -> tile(16f + i * 14f, 24f, 12.5f) }
         box(32f, 45f, 36f, 11f, Gold.copy(alpha = 0.85f), round = 1.6f)
         label("Enter", 50f, 50.5f, 5f, Back)
         if (t < 2.6f) finger(62f, 52f, down = t in 1.9f..2.3f)
@@ -69,8 +68,8 @@ internal val wordVaultTutorial = listOf(
         seconds = 4.5f,
     ) { t ->
         backdrop(Back)
-        word(VaultWords.GUESS, 22.5f, 6f, 12.5f)
-        listOf(Triple(Right, "A is in the right place", 0.4f), Triple(Close, "M and L go somewhere else", 1.3f), Triple(Wrong, "There's no I", 2.2f))
+        word(VaultWords.GUESS, 16f, 6f, 12.5f)
+        listOf(Triple(Right, "P and A are in the right place", 0.4f), Triple(Close, "L goes somewhere else", 1.3f), Triple(Wrong, "There's no E or R", 2.2f))
             .forEachIndexed { i, (color, text, at) ->
                 val k = part(t, at, at + 0.4f)
                 box(14f, 26f + i * 10.5f, 7f, 7f, color.fade(k))
@@ -79,19 +78,19 @@ internal val wordVaultTutorial = listOf(
     },
     TutorialStep(
         "Crack it for points",
-        "Fewer guesses score more. Words start at ${WordVaultState.LENGTHS.first} letters and grow to " +
-            "${WordVaultState.LENGTHS.last}. Longer words score more too. Crack vaults in a row to raise your multiplier up to x3.",
+        "Fewer guesses score more. So do longer words, and they grow by a letter every ten vaults. Crack vaults in a row " +
+            "to raise your multiplier up to x3.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
-        word(VaultWords.GUESS, 22.5f, 6f, 12.5f)
-        word(VaultWords.SECRET, 22.5f, 20f, 12.5f, shown = part(t, 1.4f, 2.2f) * 4f, typed = (t / 0.3f).toInt())
-        if (t > 2.3f) label("Cracked! +200", 50f, 46f, 8f, Right)
+        word(VaultWords.GUESS, 16f, 6f, 12.5f)
+        word(VaultWords.SECRET, 16f, 20f, 12.5f, shown = part(t, 1.4f, 2.2f) * 5f, typed = (t / 0.3f).toInt())
+        if (t > 2.3f) label("Cracked! +250", 50f, 46f, 8f, Right)
     },
     TutorialStep(
-        "Look after your keys",
-        "Failing a vault costs one of your ${WordVaultState.START_KEYS} keys, and the run ends when they're gone. Crack a vault " +
-            "in half its guesses or fewer, without hints, to win a key back.",
+        "Zen: look after your keys",
+        "Zen has no clock. Failing a vault costs one of your ${WordVaultState.START_KEYS} keys, and the run ends when they're gone. Crack a vault " +
+            "in 3 guesses or fewer, without hints, to win a key back.",
         seconds = 4.5f,
     ) { t ->
         backdrop(Back)
@@ -104,17 +103,31 @@ internal val wordVaultTutorial = listOf(
         }
     },
     TutorialStep(
+        "Timed: race the clock",
+        "Every vault you crack wins time, and more if you have guesses to spare. You win a little less each vault. The run " +
+            "ends when the clock does. Pick a mode before you type.",
+        seconds = 4.5f,
+    ) { t ->
+        backdrop(Back)
+        val cracked = t > 2f
+        // The start of a run, then the time a quick crack of the first vault wins.
+        val left = (WordVaultState.START_SECONDS - 60 - minOf(t, 2f)).toInt() + if (cracked) WordVaultState.timeBonus(0, 3) else 0
+        label("%d:%02d".format(left / 60, left % 60), 50f, 11f, 11f, Gold)
+        word(VaultWords.SECRET, 16f, 23f, 12.5f, shown = part(t, 1.2f, 2f) * 5f)
+        if (cracked) label("Cracked! +${WordVaultState.timeBonus(0, 3)}s", 50f, 46f, 8f, Right)
+    },
+    TutorialStep(
         "Stuck? Take a hint",
-        "A hint puts one letter in place, but it costs a key and halves what the vault is worth. You can't use one on your " +
-            "last key.",
+        "A hint puts one letter in place, but it halves what the vault is worth. It also costs a key in Zen, or " +
+            "${WordVaultState.HINT_SECONDS} seconds in Timed. You can't use one on your last key.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
         val used = t > 1.4f
-        repeat(4) { i ->
+        repeat(5) { i ->
             val on = used && i == 2
-            tile(22.5f + i * 14f, 6f, 12.5f, edge = if (on) Right else Edge)
-            if (on) label("M", 28.75f + i * 14f, 12.25f, 7f, Right)
+            tile(16f + i * 14f, 6f, 12.5f, edge = if (on) Right else Edge)
+            if (on) label("A", 22.25f + i * 14f, 12.25f, 7f, Right)
         }
         keys(if (used) 2 else 3, 29f)
         box(29f, 43f, 42f, 11f, Color(0xFF2A313B), round = 5.5f)

@@ -105,7 +105,7 @@ class TutorialsTest {
         assertTrue(VaultWords.SECRET in words("answers.txt"))
         assertTrue(VaultWords.GUESS in words("valid.txt"))
         assertEquals(
-            listOf(Mark.PRESENT, Mark.CORRECT, Mark.ABSENT, Mark.PRESENT),
+            listOf(Mark.CORRECT, Mark.ABSENT, Mark.CORRECT, Mark.ABSENT, Mark.PRESENT),
             WordVaultState.markGuess(VaultWords.GUESS, VaultWords.SECRET),
         )
     }

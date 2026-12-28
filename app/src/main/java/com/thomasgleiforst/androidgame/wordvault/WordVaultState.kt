@@ -36,14 +36,19 @@ class WordBank(answers: Collection<String>, valid: Collection<String>) {
 /**
  * Word Vault: crack a run of secret words, one vault at a time.
  *
- * Each vault hides a word and gives up to [MAX_GUESSES] guesses. Every guess colours its letters:
+ * Each vault hides a word and gives [MAX_GUESSES] guesses. Every guess colours its letters:
  * right letter in the right spot, right letter in the wrong spot, or not in the word.
- * Words start at 4 letters and keep growing to 10 (see [lengthFor]). Each guess
- * at a long word gives away more letters, so the longer ones allow fewer guesses (see [guessesFor]). Cracking a vault scores more for
- * fewer guesses, longer words and a streak of cracks in a row. Failing one costs a key, and
- * the run ends when the last key is gone. Cracking a vault in half its guesses or fewer wins
- * a key back. Hints reveal one letter, but each one costs a key and halves what the vault is worth,
- * and a hinted vault can't win a key back. The last key can't be spent on a hint.
+ * Words start at 5 letters and grow by one every ten vaults, up to 10 (see [lengthFor]).
+ * Cracking a vault scores more for fewer guesses, longer words and a streak of cracks in a row.
+ * Hints reveal one letter and halve what the vault is worth.
+ *
+ * There are two modes, picked before the first letter:
+ * - Zen has no clock. Failing a vault costs a key, and the run ends when the last key is gone.
+ *   Cracking a vault in 3 guesses or fewer wins a key back. A hint costs a key too, and a hinted
+ *   vault can't win one back. The last key can't be spent on a hint.
+ * - Timed has a clock instead of keys. Cracking a vault wins time, more with guesses to spare and
+ *   a little less each vault (see [timeBonus]). A failed vault wins none, and a hint costs
+ *   [HINT_SECONDS]. The clock only runs while you're working on a vault, and the run ends when it's out.
  */
 class WordVaultState(
     private val bank: WordBank,
@@ -73,16 +78,26 @@ class WordVaultState(
     /** Bumped when a guess is refused, so the screen can shake the row. */
     var rejectCount = 0; private set
 
+    /** Plays against the clock instead of with keys. Can only be changed before the first letter. */
+    var timed = false
+        set(value) { if (!started) field = value }
+    /** Seconds left in a timed run. */
+    var timeLeft = START_SECONDS; private set
+    /** Seconds the last crack won, in a timed run. */
+    var lastBonus = 0; private set
+    /** True from the first letter typed, which also starts the clock. */
+    var started = false; private set
+
+    /** Zen has no clock, so there's nothing to pause. */
     override var paused = false
+        set(value) { field = value && timed }
 
     init { newVault() }
 
     val length get() = secret.length
-    /** How many guesses this vault allows. */
-    val maxGuesses get() = guessesFor(length)
-    val guessesLeft get() = maxGuesses - guesses.size
+    val guessesLeft get() = MAX_GUESSES - guesses.size
     override val isGameOver get() = phase == Phase.OVER
-    override val hasProgress get() = vault > 0 || guesses.isNotEmpty() || hinted.isNotEmpty()
+    override val hasProgress get() = vault > 0 || guesses.isNotEmpty() || hinted.isNotEmpty() || (timed && started)
 
     /** The multiplier the next crack will score with. */
     val multiplier get() = 1f + 0.5f * minOf(streak, 4)
@@ -91,6 +106,7 @@ class WordVaultState(
         phase = Phase.PLAYING
         score = 0; keys = START_KEYS; streak = 0; cracked = 0; vault = 0
         lastPoints = 0; lastKeyWon = false; paused = false
+        started = false; timeLeft = START_SECONDS; lastBonus = 0
         newVault()
     }
 
@@ -105,10 +121,23 @@ class WordVaultState(
         return if (words.isEmpty()) "word".take(length).padEnd(length, 's') else words[random.nextInt(words.size)]
     }
 
+    /** Runs the clock of a timed run. It stops between vaults and starts with the first letter. */
+    fun update(dt: Float) {
+        if (!timed || !started || paused || phase != Phase.PLAYING) return
+        timeLeft -= dt
+        if (timeLeft <= 0f) {
+            timeLeft = 0f
+            streak = 0
+            message = null
+            phase = Phase.OVER
+        }
+    }
+
     /** Adds a letter to the current guess. */
     fun type(c: Char) {
         if (phase != Phase.PLAYING) return
         message = null
+        started = true
         if (input.length < length) input += c.lowercaseChar()
     }
 
@@ -127,7 +156,7 @@ class WordVaultState(
         input = ""
         message = null
         if (guesses.last() == secret) crack()
-        else if (guesses.size >= maxGuesses) fail()
+        else if (guesses.size >= MAX_GUESSES) fail()
         return true
     }
 
@@ -153,15 +182,20 @@ class WordVaultState(
         score += points
         cracked++
         streak++
-        lastKeyWon = guesses.size <= maxGuesses / 2 && keys < START_KEYS && hinted.isEmpty()
+        lastKeyWon = !timed && guesses.size <= 3 && keys < START_KEYS && hinted.isEmpty()
         if (lastKeyWon) keys++
+        if (timed) {
+            lastBonus = timeBonus(vault, guessesLeft)
+            timeLeft += lastBonus
+        }
         phase = Phase.CRACKED
     }
 
     private fun fail() {
         streak = 0
-        keys--
+        if (!timed) keys--
         lastPoints = 0
+        lastBonus = 0
         lastKeyWon = false
         phase = if (keys <= 0) Phase.OVER else Phase.FAILED
     }
@@ -173,18 +207,22 @@ class WordVaultState(
         newVault()
     }
 
+    /** Whether there's a key, or enough time, to pay for a hint. */
+    private val canPayHint get() = if (timed) timeLeft > HINT_SECONDS else keys > 1
+
     /** Whether a hint can be taken now. Always leaves at least one letter to find, and the last key. */
-    val canHint get() = phase == Phase.PLAYING && keys > 1 && hinted.size < length - 1 && unknownPositions().isNotEmpty()
+    val canHint get() = phase == Phase.PLAYING && canPayHint && hinted.size < length - 1 && unknownPositions().isNotEmpty()
 
-    /** True while playing on the last key, when hints are off. */
-    val hintBlockedByKeys get() = phase == Phase.PLAYING && keys <= 1
+    /** True while playing on the last key, or the last seconds, when hints are off. */
+    val hintTooDear get() = phase == Phase.PLAYING && !canPayHint
 
-    /** Reveals one letter that no guess has placed yet. Costs a key and halves this vault's points. */
+    /** Reveals one letter that no guess has placed yet. Costs a key, or time, and halves this vault's points. */
     fun hint() {
         if (!canHint) return
         val pos = unknownPositions().let { it[random.nextInt(it.size)] }
         hinted += pos
-        keys--
+        started = true
+        if (timed) timeLeft -= HINT_SECONDS else keys--
         message = null
     }
 
@@ -216,10 +254,12 @@ class WordVaultState(
         out.int(guesses.size); guesses.forEach { writeWord(out, it) }
         writeWord(out, input)
         out.int(hinted.size); hinted.forEach { out.int(it) }
+        out.bool(timed); out.float(timeLeft); out.int(lastBonus); out.bool(started)
     }
 
     override fun load(input: SaveReader) {
-        check(input.int() == SAVE_VERSION) { "Old save" }
+        val version = input.int()
+        check(version in 1..SAVE_VERSION) { "Unknown save" }
         val phase = Phase.entries[input.int()]
         val score = input.int(); val keys = input.int(); val streak = input.int()
         val cracked = input.int(); val vault = input.int(); val lastPoints = input.int(); val lastKeyWon = input.bool()
@@ -228,8 +268,16 @@ class WordVaultState(
         val guesses = List(input.int()) { readWord(input) }
         val typed = readWord(input)
         val hinted = List(input.int()) { input.int() }
-        check(guesses.size <= guessesFor(secret.length) && guesses.all { it.length == secret.length })
+        check(guesses.size <= MAX_GUESSES && guesses.all { it.length == secret.length })
         check(typed.length <= secret.length && hinted.all { it in secret.indices })
+        // Version 1 was from before the timed mode.
+        val timed = version >= 2 && input.bool()
+        val timeLeft = if (version >= 2) input.float() else START_SECONDS
+        val lastBonus = if (version >= 2) input.int() else 0
+        val started = if (version >= 2) input.bool() else true
+        this.started = false
+        this.timed = timed
+        this.started = started; this.timeLeft = timeLeft; this.lastBonus = lastBonus
         this.phase = phase; this.score = score; this.keys = keys; this.streak = streak
         this.cracked = cracked; this.vault = vault; this.lastPoints = lastPoints; this.lastKeyWon = lastKeyWon
         this.secret = secret
@@ -254,25 +302,19 @@ class WordVaultState(
         const val MAX_GUESSES = 6
         const val START_KEYS = 3
         val LENGTHS = 4..10
-        private const val SAVE_VERSION = 1
+        private const val SAVE_VERSION = 2
+        /** Where the timed mode keeps its best score. Zen keeps the game's own, from before there were modes. */
+        const val TIMED_BEST_KEY = "WORD_VAULT_TIMED"
+        /** Seconds on the clock at the start of a timed run. */
+        const val START_SECONDS = 180f
+        /** Seconds a hint costs in a timed run. */
+        const val HINT_SECONDS = 15
 
-        /** Letters in the word of a 0-based [vault]: a quick warm-up, then a longer word every few vaults. */
-        fun lengthFor(vault: Int) = when {
-            vault < 1 -> 4
-            vault < 3 -> 5
-            vault < 7 -> 6
-            vault < 10 -> 7
-            vault < 13 -> 8
-            vault < 16 -> 9
-            else -> 10
-        }
+        /** Letters in the word of a 0-based [vault]: 5 to start, then one more every ten vaults. */
+        fun lengthFor(vault: Int) = minOf(5 + vault / 10, LENGTHS.last)
 
-        /** Guesses allowed for a word of [length] letters. */
-        fun guessesFor(length: Int) = when {
-            length <= 6 -> MAX_GUESSES
-            length <= 8 -> 5
-            else -> 4
-        }
+        /** Seconds won by cracking a 0-based [vault]. It shrinks as the run goes on, so the clock wins in the end. */
+        fun timeBonus(vault: Int, guessesLeft: Int) = maxOf(15, 50 - vault) + 5 * guessesLeft
 
         /** Marks [guess] against [secret]: exact matches first, then other letters left over. */
         fun markGuess(guess: String, secret: String): List<Mark> {

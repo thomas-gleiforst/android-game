@@ -7,6 +7,7 @@ import com.thomasgleiforst.androidgame.common.ScoreEntry
 import com.thomasgleiforst.androidgame.common.ScoreText
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.HillMap
+import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 
 /** Collects every game's best scores, including the extra ones some games keep. */
 class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
@@ -30,6 +31,10 @@ class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
         Game.LUMEN -> {
             val solved = scores.best(LUMEN_ZEN_KEY)
             if (solved > 0) listOf("Zen: $solved boards solved") else emptyList()
+        }
+        Game.WORD_VAULT -> {
+            val timed = scores.best(WordVaultState.TIMED_BEST_KEY)
+            if (timed > 0) listOf("Timed: ${ScoreText.value(timed, game.scoreLabel)}") else emptyList()
         }
         Game.BOOMTOWN -> {
             val perLength = BoomtownState.ROUND_CHOICES.filter { scores.best(BoomtownState.bestKey(it)) > 0 }

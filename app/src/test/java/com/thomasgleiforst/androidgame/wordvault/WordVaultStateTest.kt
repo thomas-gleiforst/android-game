@@ -15,7 +15,7 @@ import kotlin.random.Random
 class WordVaultStateTest {
     private val small = WordBank(
         answers = listOf("lamp", "cold", "stone", "crane", "planet", "garden", "kitchen", "mountain", "adventure", "basketball"),
-        valid = listOf("lamb", "cart", "stony", "abcd", "appreciate"),
+        valid = listOf("lamb", "cart", "stony", "abcd"),
     )
 
     private fun WordVaultState.guess(word: String): Boolean {
@@ -41,22 +41,22 @@ class WordVaultStateTest {
     fun wordsKeepGettingLonger() {
         val s = WordVaultState(small, Random(1))
         val lengths = mutableListOf<Int>()
-        repeat(20) {
+        repeat(62) {
             lengths += s.length
             assertTrue(s.guess(s.secret))
             s.next()
         }
-        assertEquals(listOf(4, 5, 5, 6, 6, 6, 6, 7, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 10), lengths)
+        assertEquals(List(62) { minOf(5 + it / 10, 10) }, lengths)
     }
 
     @Test
     fun rejectsWrongLengthAndUnknownWordsWithoutUsingAGuess() {
         val s = WordVaultState(small, Random(2))
-        assertFalse(s.guess("lam"))
-        assertFalse(s.guess("zzzz"))
+        assertFalse(s.guess("ston"))
+        assertFalse(s.guess("zzzzz"))
         assertEquals(0, s.guesses.size)
         assertEquals(2, s.rejectCount)
-        assertTrue(s.guess("abcd"))
+        assertTrue(s.guess("stony"))
         assertEquals(1, s.guesses.size)
     }
 
@@ -65,7 +65,7 @@ class WordVaultStateTest {
         val s = WordVaultState(small, Random(3))
         s.guess(s.secret)
         assertEquals(Phase.CRACKED, s.phase)
-        assertEquals(6 * 4 * 10, s.lastPoints)
+        assertEquals(6 * 5 * 10, s.lastPoints)
         s.next()
         s.guess(s.secret)
         assertEquals((6 * 5 * 10 * 1.5f).toInt(), s.lastPoints)
@@ -101,42 +101,96 @@ class WordVaultStateTest {
         assertEquals(3, s.keys)
     }
 
+    /** A timed run with the clock already going. */
+    private fun timed(seed: Int) = WordVaultState(small, Random(seed)).apply { timed = true; type('a'); backspace() }
+
     @Test
-    fun longWordsAllowFewerGuesses() {
-        assertEquals(listOf(6, 6, 6, 5, 5, 4, 4), WordVaultState.LENGTHS.map(WordVaultState::guessesFor))
-        val s = WordVaultState(small, Random(10))
-        while (s.length < 10) { s.guess(s.secret); s.next() }
-        assertEquals(4, s.guessesLeft)
-        repeat(4) { s.guess("appreciate") }
-        assertEquals(Phase.FAILED, s.phase)
-        assertEquals(2, s.keys)
-        // Three guesses is more than half of four, so no key comes back. Two is quick enough.
-        s.next()
-        repeat(2) { s.guess("appreciate") }
+    fun theClockStartsWithTheFirstLetterAndStopsBetweenVaults() {
+        val s = WordVaultState(small, Random(20))
+        s.timed = true
+        s.update(10f)
+        assertEquals(WordVaultState.START_SECONDS, s.timeLeft)
+        assertFalse(s.hasProgress)
+        s.type('a')
+        s.update(10f)
+        assertEquals(WordVaultState.START_SECONDS - 10, s.timeLeft)
+        assertTrue(s.hasProgress)
+        s.timed = false // Can't switch once started.
+        assertTrue(s.timed)
+        s.paused = true
+        s.update(10f)
+        s.paused = false
         s.guess(s.secret)
-        assertFalse(s.lastKeyWon)
-        s.next()
-        s.guess("appreciate")
-        s.guess(s.secret)
-        assertTrue(s.lastKeyWon)
+        s.update(10f)
+        // 50 seconds for the first vault and 5 for each of the 5 guesses to spare.
+        assertEquals(75, s.lastBonus)
+        assertEquals(WordVaultState.START_SECONDS - 10 + 75, s.timeLeft)
+    }
+
+    @Test
+    fun timedRunsHaveNoKeysAndEndWithTheClock() {
+        val s = timed(21)
+        repeat(5) {
+            repeat(WordVaultState.MAX_GUESSES) { s.guess(s.wrong()) }
+            assertEquals(Phase.FAILED, s.phase)
+            s.next()
+        }
+        assertEquals(WordVaultState.START_SECONDS, s.timeLeft)
+        s.hint()
+        assertEquals(WordVaultState.START_SECONDS - WordVaultState.HINT_SECONDS, s.timeLeft)
         assertEquals(3, s.keys)
+        s.update(s.timeLeft - 5)
+        assertFalse(s.canHint)
+        assertTrue(s.hintTooDear)
+        s.update(6f)
+        assertTrue(s.isGameOver)
+        s.reset()
+        assertTrue(s.timed) // The mode sticks for the next run.
+        assertEquals(WordVaultState.START_SECONDS, s.timeLeft)
+    }
+
+    @Test
+    fun timeBonusShrinks() {
+        assertEquals(50, WordVaultState.timeBonus(0, 0))
+        assertEquals(40, WordVaultState.timeBonus(20, 2))
+        assertEquals(15, WordVaultState.timeBonus(60, 0))
+    }
+
+    @Test
+    fun timedSavesRoundTripAndOldSavesAreZen() {
+        val s = timed(22)
+        s.guess(s.secret); s.next()
+        s.type('c')
+        s.update(12.5f)
+        val t = WordVaultState(small, Random(99))
+        assertTrue(t.loadFromString(s.saveToString()))
+        assertTrue(t.timed)
+        assertEquals(s.timeLeft, t.timeLeft)
+        assertEquals(s.saveToString(), t.saveToString())
+        // Version 1: vault 2, still guessing "lamp", from when the first words had 4 letters.
+        assertTrue(t.loadFromString("1 0 240 3 1 1 1 240 0 4 11 0 12 15 0 0 0"))
+        assertFalse(t.timed)
+        assertEquals("lamp", t.secret)
+        assertEquals(240, t.score)
+        t.timed = true
+        assertFalse(t.timed)
     }
 
     @Test
     fun hintsRevealLettersCostKeysAndHalvePoints() {
         val s = WordVaultState(small, Random(6))
-        assertEquals(6 * 4 * 10, s.pointsIfCrackedNext())
-        assertEquals(6 * 4 * 10 / 2, s.pointsIfCrackedNext(hints = 1))
+        assertEquals(6 * 5 * 10, s.pointsIfCrackedNext())
+        assertEquals(6 * 5 * 10 / 2, s.pointsIfCrackedNext(hints = 1))
         s.hint()
         assertEquals(2, s.keys)
-        assertEquals(6 * 4 * 10 / 2, s.pointsIfCrackedNext())
+        assertEquals(6 * 5 * 10 / 2, s.pointsIfCrackedNext())
         assertEquals(1, s.hinted.size)
         assertEquals(CORRECT, s.keyMarks()[s.secret[s.hinted.first()]])
         s.hint()
         assertEquals(1, s.keys)
         // The last key can't be spent on a hint.
         assertFalse(s.canHint)
-        assertTrue(s.hintBlockedByKeys)
+        assertTrue(s.hintTooDear)
         s.hint()
         assertEquals(2, s.hinted.size)
         assertEquals(1, s.keys)
@@ -144,7 +198,7 @@ class WordVaultStateTest {
         s.guess(s.secret)
         assertFalse(s.lastKeyWon)
         assertEquals(1, s.keys)
-        assertEquals(6 * 4 * 10 / 4, s.lastPoints)
+        assertEquals(6 * 5 * 10 / 4, s.lastPoints)
     }
 
     @Test

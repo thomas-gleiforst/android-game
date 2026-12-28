@@ -35,7 +35,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 > • Ricochet: launch a stream of balls through numbered bricks, with bombs, lasers and angled bricks to bounce off.
 > • Boomtown: buy up a little town against 1 to 3 AI rivals, charge rent and haggle for the lots you need.
 > • Lucky 21: a solo card game. Hit exactly 21 in four lanes, chain clears for bigger multipliers and beat the clock.
-> • Word Vault: crack secret words one vault after another. They grow from 4 letters to 10.
+> • Word Vault: crack secret words one vault after another. They grow as you go, with no clock in Zen or against it in Timed.
 > • Word Alchemy: turn one word into another, one real word at a time.
 > • Snug: fit pieces onto the board to fill rows and columns. Every deal can be placed if you find the order.
 > • Dodge: drag to dodge falling blocks that keep getting faster.

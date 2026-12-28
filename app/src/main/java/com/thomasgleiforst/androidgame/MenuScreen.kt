@@ -41,6 +41,7 @@ import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.play.Leaderboards
+import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 
 enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
     HILL_RIDER(
@@ -90,7 +91,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
     WORD_VAULT(
         "Word Vault",
-        "Crack secret words one vault after another, from 4 letters up to 10. Coloured letters show what's right and what's close. Fewer guesses and longer streaks score more; fail a vault and you lose a key.",
+        "Crack secret words one vault after another. They grow a letter every ten vaults. Coloured letters show what's right and what's close. Take your time in Zen, or race the clock in Timed.",
         "pts", Color(0xFFE0B354),
     ),
     WORD_ALCHEMY(
@@ -216,6 +217,15 @@ fun MenuScreen(
                             if (perLength.isNotEmpty()) Text(perLength, color = Color(0xFF90A4AE), fontSize = 13.sp)
                             val wins = scores.best(BoomtownState.WINS_KEY)
                             if (wins > 0) Text("Wins: $wins", color = Color(0xFF90A4AE), fontSize = 13.sp)
+                        }
+                        if (game == Game.WORD_VAULT) {
+                            val key = WordVaultState.TIMED_BEST_KEY
+                            val timed = scores.best(key)
+                            val best = if (timed > 0) "Timed best: $timed ${game.scoreLabel}  ·  " else "Timed  ·  "
+                            Text(
+                                best + BotScores.menuLine(key, timed, game.scoreLabel),
+                                color = if (BotScores.beaten(key, timed)) Color(0xFFA5D6A7) else Color(0xFF90A4AE), fontSize = 13.sp,
+                            )
                         }
                         if (game == Game.LUMEN) {
                             val solved = scores.best(LumenState.ZEN_SOLVED_KEY)
