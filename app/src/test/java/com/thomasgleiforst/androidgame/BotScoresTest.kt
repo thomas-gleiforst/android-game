@@ -16,6 +16,8 @@ import com.thomasgleiforst.androidgame.lucky21.Lucky21State.Outcome
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.ricochet.RicochetState
+import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.towers.TowerType
 import com.thomasgleiforst.androidgame.towers.TowersState
 import com.thomasgleiforst.androidgame.wordvault.Mark
@@ -28,8 +30,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.sin
 import kotlin.random.Random
 
 /**
@@ -69,12 +74,14 @@ class BotScoresTest {
             "CASCADE" to best("CASCADE") { cascade(it) },
             "OVERFLOW" to best("OVERFLOW") { overflow(it) },
             "LUMEN" to best("LUMEN") { lumen(it) },
+            "RICOCHET" to best("RICOCHET") { ricochet(it) },
             "BOOMTOWN_10" to best("BOOMTOWN_10") { boomtown(it, 10) },
             "BOOMTOWN_15" to best("BOOMTOWN_15") { boomtown(it, 15) },
             "BOOMTOWN_20" to best("BOOMTOWN_20") { boomtown(it, 20) },
             "LUCKY_21" to best("LUCKY_21") { lucky21(it) },
             "WORD_VAULT" to best("WORD_VAULT") { wordVault(it) },
             "WORD_ALCHEMY" to best("WORD_ALCHEMY") { alchemy(it) },
+            "SNUG" to best("SNUG") { snug(it) },
             "DODGE" to best("DODGE") { dodge(it) },
         )
         println("Bot best scores, for BotScores.kt:")
@@ -291,6 +298,42 @@ class BotScoresTest {
         return null
     }
 
+    /**
+     * Thinks through a dozen shots like a person: it follows only the first few balls for a couple
+     * of seconds, likes hits on low bricks best, and its finger is never quite where it wants.
+     */
+    private fun ricochet(seed: Int): Int {
+        val s = RicochetState(Random(seed))
+        val hand = Random(seed + 57)
+        while (!s.isGameOver && s.turn < 500) {
+            fun danger(g: RicochetState) = (0 until RicochetState.ROWS).sumOf { r ->
+                (0 until RicochetState.COLS).sumOf { c -> (g[c, r]?.hp ?: 0) * (1.0 + r * r / 8.0) }
+            }
+            fun shoot(g: RicochetState, angle: Double) =
+                g.launch(g.launchX + (cos(angle) * 5).toFloat(), RicochetState.LAUNCH_Y - (sin(angle) * 5).toFloat())
+            val angle = (0 until 12).map { 0.2 + (it + hand.nextDouble()) * (PI - 0.4) / 12 }.minBy { a ->
+                val copy = s.copyInto(RicochetState(Random(0)))
+                copy.setBalls(minOf(s.ballCount, 8))
+                shoot(copy, a)
+                var t = 0f
+                var left = 0.0
+                var gained = 0
+                // Stops just before the volley ends, as the rows move down then.
+                while (copy.flying && t < 2.5f) {
+                    left = danger(copy)
+                    gained = copy.gained
+                    copy.update(0.05f)
+                    t += 0.05f
+                }
+                // An extra ball is worth a detour.
+                left - gained * s.turn * 2.0
+            }
+            shoot(s, angle + (hand.nextDouble() - 0.5) * 0.06)
+            while (s.flying) s.update(0.05f)
+        }
+        return s.score
+    }
+
     /** You play your turns the way the AI rivals do, against three of them. */
     private fun boomtown(seed: Int, rounds: Int): Int {
         val game = BoomtownState(Random(9_000 + seed)).apply { setRivals(3); setRounds(rounds); start() }
@@ -380,6 +423,47 @@ class BotScoresTest {
                 }
                 else -> s.next()
             }
+        }
+        return s.score
+    }
+
+    /**
+     * Places one piece at a time wherever it leaves the tidiest board, without planning how the
+     * other two will fit. It saves its spins for when nothing fits as dealt.
+     */
+    private fun snug(seed: Int): Int {
+        val s = SnugState(Random(seed))
+        val n = SnugState.SIZE
+        var guard = 0
+        while (!s.isGameOver && guard++ < 20_000) {
+            var bestValue = Int.MIN_VALUE
+            var move = Triple(-1, 0, 0)
+            for ((slot, piece) in s.tray.withIndex()) {
+                if (piece == null) continue
+                for (row in 0 until n) for (col in 0 until n) {
+                    if (!s.canPlace(piece, col, row)) continue
+                    val gone = s.wouldClear(piece, col, row)
+                    val added = piece.cells.map { SnugState.Cell(col + it.col, row + it.row) }.toSet()
+                    fun full(c: Int, r: Int): Boolean {
+                        if (c !in 0 until n || r !in 0 until n) return true
+                        val cell = SnugState.Cell(c, r)
+                        return cell !in gone && (cell in added || s[c, r] != 0)
+                    }
+                    // Fewer edges between filled and empty cells means fewer awkward gaps.
+                    var edges = 0
+                    for (r in 0 until n) for (c in 0 until n) if (!full(c, r)) {
+                        if (full(c - 1, r)) edges++
+                        if (full(c + 1, r)) edges++
+                        if (full(c, r - 1)) edges++
+                        if (full(c, r + 1)) edges++
+                    }
+                    val value = gone.size * 2 - edges + piece.cells.size
+                    if (value > bestValue) { bestValue = value; move = Triple(slot, col, row) }
+                }
+            }
+            if (move.first >= 0) { s.place(move.first, move.second, move.third); continue }
+            // Nothing fits as it lies: turn a piece that would fit another way.
+            s.turn((0 until SnugState.TRAY).first { s.canPlaceAnywhere(it) })
         }
         return s.score
     }

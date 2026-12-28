@@ -15,12 +15,14 @@ object Leaderboards {
         "CASCADE" to "CgkIl7z62rkSEAIQBA",
         "OVERFLOW" to "CgkIl7z62rkSEAIQBQ",
         "LUMEN" to "CgkIl7z62rkSEAIQBg",
+        "RICOCHET" to "CgkIl7z62rkSEAIQEA",
         "BOOMTOWN_10" to "CgkIl7z62rkSEAIQBw",
         "BOOMTOWN_15" to "CgkIl7z62rkSEAIQCA",
         "BOOMTOWN_20" to "CgkIl7z62rkSEAIQCQ",
         "LUCKY_21" to "CgkIl7z62rkSEAIQCg",
         "WORD_VAULT" to "CgkIl7z62rkSEAIQCw",
         "WORD_ALCHEMY" to "CgkIl7z62rkSEAIQDA",
+        "SNUG" to "CgkIl7z62rkSEAIQEQ",
         "DODGE" to "CgkIl7z62rkSEAIQDQ",
     )
 
