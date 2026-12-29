@@ -39,7 +39,7 @@ class WordVaultStateTest {
 
     @Test
     fun wordsKeepGettingLonger() {
-        val s = WordVaultState(small, Random(1))
+        val s = zen(1)
         val lengths = mutableListOf<Int>()
         repeat(62) {
             lengths += s.length
@@ -51,7 +51,7 @@ class WordVaultStateTest {
 
     @Test
     fun rejectsWrongLengthAndUnknownWordsWithoutUsingAGuess() {
-        val s = WordVaultState(small, Random(2))
+        val s = zen(2)
         assertFalse(s.guess("ston"))
         assertFalse(s.guess("zzzzz"))
         assertEquals(0, s.guesses.size)
@@ -62,7 +62,7 @@ class WordVaultStateTest {
 
     @Test
     fun crackingScoresMoreForFewerGuessesAndStreaks() {
-        val s = WordVaultState(small, Random(3))
+        val s = zen(3)
         s.guess(s.secret)
         assertEquals(Phase.CRACKED, s.phase)
         assertEquals(6 * 5 * 10, s.lastPoints)
@@ -74,7 +74,7 @@ class WordVaultStateTest {
 
     @Test
     fun failingCostsAKeyAndThreeFailsEndTheRun() {
-        val s = WordVaultState(small, Random(4))
+        val s = zen(4)
         repeat(3) { round ->
             repeat(WordVaultState.MAX_GUESSES) { s.guess(s.wrong()) }
             assertEquals(2 - round, s.keys)
@@ -91,7 +91,7 @@ class WordVaultStateTest {
 
     @Test
     fun quickCrackWinsBackAKey() {
-        val s = WordVaultState(small, Random(5))
+        val s = zen(5)
         repeat(WordVaultState.MAX_GUESSES) { s.guess(s.wrong()) }
         s.next()
         assertEquals(2, s.keys)
@@ -101,13 +101,15 @@ class WordVaultStateTest {
         assertEquals(3, s.keys)
     }
 
+    private fun zen(seed: Int) = WordVaultState(small, Random(seed)).apply { timed = false }
+
     /** A timed run with the clock already going. */
     private fun timed(seed: Int) = WordVaultState(small, Random(seed)).apply { timed = true; type('a'); backspace() }
 
     @Test
     fun theClockStartsWithTheFirstLetterAndStopsBetweenVaults() {
         val s = WordVaultState(small, Random(20))
-        s.timed = true
+        assertTrue(s.timed) // Timed is the default.
         s.update(10f)
         assertEquals(WordVaultState.START_SECONDS, s.timeLeft)
         assertFalse(s.hasProgress)
@@ -125,6 +127,59 @@ class WordVaultStateTest {
         // 50 seconds for the first vault and 5 for each of the 5 guesses to spare.
         assertEquals(75, s.lastBonus)
         assertEquals(WordVaultState.START_SECONDS - 10 + 75, s.timeLeft)
+    }
+
+    @Test
+    fun nothingCanBePlayedWhilePaused() {
+        val s = timed(23)
+        s.type('s')
+        s.paused = true
+        s.type('t'); s.backspace(); s.select(0)
+        assertFalse(s.enter())
+        assertFalse(s.canHint)
+        assertEquals("s", s.input)
+        assertEquals(-1, s.selected)
+        assertEquals(0, s.rejectCount)
+    }
+
+    @Test
+    fun aTypedLetterCanBeChangedOnItsOwn() {
+        val s = zen(24)
+        "stome".forEach { s.type(it) }
+        s.select(3)
+        s.type('n')
+        assertEquals("stone", s.input)
+        assertEquals(-1, s.selected)
+        // Tapping it again lets go, and places with no letter yet can't be picked.
+        s.select(1); s.select(1); s.select(7)
+        assertEquals(-1, s.selected)
+        // Taking a letter out leaves a gap.
+        s.select(1)
+        s.backspace()
+        assertEquals("s_one", s.input)
+        assertFalse(s.enter())
+        // It stays picked, so the next letter goes there.
+        s.type('t')
+        assertEquals("stone", s.input)
+        s.select(4)
+        s.backspace()
+        assertEquals("ston", s.input)
+        s.type('e')
+        assertTrue(s.enter())
+        assertEquals(listOf("stone"), s.guesses)
+    }
+
+    @Test
+    fun gapsAreSaved() {
+        val s = zen(26)
+        "crane".forEach { s.type(it) }
+        s.select(2)
+        s.backspace()
+        val t = zen(27)
+        assertTrue(t.loadFromString(s.saveToString()))
+        assertEquals("cr_ne", t.input)
+        t.type('a')
+        assertEquals("crane", t.input)
     }
 
     @Test
@@ -178,7 +233,7 @@ class WordVaultStateTest {
 
     @Test
     fun hintsRevealLettersCostKeysAndHalvePoints() {
-        val s = WordVaultState(small, Random(6))
+        val s = zen(6)
         assertEquals(6 * 5 * 10, s.pointsIfCrackedNext())
         assertEquals(6 * 5 * 10 / 2, s.pointsIfCrackedNext(hints = 1))
         s.hint()
@@ -203,7 +258,7 @@ class WordVaultStateTest {
 
     @Test
     fun saveRoundTrips() {
-        val s = WordVaultState(small, Random(7))
+        val s = zen(7)
         s.guess(s.secret); s.next()
         s.guess(s.wrong())
         s.hint()
@@ -220,7 +275,7 @@ class WordVaultStateTest {
 
     @Test
     fun saveRoundTripsWithTheLongestWord() {
-        val s = WordVaultState(small, Random(9))
+        val s = zen(9)
         while (s.length < WordVaultState.LENGTHS.last) { s.guess(s.secret); s.next() }
         repeat(s.length) { s.type('a') }
         val t = WordVaultState(small, Random(99))
@@ -240,7 +295,7 @@ class WordVaultStateTest {
         assertTrue(bank.isWord("crane"))
         assertFalse(bank.isWord("xqzt"))
         // A bot that guesses blindly still finishes a run.
-        val s = WordVaultState(bank, Random(8))
+        val s = WordVaultState(bank, Random(8)).apply { timed = false }
         var vaults = 0
         while (!s.isGameOver && vaults < 50) {
             val pool = bank.answers(s.length)

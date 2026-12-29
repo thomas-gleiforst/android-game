@@ -102,10 +102,13 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
         tick++
     }
 
+    // Read here, not only in the content below, so the effects start as soon as something happens.
+    // Otherwise a guess waited to turn over until this redrew for another reason, such as a hint.
+    check(tick >= 0)
     LaunchedEffect(state.guesses.size, state.vault) {
         if (state.guesses.size > revealedRows) {
-            revealedRows = state.guesses.size
             reveal.snapTo(0f)
+            revealedRows = state.guesses.size
             reveal.animateTo(1f, tween((FLIP_MS * state.length).coerceAtMost(MAX_ROW_FLIP_MS)))
         } else {
             revealedRows = state.guesses.size
@@ -125,7 +128,9 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
         if (!state.isGameOver) best = scores.submit(state.scoreKey, state.score)
         act { state.reset() }
     }
-    val animating = reveal.value < 1f
+    // From the moment a guess is in, so its colours never flash up before it turns over.
+    val revealed = if (state.guesses.size > revealedRows) 0f else reveal.value
+    val animating = revealed < 1f
     var askHint by remember { mutableStateOf(false) }
     // The clock waits while a guess turns over.
     val frame by rememberGameLoop { dt ->
@@ -193,7 +198,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
                 val byWidth = (min(maxWidth, 460.dp) - gap * (state.length - 1)) / state.length
                 val byHeight = (maxHeight - gap * (WordVaultState.MAX_GUESSES - 1)) / WordVaultState.MAX_GUESSES
                 val tile = min(min(byWidth, byHeight), 72.dp)
-                Board(state, tile, gap, reveal.value, shake.value, tick)
+                Board(state, tile, gap, revealed, shake.value, tick, onSelect = { i -> act { state.select(i) } })
             }
             Spacer(Modifier.height(6.dp))
             Status(state, tick, animating, newBest, best,
@@ -212,7 +217,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
                 onEnter = { act { if (!animating) state.enter() } },
             )
         }
-        if (state.paused.also { frame }) PausedOverlay { state.paused = false }
+        if (state.paused.also { frame }) PausedOverlay(cover = Bg) { state.paused = false }
     }
 }
 
@@ -271,7 +276,7 @@ private fun Header(state: WordVaultState, best: Int, tick: Int, frame: Long) {
 }
 
 @Composable
-private fun Board(state: WordVaultState, tile: Dp, gap: Dp, reveal: Float, shake: Float, tick: Int) {
+private fun Board(state: WordVaultState, tile: Dp, gap: Dp, reveal: Float, shake: Float, tick: Int, onSelect: (Int) -> Unit) {
     check(tick >= 0)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         for (row in 0 until WordVaultState.MAX_GUESSES) {
@@ -299,14 +304,16 @@ private fun Board(state: WordVaultState, tile: Dp, gap: Dp, reveal: Float, shake
                             )
                         }
                         isInput -> {
-                            val typed = state.input.getOrNull(i)
+                            val typed = state.input.getOrNull(i)?.takeIf { it != WordVaultState.GAP }
                             val hintLetter = if (i in state.hinted) state.secret[i] else null
                             Tile(
                                 letter = typed ?: hintLetter,
                                 fill = TileEmpty,
-                                border = if (typed != null) TileTyped else if (hintLetter != null) CorrectColor else TileBorder,
+                                border = if (i == state.selected) Gold else if (typed != null) TileTyped else if (hintLetter != null) CorrectColor else TileBorder,
                                 size = tile,
                                 letterColor = if (typed == null && hintLetter != null) CorrectColor.copy(alpha = 0.8f) else Color.White,
+                                // Tap a typed letter to change just that one.
+                                onClick = if (i < state.input.length) ({ onSelect(i) }) else null,
                             )
                         }
                         else -> Tile(null, TileEmpty, TileBorder, tile)
@@ -325,6 +332,7 @@ private fun Tile(
     size: Dp,
     scaleY: Float = 1f,
     letterColor: Color = Color.White,
+    onClick: (() -> Unit)? = null,
 ) {
     Box(
         Modifier
@@ -332,7 +340,8 @@ private fun Tile(
             .graphicsLayer { this.scaleY = scaleY }
             .clip(RoundedCornerShape(6.dp))
             .background(fill)
-            .border(2.dp, border, RoundedCornerShape(6.dp)),
+            .border(2.dp, border, RoundedCornerShape(6.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (letter != null) {
@@ -369,8 +378,8 @@ private fun Status(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModeChip("Zen", !state.timed) { onMode(false) }
                     ModeChip("Timed", state.timed) { onMode(true) }
+                    ModeChip("Zen", !state.timed) { onMode(false) }
                 }
                 Text(
                     if (state.timed) "Crack vaults to win time. Starts when you type."

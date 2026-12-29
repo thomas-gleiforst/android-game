@@ -42,7 +42,7 @@ class WordBank(answers: Collection<String>, valid: Collection<String>) {
  * Cracking a vault scores more for fewer guesses, longer words and a streak of cracks in a row.
  * Hints reveal one letter and halve what the vault is worth.
  *
- * There are two modes, picked before the first letter:
+ * There are two modes, picked before the first letter. Timed is the default:
  * - Zen has no clock. Failing a vault costs a key, and the run ends when the last key is gone.
  *   Cracking a vault in 3 guesses or fewer wins a key back. A hint costs a key too, and a hinted
  *   vault can't win one back. The last key can't be spent on a hint.
@@ -66,7 +66,10 @@ class WordVaultState(
     var vault = 0; private set
     var secret = ""; private set
     val guesses = mutableListOf<String>()
+    /** The letters typed so far. A letter taken out of the middle leaves a [GAP]. */
     var input = ""; private set
+    /** The typed letter picked to be changed, or -1. The next key replaces it. */
+    var selected = -1; private set
     /** Positions revealed by hints for this vault. */
     val hinted = sortedSetOf<Int>()
     /** Points the last cracked vault earned, for the result banner. */
@@ -79,7 +82,7 @@ class WordVaultState(
     var rejectCount = 0; private set
 
     /** Plays against the clock instead of with keys. Can only be changed before the first letter. */
-    var timed = false
+    var timed = true
         set(value) { if (!started) field = value }
     /** Seconds left in a timed run. */
     var timeLeft = START_SECONDS; private set
@@ -93,6 +96,9 @@ class WordVaultState(
         set(value) { field = value && timed }
 
     init { newVault() }
+
+    /** Nothing can be played while paused, or the clock could be stopped to think. */
+    private val canPlay get() = phase == Phase.PLAYING && !paused
 
     val length get() = secret.length
     val guessesLeft get() = MAX_GUESSES - guesses.size
@@ -112,7 +118,7 @@ class WordVaultState(
 
     private fun newVault() {
         secret = pickSecret(lengthFor(vault))
-        guesses.clear(); hinted.clear(); input = ""; message = null
+        guesses.clear(); hinted.clear(); input = ""; selected = -1; message = null
         phase = Phase.PLAYING
     }
 
@@ -133,27 +139,44 @@ class WordVaultState(
         }
     }
 
-    /** Adds a letter to the current guess. */
-    fun type(c: Char) {
-        if (phase != Phase.PLAYING) return
+    /** Picks the typed letter at [pos] to be changed, or lets go of it if it's already picked. */
+    fun select(pos: Int) {
+        if (!canPlay || pos !in input.indices) return
         message = null
-        started = true
-        if (input.length < length) input += c.lowercaseChar()
+        selected = if (selected == pos) -1 else pos
     }
 
-    fun backspace() {
-        if (phase != Phase.PLAYING) return
+    /** Puts a letter in the picked place, else the first gap, else at the end. */
+    fun type(c: Char) {
+        if (!canPlay) return
         message = null
-        input = input.dropLast(1)
+        started = true
+        val pos = if (selected >= 0) selected else input.indexOf(GAP)
+        if (pos >= 0) input = input.replaceRange(pos, pos + 1, c.lowercase())
+        else if (input.length < length) input += c.lowercaseChar()
+        selected = -1
+    }
+
+    /** Takes out the picked letter, which stays picked, or else the last one. */
+    fun backspace() {
+        if (!canPlay) return
+        message = null
+        if (selected in 0 until input.length - 1) {
+            input = input.replaceRange(selected, selected + 1, GAP.toString())
+        } else {
+            input = input.dropLast(1).trimEnd(GAP)
+            selected = -1
+        }
     }
 
     /** Submits the current guess. Returns false when it isn't accepted. */
     fun enter(): Boolean {
-        if (phase != Phase.PLAYING) return false
-        if (input.length < length) return reject("Needs $length letters")
+        if (!canPlay) return false
+        if (input.length < length || GAP in input) return reject("Needs $length letters")
         if (!bank.isWord(input)) return reject("Not in the word list")
         guesses += input
         input = ""
+        selected = -1
         message = null
         if (guesses.last() == secret) crack()
         else if (guesses.size >= MAX_GUESSES) fail()
@@ -211,7 +234,7 @@ class WordVaultState(
     private val canPayHint get() = if (timed) timeLeft > HINT_SECONDS else keys > 1
 
     /** Whether a hint can be taken now. Always leaves at least one letter to find, and the last key. */
-    val canHint get() = phase == Phase.PLAYING && canPayHint && hinted.size < length - 1 && unknownPositions().isNotEmpty()
+    val canHint get() = canPlay && canPayHint && hinted.size < length - 1 && unknownPositions().isNotEmpty()
 
     /** True while playing on the last key, or the last seconds, when hints are off. */
     val hintTooDear get() = phase == Phase.PLAYING && !canPayHint
@@ -266,7 +289,7 @@ class WordVaultState(
         val secret = readWord(input)
         check(secret.length in LENGTHS)
         val guesses = List(input.int()) { readWord(input) }
-        val typed = readWord(input)
+        val typed = readWord(input, gaps = true)
         val hinted = List(input.int()) { input.int() }
         check(guesses.size <= MAX_GUESSES && guesses.all { it.length == secret.length })
         check(typed.length <= secret.length && hinted.all { it in secret.indices })
@@ -283,25 +306,32 @@ class WordVaultState(
         this.secret = secret
         this.guesses.clear(); this.guesses += guesses
         this.input = typed
+        selected = -1
         this.hinted.clear(); this.hinted += hinted
         message = null
     }
 
     private fun writeWord(out: SaveWriter, word: String) {
         out.int(word.length)
-        word.forEach { out.int(it - 'a') }
+        word.forEach { out.int(if (it == GAP) GAP_CODE else it - 'a') }
     }
 
-    private fun readWord(input: SaveReader): String {
+    private fun readWord(input: SaveReader, gaps: Boolean = false): String {
         val n = input.int()
         check(n in 0..LENGTHS.last)
-        return String(CharArray(n) { 'a' + input.int().also { v -> check(v in 0..25) } })
+        return String(CharArray(n) {
+            val v = input.int()
+            if (gaps && v == GAP_CODE) GAP else 'a' + v.also { check(v in 0..25) }
+        })
     }
 
     companion object {
         const val MAX_GUESSES = 6
         const val START_KEYS = 3
         val LENGTHS = 4..10
+        /** Stands in [input] for a letter that was taken out. */
+        const val GAP = '_'
+        private const val GAP_CODE = 26
         private const val SAVE_VERSION = 2
         /** Where the timed mode keeps its best score. Zen keeps the game's own, from before there were modes. */
         const val TIMED_BEST_KEY = "WORD_VAULT_TIMED"

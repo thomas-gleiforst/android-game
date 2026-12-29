@@ -50,7 +50,7 @@ private fun Stage.keys(count: Int, y: Float) {
 internal val wordVaultTutorial = listOf(
     TutorialStep(
         "Guess the secret word",
-        "Each vault hides a word. Type any real word of the right length and press Enter. You get " +
+        "Each vault hides a word. Type any real word of the right length and press Enter. Tap a letter you typed to change just that one. You get " +
             "${WordVaultState.MAX_GUESSES} guesses per vault.",
         seconds = 4f,
     ) { t ->
@@ -88,6 +88,20 @@ internal val wordVaultTutorial = listOf(
         if (t > 2.3f) label("Cracked! +250", 50f, 46f, 8f, Right)
     },
     TutorialStep(
+        "Timed: race the clock",
+        "Every vault you crack wins time, and more if you have guesses to spare. You win a little less each vault. The run " +
+            "ends when the clock does. Pick a mode before you type.",
+        seconds = 4.5f,
+    ) { t ->
+        backdrop(Back)
+        val cracked = t > 2f
+        // The start of a run, then the time a quick crack of the first vault wins.
+        val left = (WordVaultState.START_SECONDS - 60 - minOf(t, 2f)).toInt() + if (cracked) WordVaultState.timeBonus(0, 3) else 0
+        label("%d:%02d".format(left / 60, left % 60), 50f, 11f, 11f, Gold)
+        word(VaultWords.SECRET, 16f, 23f, 12.5f, shown = part(t, 1.2f, 2f) * 5f)
+        if (cracked) label("Cracked! +${WordVaultState.timeBonus(0, 3)}s", 50f, 46f, 8f, Right)
+    },
+    TutorialStep(
         "Zen: look after your keys",
         "Zen has no clock. Failing a vault costs one of your ${WordVaultState.START_KEYS} keys, and the run ends when they're gone. Crack a vault " +
             "in 3 guesses or fewer, without hints, to win a key back.",
@@ -103,23 +117,9 @@ internal val wordVaultTutorial = listOf(
         }
     },
     TutorialStep(
-        "Timed: race the clock",
-        "Every vault you crack wins time, and more if you have guesses to spare. You win a little less each vault. The run " +
-            "ends when the clock does. Pick a mode before you type.",
-        seconds = 4.5f,
-    ) { t ->
-        backdrop(Back)
-        val cracked = t > 2f
-        // The start of a run, then the time a quick crack of the first vault wins.
-        val left = (WordVaultState.START_SECONDS - 60 - minOf(t, 2f)).toInt() + if (cracked) WordVaultState.timeBonus(0, 3) else 0
-        label("%d:%02d".format(left / 60, left % 60), 50f, 11f, 11f, Gold)
-        word(VaultWords.SECRET, 16f, 23f, 12.5f, shown = part(t, 1.2f, 2f) * 5f)
-        if (cracked) label("Cracked! +${WordVaultState.timeBonus(0, 3)}s", 50f, 46f, 8f, Right)
-    },
-    TutorialStep(
         "Stuck? Take a hint",
-        "A hint puts one letter in place, but it halves what the vault is worth. It also costs a key in Zen, or " +
-            "${WordVaultState.HINT_SECONDS} seconds in Timed. You can't use one on your last key.",
+        "A hint puts one letter in place, but it halves what the vault is worth. It also costs " +
+            "${WordVaultState.HINT_SECONDS} seconds in Timed, or a key in Zen. You can't use one on your last key.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
