@@ -19,6 +19,12 @@ class LeaderboardsTest {
         assertEquals(Leaderboards.ids.keys.toList(), keys)
     }
 
+    @Test fun `games with several leaderboards open the list`() {
+        assertEquals(Leaderboards.ids["DODGE"], Leaderboards.idFor(Game.DODGE))
+        assertEquals(null, Leaderboards.idFor(Game.WORD_VAULT))
+        assertEquals(null, Leaderboards.idFor(Game.BOOMTOWN))
+    }
+
     @Test fun `no two leaderboards share an ID`() {
         assertTrue(Leaderboards.live.values.toSet().size == Leaderboards.live.size)
     }

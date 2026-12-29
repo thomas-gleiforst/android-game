@@ -21,8 +21,7 @@ object Leaderboards {
         "BOOMTOWN_20" to "CgkIl7z62rkSEAIQCQ",
         "LUCKY_21" to "CgkIl7z62rkSEAIQCg",
         "WORD_VAULT" to "CgkIl7z62rkSEAIQCw",
-        // Paste its ID here once the leaderboards action has created it, which only works from main.
-        "WORD_VAULT_TIMED" to "",
+        "WORD_VAULT_TIMED" to "CgkIl7z62rkSEAIQEg",
         "WORD_ALCHEMY" to "CgkIl7z62rkSEAIQDA",
         "SNUG" to "CgkIl7z62rkSEAIQEQ",
         "DODGE" to "CgkIl7z62rkSEAIQDQ",
