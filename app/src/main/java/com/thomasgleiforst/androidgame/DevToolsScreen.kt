@@ -38,6 +38,7 @@ import com.thomasgleiforst.androidgame.hillrider.Part
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 
 /**
  * Debug builds only: puts scores and Hill Rider progress back so they can be played and
@@ -80,6 +81,9 @@ fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
                 ScoreRow("Lumen Zen", scores.best(LumenState.ZEN_SOLVED_KEY), "boards solved") {
                     act("reset Lumen Zen count") { scores.reset(LumenState.ZEN_SOLVED_KEY) }()
                 }
+                ScoreRow("Word Vault Timed", scores.best(WordVaultState.TIMED_BEST_KEY), Game.WORD_VAULT.scoreLabel) {
+                    act("reset Word Vault Timed best") { scores.reset(WordVaultState.TIMED_BEST_KEY) }()
+                }
                 ScoreRow("Boomtown wins", scores.best(BoomtownState.WINS_KEY), "wins") {
                     act("reset Boomtown wins") { scores.reset(BoomtownState.WINS_KEY) }()
                 }
@@ -94,6 +98,7 @@ fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
                         Game.entries.forEach { scores.reset(it.name) }
                         scores.reset(OverflowState.ZEN_BEST_KEY)
                         scores.reset(LumenState.ZEN_SOLVED_KEY)
+                        scores.reset(WordVaultState.TIMED_BEST_KEY)
                         scores.reset(BoomtownState.WINS_KEY)
                         BoomtownState.ROUND_CHOICES.forEach { scores.reset(BoomtownState.bestKey(it)) }
                     })

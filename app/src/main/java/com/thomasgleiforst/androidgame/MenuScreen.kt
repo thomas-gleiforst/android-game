@@ -41,6 +41,7 @@ import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.play.Leaderboards
+import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 
 enum class Game(val title: String, val blurb: String, val scoreLabel: String, val accent: Color) {
     HILL_RIDER(
@@ -90,7 +91,7 @@ enum class Game(val title: String, val blurb: String, val scoreLabel: String, va
     ),
     WORD_VAULT(
         "Word Vault",
-        "Crack secret words one vault after another. Coloured letters show what's right and what's close. Fewer guesses and longer streaks score more; fail a vault and you lose a key.",
+        "Crack secret words one vault after another. They grow a letter every ten vaults. Coloured letters show what's right and what's close. Race the clock in Timed, or take your time in Zen.",
         "pts", Color(0xFFE0B354),
     ),
     WORD_ALCHEMY(
@@ -189,8 +190,19 @@ fun MenuScreen(
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(game.blurb, color = Color(0xFFCFD8DC))
+                        if (game == Game.WORD_VAULT) {
+                            // Timed is the default, so it comes first.
+                            Spacer(Modifier.height(8.dp))
+                            for ((mode, key) in listOf("Timed" to WordVaultState.TIMED_BEST_KEY, "Zen" to game.name)) {
+                                val best = scores.best(key)
+                                Text(
+                                    (if (best > 0) "$mode best: $best ${game.scoreLabel}" else mode) + "  ·  " + BotScores.menuLine(key, best, game.scoreLabel),
+                                    color = if (BotScores.beaten(key, best)) Color(0xFFA5D6A7) else Color(0xFF90A4AE), fontSize = 13.sp,
+                                )
+                            }
+                        }
                         val best = scores.best(game.name)
-                        if (best > 0) {
+                        if (best > 0 && game != Game.WORD_VAULT) {
                             Spacer(Modifier.height(8.dp))
                             Text("Best: $best ${game.scoreLabel}", color = Color(0xFF90A4AE), fontSize = 13.sp)
                         }
@@ -199,6 +211,7 @@ fun MenuScreen(
                             Game.HILL_RIDER -> "Bot: ${BotScores.of(game.name)} m on ${HillMap.MEADOW.title} with the starter car"
                             Game.BOOMTOWN -> "Bot vs 3 rivals: " + BoomtownState.ROUND_CHOICES.filter { BotScores.has(BoomtownState.bestKey(it)) }
                                 .joinToString("  ·  ") { "${BoomtownState.roundsLabel(it)} \$" + "%,d".format(BotScores.of(BoomtownState.bestKey(it))) }
+                            Game.WORD_VAULT -> "" // Listed per mode above.
                             else -> BotScores.menuLine(game.name, best, game.scoreLabel)
                         }
                         if (bot.isNotEmpty()) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -44,8 +45,11 @@ import androidx.compose.ui.unit.sp
 import com.thomasgleiforst.androidgame.Game
 import com.thomasgleiforst.androidgame.common.BotScores
 import com.thomasgleiforst.androidgame.common.GameFrame
+import com.thomasgleiforst.androidgame.common.PausedOverlay
+import com.thomasgleiforst.androidgame.common.rememberGameLoop
 import com.thomasgleiforst.androidgame.common.rememberHighScores
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState.Phase
+import kotlin.math.ceil
 import kotlin.math.sin
 
 private val Bg = Color(0xFF13161C)
@@ -69,16 +73,17 @@ private fun Mark.color(): Color = when (this) {
 /** How long each tile of a new guess takes to turn over. */
 private const val FLIP_MS = 220
 
+/** The longest a whole row takes to turn over, so long words don't keep you waiting. */
+private const val MAX_ROW_FLIP_MS = 1400
+
 @Composable
 fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
     val scores = rememberHighScores()
-    var best by remember { mutableIntStateOf(scores.best(Game.WORD_VAULT.name)) }
+    // Zen and Timed keep separate best scores.
+    var best by remember { mutableIntStateOf(scores.best(state.scoreKey)) }
     var newBest by remember { mutableStateOf(false) }
     // The game state isn't Compose state: bump this after every action to redraw.
     var tick by remember { mutableIntStateOf(0) }
-    // The game is turn based, so there's nothing to pause; just clear the flag.
-    state.paused = false
-
     // Turns over the tiles of the newest guess one by one.
     val reveal = remember { Animatable(1f) }
     var revealedRows by remember { mutableIntStateOf(state.guesses.size) }
@@ -90,18 +95,21 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
         block()
         if (!wasOver && state.isGameOver) {
             val previous = best
-            best = scores.submit(Game.WORD_VAULT.name, state.score)
+            best = scores.submit(state.scoreKey, state.score)
             newBest = best > previous
         }
         if (!state.isGameOver) newBest = false
         tick++
     }
 
+    // Read here, not only in the content below, so the effects start as soon as something happens.
+    // Otherwise a guess waited to turn over until this redrew for another reason, such as a hint.
+    check(tick >= 0)
     LaunchedEffect(state.guesses.size, state.vault) {
         if (state.guesses.size > revealedRows) {
-            revealedRows = state.guesses.size
             reveal.snapTo(0f)
-            reveal.animateTo(1f, tween(FLIP_MS * state.length))
+            revealedRows = state.guesses.size
+            reveal.animateTo(1f, tween((FLIP_MS * state.length).coerceAtMost(MAX_ROW_FLIP_MS)))
         } else {
             revealedRows = state.guesses.size
             reveal.snapTo(1f)
@@ -117,11 +125,31 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
     }
     // Restarting mid-run still counts the score so far.
     val restart = {
-        if (!state.isGameOver) best = scores.submit(Game.WORD_VAULT.name, state.score)
+        if (!state.isGameOver) best = scores.submit(state.scoreKey, state.score)
         act { state.reset() }
     }
-    val animating = reveal.value < 1f
+    // From the moment a guess is in, so its colours never flash up before it turns over.
+    val revealed = if (state.guesses.size > revealedRows) 0f else reveal.value
+    val animating = revealed < 1f
     var askHint by remember { mutableStateOf(false) }
+    // The clock waits while a guess turns over.
+    val frame by rememberGameLoop { dt ->
+        if (state.timed && !state.isGameOver && reveal.value >= 1f) {
+            state.update(dt)
+            if (state.isGameOver) {
+                askHint = false
+                val previous = best
+                best = scores.submit(state.scoreKey, state.score)
+                newBest = best > previous
+                tick++
+            }
+        }
+    }
+    fun pickMode(timed: Boolean) {
+        state.timed = timed
+        best = scores.best(state.scoreKey)
+        tick++
+    }
 
     if (askHint && state.canHint) {
         val now = state.pointsIfCrackedNext()
@@ -132,10 +160,11 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             title = { Text("Use a hint?", color = Color.White) },
             text = {
                 Text(
-                    "A hint shows you one letter, but it costs a key: you'd go from ${state.keys} keys to ${state.keys - 1}. " +
+                    (if (state.timed) "A hint shows you one letter, but it takes ${WordVaultState.HINT_SECONDS} seconds off the clock. "
+                    else "A hint shows you one letter, but it costs a key: you'd go from ${state.keys} keys to ${state.keys - 1}. ") +
                         "It also halves what this vault is worth: cracking it on your next guess would score " +
-                        "${"%,d".format(after)} points instead of ${"%,d".format(now)}. " +
-                        "A vault cracked with a hint never wins a key back.",
+                        "${"%,d".format(after)} points instead of ${"%,d".format(now)}." +
+                        if (state.timed) "" else " A vault cracked with a hint never wins a key back.",
                     color = Dim,
                 )
             },
@@ -157,7 +186,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             check(tick >= 0)
-            Header(state, best, tick)
+            Header(state, best, tick, frame)
             Spacer(Modifier.height(6.dp))
             BoxWithConstraints(
                 Modifier
@@ -169,13 +198,14 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
                 val byWidth = (min(maxWidth, 460.dp) - gap * (state.length - 1)) / state.length
                 val byHeight = (maxHeight - gap * (WordVaultState.MAX_GUESSES - 1)) / WordVaultState.MAX_GUESSES
                 val tile = min(min(byWidth, byHeight), 72.dp)
-                Board(state, tile, gap, reveal.value, shake.value, tick)
+                Board(state, tile, gap, revealed, shake.value, tick, onSelect = { i -> act { state.select(i) } })
             }
             Spacer(Modifier.height(6.dp))
             Status(state, tick, animating, newBest, best,
                 onHint = { askHint = true },
                 onNext = { act { state.next() } },
                 onRestart = restart,
+                onMode = ::pickMode,
             )
             Spacer(Modifier.height(6.dp))
             Keyboard(
@@ -187,6 +217,7 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
                 onEnter = { act { if (!animating) state.enter() } },
             )
         }
+        if (state.paused.also { frame }) PausedOverlay(cover = Bg) { state.paused = false }
     }
 }
 
@@ -201,8 +232,8 @@ private fun WordVaultState.keyMarksBefore(): Map<Char, Mark> {
 }
 
 @Composable
-private fun Header(state: WordVaultState, best: Int, tick: Int) {
-    check(tick >= 0)
+private fun Header(state: WordVaultState, best: Int, tick: Int, frame: Long) {
+    check(tick >= 0 && frame >= 0) // Read so the clock redraws every frame.
     Row(
         Modifier
             .fillMaxWidth()
@@ -211,14 +242,22 @@ private fun Header(state: WordVaultState, best: Int, tick: Int) {
     ) {
         Column(Modifier.weight(1f)) {
             Text("Vault ${state.vault + 1}", color = Gold, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("${state.length} letters", color = Dim, fontSize = 13.sp)
             Text(
                 "Score ${"%,d".format(state.score)}   Best ${"%,d".format(maxOf(best, state.score))}",
                 color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
             )
-            Text(BotScores.bar(Game.WORD_VAULT.name, state.score), color = Dim, fontSize = 13.sp)
+            Text(BotScores.bar(state.scoreKey, state.score), color = Dim, fontSize = 13.sp)
         }
         Column(horizontalAlignment = Alignment.End) {
-            Row {
+            if (state.timed) {
+                val t = state.timeLeft
+                Text(
+                    clock(t),
+                    color = if (t < 15f) Color(0xFFFF5252) else Gold,
+                    fontSize = 22.sp, fontWeight = FontWeight.Bold,
+                )
+            } else Row {
                 repeat(WordVaultState.START_KEYS) { i ->
                     Text(
                         "\uD83D\uDD11",
@@ -237,7 +276,7 @@ private fun Header(state: WordVaultState, best: Int, tick: Int) {
 }
 
 @Composable
-private fun Board(state: WordVaultState, tile: Dp, gap: Dp, reveal: Float, shake: Float, tick: Int) {
+private fun Board(state: WordVaultState, tile: Dp, gap: Dp, reveal: Float, shake: Float, tick: Int, onSelect: (Int) -> Unit) {
     check(tick >= 0)
     Column(verticalArrangement = Arrangement.spacedBy(gap)) {
         for (row in 0 until WordVaultState.MAX_GUESSES) {
@@ -265,14 +304,16 @@ private fun Board(state: WordVaultState, tile: Dp, gap: Dp, reveal: Float, shake
                             )
                         }
                         isInput -> {
-                            val typed = state.input.getOrNull(i)
+                            val typed = state.input.getOrNull(i)?.takeIf { it != WordVaultState.GAP }
                             val hintLetter = if (i in state.hinted) state.secret[i] else null
                             Tile(
                                 letter = typed ?: hintLetter,
                                 fill = TileEmpty,
-                                border = if (typed != null) TileTyped else if (hintLetter != null) CorrectColor else TileBorder,
+                                border = if (i == state.selected) Gold else if (typed != null) TileTyped else if (hintLetter != null) CorrectColor else TileBorder,
                                 size = tile,
                                 letterColor = if (typed == null && hintLetter != null) CorrectColor.copy(alpha = 0.8f) else Color.White,
+                                // Tap a typed letter to change just that one.
+                                onClick = if (i < state.input.length) ({ onSelect(i) }) else null,
                             )
                         }
                         else -> Tile(null, TileEmpty, TileBorder, tile)
@@ -291,6 +332,7 @@ private fun Tile(
     size: Dp,
     scaleY: Float = 1f,
     letterColor: Color = Color.White,
+    onClick: (() -> Unit)? = null,
 ) {
     Box(
         Modifier
@@ -298,7 +340,8 @@ private fun Tile(
             .graphicsLayer { this.scaleY = scaleY }
             .clip(RoundedCornerShape(6.dp))
             .background(fill)
-            .border(2.dp, border, RoundedCornerShape(6.dp)),
+            .border(2.dp, border, RoundedCornerShape(6.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
         contentAlignment = Alignment.Center,
     ) {
         if (letter != null) {
@@ -322,11 +365,28 @@ private fun Status(
     onHint: () -> Unit,
     onNext: () -> Unit,
     onRestart: () -> Unit,
+    onMode: (timed: Boolean) -> Unit,
 ) {
     check(tick >= 0)
-    Box(Modifier.fillMaxWidth().height(64.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
         when {
             animating -> {}
+            // Pick a mode before the first letter.
+            !state.started && !state.hasProgress -> Column(
+                Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ModeChip("Timed", state.timed) { onMode(true) }
+                    ModeChip("Zen", !state.timed) { onMode(false) }
+                }
+                Text(
+                    if (state.timed) "Crack vaults to win time. Starts when you type."
+                    else "No clock. The run ends when you're out of keys.",
+                    color = Dim, fontSize = 13.sp, textAlign = TextAlign.Center,
+                )
+            }
             state.phase == Phase.PLAYING -> Row(
                 Modifier.widthIn(max = 460.dp).fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -338,32 +398,58 @@ private fun Status(
                     modifier = Modifier.weight(1f),
                 )
                 if (state.canHint) {
-                    Pill(if (state.hinted.isEmpty()) "Hint (1 key)" else "Another hint (1 key)", Color(0xFF2A313B), Gold, onHint)
-                } else if (state.hintBlockedByKeys && state.message == null) {
-                    Text("No hints on your last key", color = Dim, fontSize = 13.sp)
+                    val cost = if (state.timed) "−${WordVaultState.HINT_SECONDS}s" else "1 key"
+                    Pill(if (state.hinted.isEmpty()) "Hint ($cost)" else "Another hint ($cost)", Color(0xFF2A313B), Gold, onHint)
+                } else if (state.hintTooDear && state.message == null) {
+                    Text(if (state.timed) "No time for a hint" else "No hints on your last key", color = Dim, fontSize = 13.sp)
                 }
             }
             state.phase == Phase.CRACKED -> Banner(
-                title = "Cracked! +${"%,d".format(state.lastPoints)}" + if (state.lastKeyWon) "  +1 key" else "",
+                title = "Cracked! +${"%,d".format(state.lastPoints)}" +
+                    (if (state.lastKeyWon) "  +1 key" else "") + (if (state.timed) "  +${state.lastBonus}s" else ""),
                 subtitle = "${state.secret.uppercase()} in ${state.guesses.size}",
                 titleColor = CorrectColor,
                 button = "Next vault", onClick = onNext,
             )
             state.phase == Phase.FAILED -> Banner(
                 title = "Locked out. It was ${state.secret.uppercase()}",
-                subtitle = "You lost a key",
+                subtitle = if (state.timed) "No time won" else "You lost a key",
                 titleColor = PresentColor,
                 button = "Next vault", onClick = onNext,
             )
             else -> Banner(
-                title = (if (newBest) "New best! " else "") + "Out of keys. It was ${state.secret.uppercase()}",
+                title = (if (newBest) "New best! " else "") + (if (state.timed) "Time's up!" else "Out of keys.") + " It was ${state.secret.uppercase()}",
                 subtitle = "${state.cracked} vaults cracked, ${"%,d".format(state.score)} points (best ${"%,d".format(best)})" +
-                    BotScores.verdictLine(Game.WORD_VAULT.name, state.score),
+                    BotScores.verdictLine(state.scoreKey, state.score),
                 titleColor = Gold,
                 button = "New run", onClick = onRestart,
             )
         }
     }
+}
+
+/** The high-score key of the mode being played. */
+private val WordVaultState.scoreKey get() = if (timed) WordVaultState.TIMED_BEST_KEY else Game.WORD_VAULT.name
+
+/** Minutes and seconds, rounded up so it only shows 0:00 when time is out. */
+private fun clock(seconds: Float): String {
+    val s = ceil(seconds).toInt()
+    return "%d:%02d".format(s / 60, s % 60)
+}
+
+@Composable
+private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        label,
+        color = if (selected) Bg else Color(0xFFCFD8DC),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Gold else Color(0xFF2A313B))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 @Composable

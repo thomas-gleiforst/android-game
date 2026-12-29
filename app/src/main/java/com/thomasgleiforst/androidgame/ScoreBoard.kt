@@ -7,12 +7,17 @@ import com.thomasgleiforst.androidgame.common.ScoreEntry
 import com.thomasgleiforst.androidgame.common.ScoreText
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.HillMap
+import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 
 /** Collects every game's best scores, including the extra ones some games keep. */
 class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
 
     fun entry(game: Game): ScoreEntry =
-        ScoreEntry(game.title, scores.best(game.name), game.scoreLabel, game.accent.toArgb(), details(game))
+        ScoreEntry(game.title, top(game), game.scoreLabel, game.accent.toArgb(), details(game))
+
+    /** The best to lead with: for Word Vault, the better of its two modes. */
+    private fun top(game: Game): Int =
+        if (game == Game.WORD_VAULT) maxOf(scores.best(game.name), scores.best(WordVaultState.TIMED_BEST_KEY)) else scores.best(game.name)
 
     fun all(): List<ScoreEntry> = Game.entries.map(::entry)
 
@@ -30,6 +35,11 @@ class ScoreBoard(private val scores: HighScores, private val garage: Garage) {
         Game.LUMEN -> {
             val solved = scores.best(LUMEN_ZEN_KEY)
             if (solved > 0) listOf("Zen: $solved boards solved") else emptyList()
+        }
+        Game.WORD_VAULT -> {
+            listOf("Timed" to scores.best(WordVaultState.TIMED_BEST_KEY), "Zen" to scores.best(game.name))
+                .filter { it.second > 0 }
+                .map { (mode, best) -> "$mode: ${ScoreText.value(best, game.scoreLabel)}" }
         }
         Game.BOOMTOWN -> {
             val perLength = BoomtownState.ROUND_CHOICES.filter { scores.best(BoomtownState.bestKey(it)) > 0 }

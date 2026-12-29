@@ -79,7 +79,8 @@ class BotScoresTest {
             "BOOMTOWN_15" to best("BOOMTOWN_15") { boomtown(it, 15) },
             "BOOMTOWN_20" to best("BOOMTOWN_20") { boomtown(it, 20) },
             "LUCKY_21" to best("LUCKY_21") { lucky21(it) },
-            "WORD_VAULT" to best("WORD_VAULT") { wordVault(it) },
+            "WORD_VAULT" to best("WORD_VAULT") { wordVault(it, timed = false) },
+            "WORD_VAULT_TIMED" to best("WORD_VAULT_TIMED") { wordVault(it, timed = true) },
             "WORD_ALCHEMY" to best("WORD_ALCHEMY") { alchemy(it) },
             "SNUG" to best("SNUG") { snug(it) },
             "DODGE" to best("DODGE") { dodge(it) },
@@ -374,10 +375,13 @@ class BotScoresTest {
      * Guesses a word that fits the clues so far, but like a hasty person it only goes by the
      * green letters and the grey ones, not the yellows. It also only thinks of some of the
      * words: a random third of the answer list. When none of those fit, it tries any real word.
+     * Long words are harder to think of, so there it more and more often plays one that ignores the clues.
+     * In the timed mode each guess also takes it a while, longer for longer words.
      */
-    private fun wordVault(seed: Int): Int {
-        val bank = WordBank.fromText(File(wordsDir, "answers.txt").readText(), File(wordsDir, "valid.txt").readText())
+    private fun wordVault(seed: Int, timed: Boolean): Int {
+        val bank = WordBank.load { File(wordsDir, it).readText() }
         val s = WordVaultState(bank, Random(seed))
+        s.timed = timed
         var vaults = 0
         while (!s.isGameOver && vaults++ < 300) {
             val rnd = Random(seed * 1000 + vaults)
@@ -385,14 +389,21 @@ class BotScoresTest {
             val pool = answers.filter { rnd.nextFloat() < 0.33f }.shuffled(rnd) + allWords(s.length).shuffled(rnd)
             while (s.phase == WordVaultState.Phase.PLAYING) {
                 val known = s.guesses
-                val candidate = pool.firstOrNull { w -> w !in known && known.all { g -> fitsGreenAndGrey(w, g, s.marks(g)) } }
+                val stuck = rnd.nextFloat() < STUCK_PER_LETTER * (s.length - 5)
+                val candidate = pool.firstOrNull { w -> w !in known && (stuck || known.all { g -> fitsGreenAndGrey(w, g, s.marks(g)) }) }
                     ?: answers.first { it !in known }
-                s.guess(candidate)
+                candidate.forEach { s.type(it) }
+                s.update(GUESS_TIME + GUESS_TIME_PER_LETTER * s.length)
+                if (s.phase == WordVaultState.Phase.PLAYING) s.enter()
             }
             if (!s.isGameOver) s.next()
         }
         return s.score
     }
+
+    private val STUCK_PER_LETTER = 0.12f
+    private val GUESS_TIME = 5f
+    private val GUESS_TIME_PER_LETTER = 2f
 
     private fun fitsGreenAndGrey(word: String, guess: String, marks: List<Mark>): Boolean = guess.indices.all { i ->
         when (marks[i]) {
@@ -402,7 +413,7 @@ class BotScoresTest {
         }
     }
 
-    private val validWords by lazy { File(wordsDir, "valid.txt").readLines().map { it.trim().lowercase() }.filter { it.isNotEmpty() } }
+    private val validWords by lazy { listOf("valid.txt", "valid-long.txt").flatMap { File(wordsDir, it).readLines() }.map { it.trim().lowercase() }.filter { it.isNotEmpty() } }
     private fun allWords(length: Int) = validWords.filter { it.length == length }
 
     /** Knows the shortest chain, but a third of the time tries some other word first. */
@@ -517,12 +528,6 @@ class BotScoresTest {
         clearSelection() // Close any open tower panel first, as a player would.
         if (buildType != type) chooseBuild(type)
         tap(cell)
-    }
-
-    private fun WordVaultState.guess(word: String): Boolean {
-        repeat(input.length) { backspace() }
-        word.forEach { type(it) }
-        return enter()
     }
 
     private fun AlchemyState.play(word: String): Boolean {

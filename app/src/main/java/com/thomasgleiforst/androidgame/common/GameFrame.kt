@@ -168,13 +168,16 @@ private fun KeepScreenAwake(touch: TouchClock) {
     }
 }
 
-/** Dims the game and waits for a tap to continue. Place it last so it sits on top. */
+/**
+ * Dims the game and waits for a tap to continue. Place it last so it sits on top. A game you
+ * could keep solving in your head while its clock is stopped should pass a solid [cover].
+ */
 @Composable
-fun BoxScope.PausedOverlay(onResume: () -> Unit) {
+fun BoxScope.PausedOverlay(cover: Color = Color(0x99000000), onResume: () -> Unit) {
     Box(
         Modifier
             .matchParentSize()
-            .background(Color(0x99000000))
+            .background(cover)
             .pointerInput(Unit) { detectTapGestures { onResume() } },
         contentAlignment = Alignment.Center,
     ) {

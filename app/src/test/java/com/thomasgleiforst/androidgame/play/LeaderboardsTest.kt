@@ -2,6 +2,7 @@ package com.thomasgleiforst.androidgame.play
 
 import com.thomasgleiforst.androidgame.Game
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState
+import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -10,7 +11,7 @@ import org.junit.Test
 class LeaderboardsTest {
     @Test fun `every game has a leaderboard, and the list for Google Play matches`() {
         val boomtown = BoomtownState.ROUND_CHOICES.filter { it > 0 }.map(BoomtownState::bestKey)
-        val expected = Game.entries.filter { it != Game.BOOMTOWN }.map { it.name } + boomtown
+        val expected = Game.entries.filter { it != Game.BOOMTOWN }.map { it.name } + boomtown + WordVaultState.TIMED_BEST_KEY
         assertEquals(expected.toSet(), Leaderboards.ids.keys)
 
         val json = File("../docs/play-store/leaderboards.json").readText()
