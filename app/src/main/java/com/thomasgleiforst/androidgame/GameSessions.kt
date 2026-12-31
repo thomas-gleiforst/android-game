@@ -13,6 +13,7 @@ import com.thomasgleiforst.androidgame.lucky21.Lucky21State
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
+import com.thomasgleiforst.androidgame.play.SplitModes
 import com.thomasgleiforst.androidgame.ricochet.RicochetState
 import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.towers.TowersState
@@ -29,17 +30,33 @@ class GameSessions(private val context: Context) {
     private val prefs = context.getSharedPreferences("saved_games", Context.MODE_PRIVATE)
     private val live = mutableMapOf<Game, SavableGame>()
 
+    init {
+        // Zen runs from before Zen versions were their own games.
+        val old = SplitModes.MOVED.flatMap { listOf(it.key, it.value) }
+            .mapNotNull { key -> prefs.getString(key, null)?.let { key to it } }.toMap()
+        val fixed = SplitModes.fix(old)
+        if (fixed != old) {
+            val editor = prefs.edit()
+            (old.keys - fixed.keys).forEach(editor::remove)
+            fixed.forEach { (key, run) -> editor.putString(key, run) }
+            editor.apply()
+        }
+    }
+
     val hillRider get() = get(Game.HILL_RIDER) as HillRiderState
     val merge get() = get(Game.DROP_MERGE) as MergeBoard
     val towers get() = get(Game.TINY_TOWERS) as TowersState
     val dodge get() = get(Game.DODGE) as DodgeState
     val cascade get() = get(Game.CASCADE) as CascadeState
     val overflow get() = get(Game.OVERFLOW) as OverflowState
+    val overflowZen get() = get(Game.OVERFLOW_ZEN) as OverflowState
     val lumen get() = get(Game.LUMEN) as LumenState
+    val lumenZen get() = get(Game.LUMEN_ZEN) as LumenState
     val ricochet get() = get(Game.RICOCHET) as RicochetState
     val boomtown get() = get(Game.BOOMTOWN) as BoomtownState
     val lucky21 get() = get(Game.LUCKY_21) as Lucky21State
-    val wordVault get() = get(Game.WORD_VAULT) as WordVaultState
+    val wordVaultTimed get() = get(Game.WORD_VAULT_TIMED) as WordVaultState
+    val wordVaultZen get() = get(Game.WORD_VAULT) as WordVaultState
     val alchemy get() = get(Game.WORD_ALCHEMY) as AlchemyState
     val snug get() = get(Game.SNUG) as SnugState
 
@@ -49,27 +66,35 @@ class GameSessions(private val context: Context) {
     private val wordGraph by lazy { WordGraph.fromText(common = readWords("answers.txt"), valid = readWords("valid.txt")) }
 
     private fun get(game: Game): SavableGame = live.getOrPut(game) {
-        val state = when (game) {
-            Game.HILL_RIDER -> HillRiderState()
-            Game.DROP_MERGE -> MergeBoard(random = freshRandom())
-            Game.TINY_TOWERS -> TowersState(freshRandom())
-            Game.DODGE -> DodgeState(freshRandom())
-            Game.CASCADE -> CascadeState(freshRandom())
-            Game.OVERFLOW -> OverflowState(freshRandom())
-            Game.LUMEN -> LumenState(freshRandom())
-            Game.RICOCHET -> RicochetState(freshRandom())
-            Game.BOOMTOWN -> BoomtownState(freshRandom())
-            Game.LUCKY_21 -> Lucky21State(freshRandom())
-            Game.WORD_VAULT -> WordVaultState(words, freshRandom())
-            Game.WORD_ALCHEMY -> AlchemyState(wordGraph, freshRandom())
-            Game.SNUG -> SnugState(freshRandom())
-        }
+        var state = create(game)
         prefs.getString(game.name, null)?.let {
             if (state.loadFromString(it)) GameLog.log("Resumed saved ${game.title}")
-            else GameLog.log("Couldn't read the ${game.title} save, started fresh. Save was: $it")
+            else {
+                GameLog.log("Couldn't read the ${game.title} save, started fresh. Save was: $it")
+                state = create(game) // The save may have got as far as switching its mode.
+            }
         }
         if (state.hasProgress) state.paused = true
         state
+    }
+
+    private fun create(game: Game): SavableGame = when (game) {
+        Game.HILL_RIDER -> HillRiderState()
+        Game.DROP_MERGE -> MergeBoard(random = freshRandom())
+        Game.TINY_TOWERS -> TowersState(freshRandom())
+        Game.DODGE -> DodgeState(freshRandom())
+        Game.CASCADE -> CascadeState(freshRandom())
+        Game.OVERFLOW -> OverflowState(freshRandom())
+        Game.OVERFLOW_ZEN -> OverflowState(freshRandom()).apply { zen = true }
+        Game.LUMEN -> LumenState(freshRandom())
+        Game.LUMEN_ZEN -> LumenState(freshRandom()).apply { zen = true }
+        Game.RICOCHET -> RicochetState(freshRandom())
+        Game.BOOMTOWN -> BoomtownState(freshRandom())
+        Game.LUCKY_21 -> Lucky21State(freshRandom())
+        Game.WORD_VAULT_TIMED -> WordVaultState(words, freshRandom()).apply { timed = true }
+        Game.WORD_VAULT -> WordVaultState(words, freshRandom()).apply { timed = false }
+        Game.WORD_ALCHEMY -> AlchemyState(wordGraph, freshRandom())
+        Game.SNUG -> SnugState(freshRandom())
     }
 
     /**
@@ -96,7 +121,7 @@ class GameSessions(private val context: Context) {
     /** Whether the menu should offer to resume [game]. */
     fun inProgress(game: Game): Boolean {
         live[game]?.let { return it.offerResume }
-        // Only a game with a save can be resumed; load it to ask (Lumen's Zen runs say no).
+        // Only a game with a save can be resumed; load it to ask.
         return prefs.contains(game.name) && get(game).offerResume
     }
 

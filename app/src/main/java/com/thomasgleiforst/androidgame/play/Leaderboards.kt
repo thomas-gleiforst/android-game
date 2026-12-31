@@ -14,7 +14,9 @@ object Leaderboards {
         "TINY_TOWERS" to "CgkIl7z62rkSEAIQAw",
         "CASCADE" to "CgkIl7z62rkSEAIQBA",
         "OVERFLOW" to "CgkIl7z62rkSEAIQBQ",
+        "OVERFLOW_ZEN" to "",
         "LUMEN" to "CgkIl7z62rkSEAIQBg",
+        "LUMEN_ZEN" to "",
         "RICOCHET" to "CgkIl7z62rkSEAIQEA",
         "BOOMTOWN_10" to "CgkIl7z62rkSEAIQBw",
         "BOOMTOWN_15" to "CgkIl7z62rkSEAIQCA",
@@ -30,7 +32,7 @@ object Leaderboards {
     /** The leaderboards that exist on Google Play. */
     val live: Map<String, String> = ids.filterValues { it.isNotEmpty() }
 
-    /** [game]'s leaderboard ID, or null if it has none or several (one per length in Boomtown, one per mode in Word Vault). */
+    /** [game]'s leaderboard ID, or null if it has none or several (Boomtown has one per length). */
     fun idFor(game: Game): String? =
-        live.filterKeys { it == game.name || it.startsWith(game.name + "_") }.values.singleOrNull()
+        live[game.name] ?: live.filterKeys { Game.ofScore(it) == game }.values.singleOrNull()
 }

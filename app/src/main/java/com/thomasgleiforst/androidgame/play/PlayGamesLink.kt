@@ -395,10 +395,12 @@ class PlayGamesLink(
         canvas.drawText("Game Labs", 28f, 56f, paint)
         paint.textSize = 21f
         paint.isFakeBoldText = false
+        // Two columns, closer together the more games there are.
+        val step = minOf(42f, 240f / ((Game.entries.size - 1) / 2))
         Game.entries.forEachIndexed { i, game ->
             val best = save.ints["scores/${game.name}"] ?: 0
             val x = if (i % 2 == 0) 28f else 332f
-            canvas.drawText("${game.title}: " + "%,d".format(best), x, 104f + (i / 2) * 42f, paint)
+            canvas.drawText("${game.title}: " + "%,d".format(best), x, 104f + (i / 2) * step, paint)
         }
         return bitmap
     }

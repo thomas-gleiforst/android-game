@@ -19,7 +19,7 @@ import kotlin.random.Random
  * and adds time to the clock. The run ends when the clock runs out. Skipping a level costs time.
  * The clock doesn't start until the first tap, so the first board can be studied for free.
  *
- * Zen mode (picked before the first tap) has no clock and never ends; skipping is free.
+ * Zen (Lumen Zen on the menu) has no clock and never ends; skipping is free.
  * The screen keeps a count of every board ever solved in Zen.
  */
 class LumenState(private val random: Random = Random.Default) : SavableGame {
@@ -44,8 +44,6 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
         const val SPLIT_LEVEL = 6
         const val BOLT_LEVEL = 9
         private const val SAVE_VERSION = 2
-        /** Where the count of every board ever solved in Zen mode is kept. */
-        const val ZEN_SOLVED_KEY = "LUMEN_ZEN"
 
         /** Directions: right, down, left, up. */
         val DX = intArrayOf(1, 0, -1, 0)
@@ -104,10 +102,9 @@ class LumenState(private val random: Random = Random.Default) : SavableGame {
     private var over = false
     override val isGameOver get() = over
     override val hasProgress get() = started || level > 1
-    /** Zen has no clock, so there's nothing to pause, and the menu doesn't offer to resume it. */
+    /** Zen has no clock, so there's nothing to pause. */
     override var paused = false
         set(value) { field = value && !zen }
-    override val offerResume get() = hasProgress && !isGameOver && !zen
 
     val solved get() = crystalsTotal > 0 && crystalsLit == crystalsTotal && !mineLit
     val solving get() = solveTimer >= 0f
