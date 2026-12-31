@@ -28,6 +28,8 @@ Best scores are stored on the device and shown on the menu and in each game.
 
 **Cloud save and leaderboards:** optional, off by default, and only in the Google Play version. Turn on either under **Menu → Cloud save & leaderboards** on the main menu; both use Google Play Games. Cloud save keeps bests, unfinished games and the Hill Rider garage in your Google account and combines progress from several devices. Leaderboards post your best in each game. Setup and sync rules are in [play-games.md](docs/play-store/play-games.md).
 
+**Pop-ups on the home page:** at most one each time the app is started. *What's new* shows once after a major update, with the notes of any updates you skipped combined. To announce one, add a `Release` to [`ReleaseNotes.kt`](app/src/main/java/com/thomasgleiforst/androidgame/home/ReleaseNotes.kt). In the Google Play version, a second pop-up suggests cloud save and leaderboards if both are off, from the third start on. **Remind me later** waits a week and **Never show this again** stops it. It never shows within a day of *What's new*.
+
 **Starting over:** in any game, tap **Menu → Restart**. If a run is in progress it asks first. The score so far still counts towards your best (Hill Rider also pays out the run's coins), except in Boomtown, where only finished games count.
 
 Leaving a game (Menu button, back gesture, or switching apps) pauses it and saves it to the device, so it survives the app being closed. The menu marks those games with **Resume**, and you tap to continue. Finished games aren't saved.
