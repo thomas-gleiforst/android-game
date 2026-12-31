@@ -36,6 +36,9 @@ import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.HillMap
 import com.thomasgleiforst.androidgame.hillrider.Part
 import com.thomasgleiforst.androidgame.boomtown.BoomtownState
+import com.thomasgleiforst.androidgame.home.HomePopup
+import com.thomasgleiforst.androidgame.home.HomePopups
+import com.thomasgleiforst.androidgame.home.ReleaseNotes
 import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState
@@ -45,7 +48,7 @@ import com.thomasgleiforst.androidgame.wordvault.WordVaultState
  * tested again. Every button acts straight away, and its effect shows on the line above it.
  */
 @Composable
-fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
+fun DevToolsScreen(garage: Garage, sessions: GameSessions, popups: HomePopups, onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val scores = rememberHighScores()
     // Stored values aren't Compose state, so bump this after every change to redraw.
@@ -68,6 +71,20 @@ fun DevToolsScreen(garage: Garage, sessions: GameSessions, onBack: () -> Unit) {
             Text("Dev tools", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
             Text("Only in development builds. Changes apply right away and can't be undone.", color = Color(0xFFB0BEC5))
             DevButtons { DevButton("Back to menu", onBack) }
+
+            Section("Home page pop-ups") {
+                Line("Opens one now, whether or not it's due. Google Play can't be set up in this build.")
+                DevButtons {
+                    DevButton("What's new") {
+                        popups.preview(HomePopup.WhatsNew(ReleaseNotes.all.flatMap { it.items }))
+                        onBack()
+                    }
+                    DevButton("Google Play") {
+                        popups.preview(HomePopup.PlayGames)
+                        onBack()
+                    }
+                }
+            }
 
             Section("Best scores") {
                 Game.entries.forEach { game ->

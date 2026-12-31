@@ -29,10 +29,12 @@ import com.thomasgleiforst.androidgame.common.ScoreShare
 import com.thomasgleiforst.androidgame.hillrider.Garage
 import com.thomasgleiforst.androidgame.hillrider.GarageScreen
 import com.thomasgleiforst.androidgame.hillrider.HillRiderScreen
+import com.thomasgleiforst.androidgame.home.HomePopupDialog
 import com.thomasgleiforst.androidgame.lucky21.Lucky21Screen
 import com.thomasgleiforst.androidgame.lumen.LumenScreen
 import com.thomasgleiforst.androidgame.merge.MergeScreen
 import com.thomasgleiforst.androidgame.overflow.OverflowScreen
+import com.thomasgleiforst.androidgame.play.Leaderboards
 import com.thomasgleiforst.androidgame.play.LocalProgress
 import com.thomasgleiforst.androidgame.play.PlayGamesLink
 import com.thomasgleiforst.androidgame.play.PlayGamesScreen
@@ -51,6 +53,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var tutorials: TutorialsSeen
     private lateinit var progress: LocalProgress
     private lateinit var playGames: PlayGamesLink
+    private val homePopups get() = (application as GameLabApp).homePopups
 
     /**
      * False while a game is open, null until the first screen shows. Progress from the cloud is
@@ -105,7 +108,7 @@ class MainActivity : ComponentActivity() {
                     LocalTutorial provides game?.let { g -> { tutorial = g.name } },
                 ) {
                     if (game == null && inDevTools && BuildConfig.DEBUG) {
-                        DevToolsScreen(garage, sessions, onBack = { inDevTools = false })
+                        DevToolsScreen(garage, sessions, homePopups, onBack = { inDevTools = false })
                     } else if (game == null && inPlayGames) {
                         PlayGamesScreen(playGames, onBack = { inPlayGames = false })
                     } else if (game == null && inSaves) {
@@ -165,9 +168,33 @@ class MainActivity : ComponentActivity() {
                             tutorial = null
                         }
                     }
+                    val onHome = game == null && learning == null && !inPlayGames && !inSaves && !inDevTools
+                    LaunchedEffect(onHome) { if (onHome) pickHomePopup() }
+                    homePopups.showing?.takeIf { onHome }?.let { popup ->
+                        HomePopupDialog(
+                            popup,
+                            onClose = homePopups::close,
+                            onSetUp = {
+                                homePopups.close()
+                                // Not there in test builds, which can only preview this pop-up.
+                                inPlayGames = PlayGamesLink.available(this@MainActivity)
+                            },
+                            onNever = homePopups::neverAskAboutPlay,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    private fun pickHomePopup() {
+        val app = packageManager.getPackageInfo(packageName, 0)
+        homePopups.onHome(
+            updated = app.lastUpdateTime > app.firstInstallTime,
+            offerPlay = PlayGamesLink.available(this) && !playGames.cloudOn && !playGames.boardsOn &&
+                Leaderboards.live.keys.any { HighScores(this).best(it) > 0 },
+            nowHours = (System.currentTimeMillis() / 3_600_000).toInt(),
+        )
     }
 
     /** Opens the bug form with the details needed to look into a problem in [game], or on the main menu if null. */
