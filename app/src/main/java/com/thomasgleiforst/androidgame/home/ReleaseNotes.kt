@@ -29,9 +29,13 @@ object ReleaseNotes {
                     Game.RICOCHET,
                 ),
                 NewsItem(
-                    "Word Vault: Timed and Zen",
-                    "Race the clock or take your time. Words now grow a letter every ten vaults.",
-                    Game.WORD_VAULT,
+                    "Word Vault: race the clock",
+                    "Every word you crack wins time. Words now grow a letter every ten vaults.",
+                    Game.WORD_VAULT_TIMED,
+                ),
+                NewsItem(
+                    "New main menu",
+                    "Games are grouped by type. The Zen versions are now games of their own.",
                 ),
             ),
         ),

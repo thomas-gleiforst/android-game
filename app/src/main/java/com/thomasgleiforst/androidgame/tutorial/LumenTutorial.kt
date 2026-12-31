@@ -53,7 +53,8 @@ private fun Stage.solved(since: Float, vararg crystals: Pair<Int, Int>) {
     if (k in 0f..1f) for ((c, r) in crystals) drawFlare(at(c, r), CELL * u, k)
 }
 
-internal val lumenTutorial = listOf(
+/** Boards work the same in both versions. */
+private val boardSteps = listOf(
     TutorialStep(
         "Tap a mirror to turn it",
         "The laser shines in from the edge and bounces off mirrors. Tap a mirror to flip it between / and \\ and send " +
@@ -121,10 +122,13 @@ internal val lumenTutorial = listOf(
         mirror(4, 1, 1f, bolted = true)
         crystal(t, 2, 3, true); crystal(t, 4, 3, true); crystal(t, 3, 1, true)
     },
+)
+
+internal val lumenTutorial = boardSteps + listOf(
     TutorialStep(
         "Beat the clock",
         "The clock starts on your first tap. Solving a board adds time. Par is the fewest moves it can take, and solving in par " +
-            "scores double. Skipping costs ${LumenState.SKIP_COST.toInt()} seconds. Pick Zen before you start for no clock at all.",
+            "scores double. Skipping costs ${LumenState.SKIP_COST.toInt()} seconds.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
@@ -139,5 +143,21 @@ internal val lumenTutorial = listOf(
         box(10f, 24f, 80f * time / 60f, 2.4f, Accent, round = 1.2f)
         if (solved) label("Perfect! +$points  +${bonus}s", 50f, 41f, 8f, Shout)
         else label("Moves ${if (t > 1f) 1 else 0}   Par 2", 50f, 41f, 6f, Color(0xFFCFD8DC))
+    },
+)
+
+internal val lumenZenTutorial = boardSteps + listOf(
+    TutorialStep(
+        "Take your time",
+        "There's no clock and no end, and you can skip any board for free. Every board you solve adds to a total that never goes down.",
+        seconds = 4f,
+    ) { t ->
+        backdrop(Back)
+        val solved = t > 1.6f
+        label(if (solved) "8" else "7", 14f, 14f, 13f, fromLeft = true)
+        label("Solved this run", 14f, 25f, 4.4f, Color(0xFFB0BEC5), fromLeft = true)
+        label(if (solved) "43" else "42", 58f, 14f, 13f, Accent, fromLeft = true)
+        label("Solved ever", 58f, 25f, 4.4f, Color(0xFFB0BEC5), fromLeft = true)
+        if (solved) label("Solved!", 50f, 43f, 9f, Shout)
     },
 )

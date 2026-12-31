@@ -42,7 +42,7 @@ class WordBank(answers: Collection<String>, valid: Collection<String>) {
  * Cracking a vault scores more for fewer guesses, longer words and a streak of cracks in a row.
  * Hints reveal one letter and halve what the vault is worth.
  *
- * There are two modes, picked before the first letter. Timed is the default:
+ * There are two versions, each its own game on the menu:
  * - Zen has no clock. Failing a vault costs a key, and the run ends when the last key is gone.
  *   Cracking a vault in 3 guesses or fewer wins a key back. A hint costs a key too, and a hinted
  *   vault can't win one back. The last key can't be spent on a hint.
@@ -333,8 +333,6 @@ class WordVaultState(
         const val GAP = '_'
         private const val GAP_CODE = 26
         private const val SAVE_VERSION = 2
-        /** Where the timed mode keeps its best score. Zen keeps the game's own, from before there were modes. */
-        const val TIMED_BEST_KEY = "WORD_VAULT_TIMED"
         /** Seconds on the clock at the start of a timed run. */
         const val START_SECONDS = 180f
         /** Seconds a hint costs in a timed run. */

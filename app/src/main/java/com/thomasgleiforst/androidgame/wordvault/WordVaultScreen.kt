@@ -145,12 +145,6 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
             }
         }
     }
-    fun pickMode(timed: Boolean) {
-        state.timed = timed
-        best = scores.best(state.scoreKey)
-        tick++
-    }
-
     if (askHint && state.canHint) {
         val now = state.pointsIfCrackedNext()
         val after = state.pointsIfCrackedNext(state.hinted.size + 1)
@@ -205,7 +199,6 @@ fun WordVaultScreen(state: WordVaultState, onExit: () -> Unit) {
                 onHint = { askHint = true },
                 onNext = { act { state.next() } },
                 onRestart = restart,
-                onMode = ::pickMode,
             )
             Spacer(Modifier.height(6.dp))
             Keyboard(
@@ -365,28 +358,16 @@ private fun Status(
     onHint: () -> Unit,
     onNext: () -> Unit,
     onRestart: () -> Unit,
-    onMode: (timed: Boolean) -> Unit,
 ) {
     check(tick >= 0)
     Box(Modifier.fillMaxWidth().heightIn(min = 64.dp), contentAlignment = Alignment.Center) {
         when {
             animating -> {}
-            // Pick a mode before the first letter.
-            !state.started && !state.hasProgress -> Column(
-                Modifier.widthIn(max = 460.dp).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ModeChip("Timed", state.timed) { onMode(true) }
-                    ModeChip("Zen", !state.timed) { onMode(false) }
-                }
-                Text(
-                    if (state.timed) "Crack vaults to win time. Starts when you type."
-                    else "No clock. The run ends when you're out of keys.",
-                    color = Dim, fontSize = 13.sp, textAlign = TextAlign.Center,
-                )
-            }
+            !state.started && !state.hasProgress -> Text(
+                if (state.timed) "Crack vaults to win time. Starts when you type."
+                else "No clock. The run ends when you're out of keys.",
+                color = Dim, fontSize = 13.sp, textAlign = TextAlign.Center,
+            )
             state.phase == Phase.PLAYING -> Row(
                 Modifier.widthIn(max = 460.dp).fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -429,27 +410,12 @@ private fun Status(
 }
 
 /** The high-score key of the mode being played. */
-private val WordVaultState.scoreKey get() = if (timed) WordVaultState.TIMED_BEST_KEY else Game.WORD_VAULT.name
+private val WordVaultState.scoreKey get() = (if (timed) Game.WORD_VAULT_TIMED else Game.WORD_VAULT).name
 
 /** Minutes and seconds, rounded up so it only shows 0:00 when time is out. */
 private fun clock(seconds: Float): String {
     val s = ceil(seconds).toInt()
     return "%d:%02d".format(s / 60, s % 60)
-}
-
-@Composable
-private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (selected) Bg else Color(0xFFCFD8DC),
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(if (selected) Gold else Color(0xFF2A313B))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-    )
 }
 
 @Composable

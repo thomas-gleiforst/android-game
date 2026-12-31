@@ -79,7 +79,8 @@ private fun Stage.hearts(full: Int) {
     label("♥".repeat(full) + "♡".repeat(OverflowState.START_LIVES - full), 83f, 30f, 8f, Color(0xFFEF5350))
 }
 
-internal val overflowTutorial = listOf(
+/** Filling tubes works the same in both versions. */
+private val pouringSteps = listOf(
     TutorialStep(
         "Tap, then tap to pour",
         "Tap a tube to pick it up, then tap another to pour its top colour across. You can pour onto any colour as long " +
@@ -113,6 +114,9 @@ internal val overflowTutorial = listOf(
             label("+10", 74f, TOP - 4f - 5f * part(t, done, done + 1f), 6f, Points.fade(1f - part(t, 3.2f, 3.8f)))
         }
     },
+)
+
+internal val overflowTutorial = pouringSteps + listOf(
     TutorialStep(
         "Watch the pipe",
         "The pipe hangs over the tube it will drip into next and shows the colour. If that tube is full it spills, and " +
@@ -150,18 +154,44 @@ internal val overflowTutorial = listOf(
         if (t < 2.4f) finger(62f, PIPE + 1f, down = t in 1.1f..1.5f)
         if (t > 1.4f) label("+1", 74f, 14f - 4f * part(t, 1.4f, 2.4f), 6f, Points.fade(1f - part(t, 2.2f, 2.8f)))
     },
+)
+
+internal val overflowZenTutorial = pouringSteps + listOf(
     TutorialStep(
-        "Or relax in Zen",
-        "Pick Zen before your first pour for no lives and no speed-up. It only ends when a drip finds every tube full.",
+        "Let it drip",
+        "The pipe hangs over the tube it will drip into next and shows the colour. A drip into a full tube just splashes. " +
+            "There are no lives to lose, and it never speeds up.",
         seconds = 4f,
     ) { t ->
         backdrop(Back)
-        val zen = t > 1.6f
-        box(18f, 22f, 32f, 13f, if (zen) Color(0xFF263238) else Teal, round = 6.5f)
-        box(54f, 22f, 26f, 13f, if (zen) Teal else Color(0xFF263238), round = 6.5f)
-        label("Classic", 34f, 28.5f, 6f, if (zen) Color(0xFFCFD8DC) else Back)
-        label("Zen", 67f, 28.5f, 6f, if (zen) Back else Color(0xFFCFD8DC))
-        val k = ease(t, 0.6f, 1.4f)
-        finger(mix(40f, 72f, k), mix(48f, 33f, k), down = t in 1.5f..1.9f)
+        val land = 1.9f
+        pipe(18f, 54f, mix(18f, 36f, ease(t, 2.1f, 2.4f)))
+        tube(18f, listOf(RED, BLUE, BLUE, GREEN)); tube(36f, listOf(PURPLE)); tube(54f, listOf(YELLOW, GREEN))
+        if (t < 1.6f) waiting(18f, YELLOW, 1f - t / 1.6f)
+        else if (t < land) falling(18f, YELLOW, OverflowState.CAPACITY, part(t, 1.6f, land))
+        else {
+            val splash = part(t, land, land + 0.8f)
+            if (splash < 1f) drawSpill(YELLOW, px(18f, TOP), WIDE * u, splash)
+            if (t > 2.4f) waiting(36f, RED, 1f - (t - 2.4f) / 4f)
+            label("No harm done", 82f, 42f, 5f, Points)
+        }
+        label("∞", 83f, 30f, 11f, Teal)
+    },
+    TutorialStep(
+        "Keep some room",
+        "The run only ends when a drip finds every tube full. Clear a tube now and then and you can go on as long as you like.",
+        seconds = 4f,
+    ) { t ->
+        backdrop(Back)
+        val land = 1.9f
+        pipe(18f, 54f, 36f)
+        tube(18f, listOf(RED, BLUE, BLUE, GREEN)); tube(36f, listOf(PURPLE, YELLOW, RED, RED)); tube(54f, listOf(YELLOW, GREEN, PURPLE, BLUE))
+        if (t < 1.6f) waiting(36f, YELLOW, 1f - t / 1.6f)
+        else if (t < land) falling(36f, YELLOW, OverflowState.CAPACITY, part(t, 1.6f, land))
+        else {
+            val splash = part(t, land, land + 0.8f)
+            if (splash < 1f) drawSpill(YELLOW, px(36f, TOP), WIDE * u, splash)
+            label("All full!", 82f, 36f, 7f, Color(0xFFFF8A80))
+        }
     },
 )

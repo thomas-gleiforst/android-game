@@ -58,7 +58,7 @@ data class CloudSave(
                     "run" -> runs[part[1]] = part[2]
                 }
             }
-            CloudSave(version, played, ints, runs, id, history)
+            CloudSave(version, played, ints, SplitModes.fix(runs), id, history)
         } catch (_: Exception) {
             null
         }

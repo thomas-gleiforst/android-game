@@ -2,8 +2,6 @@ package com.thomasgleiforst.androidgame.overflow
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -218,8 +215,8 @@ internal fun DrawScope.drawSpill(color: Int, mouth: Offset, tubeW: Float, u: Flo
 fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
     val scores = rememberHighScores()
     // Classic and Zen keep separate best scores.
-    fun bestKey() = if (state.zen) OverflowState.ZEN_BEST_KEY else Game.OVERFLOW.name
-    var best by remember { mutableIntStateOf(scores.best(bestKey())) }
+    val bestKey = (if (state.zen) Game.OVERFLOW_ZEN else Game.OVERFLOW).name
+    var best by remember { mutableIntStateOf(scores.best(bestKey)) }
     var newBest by remember { mutableStateOf(false) }
     // Each spout glides between tubes rather than jumping: its column in its row.
     val spouts = remember { mutableListOf<Float>() }
@@ -233,17 +230,15 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
         }
         if (!wasOver && state.isGameOver) {
             val previous = best
-            best = scores.submit(bestKey(), state.score)
+            best = scores.submit(bestKey, state.score)
             newBest = best > previous
         }
     }
     val measurer = rememberTextMeasurer()
-    // Bumped when the mode changes, so the header redraws before the game loop starts.
-    var modeTaps by remember { mutableIntStateOf(0) }
 
     // Restarting mid-run still counts the score so far.
     val restart = {
-        if (!state.isGameOver) best = scores.submit(bestKey(), state.score)
+        if (!state.isGameOver) best = scores.submit(bestKey, state.score)
         state.reset()
         newBest = false
         spouts.clear()
@@ -258,7 +253,6 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             frame
-            modeTaps
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column {
                     Text("${state.score}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Bold)
@@ -275,15 +269,6 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
                         )
                     }
                     Text("Level ${state.level}", color = Color(0xFFB0BEC5), fontSize = 14.sp)
-                }
-            }
-            if (!state.started) {
-                // Pick a mode before the first pour.
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ModeChip("Classic", !state.zen) { state.zen = false; best = scores.best(bestKey()); modeTaps++ }
-                    Spacer(Modifier.width(8.dp))
-                    ModeChip("Zen", state.zen) { state.zen = true; best = scores.best(bestKey()); modeTaps++ }
                 }
             }
             Spacer(Modifier.height(4.dp))
@@ -413,18 +398,4 @@ fun OverflowScreen(state: OverflowState, onExit: () -> Unit) {
 
         if (state.paused.also { frame }) PausedOverlay { state.paused = false }
     }
-}
-
-@Composable
-private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (selected) Color(0xFF12161F) else Color(0xFFCFD8DC),
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .background(if (selected) Color(0xFF26C6DA) else Color(0xFF263238), RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
 }

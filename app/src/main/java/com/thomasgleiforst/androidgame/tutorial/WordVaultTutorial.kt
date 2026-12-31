@@ -47,7 +47,8 @@ private fun Stage.keys(count: Int, y: Float) {
     for (i in 0 until WordVaultState.START_KEYS) label("\uD83D\uDD11", 34f + i * 16f, y, 11f, Color.White.copy(alpha = if (i < count) 1f else 0.18f))
 }
 
-internal val wordVaultTutorial = listOf(
+/** Guessing works the same in both versions. */
+private val guessingSteps = listOf(
     TutorialStep(
         "Guess the secret word",
         "Each vault hides a word. Type any real word of the right length and press Enter. Tap a letter you typed to change just that one. You get " +
@@ -87,10 +88,13 @@ internal val wordVaultTutorial = listOf(
         word(VaultWords.SECRET, 16f, 20f, 12.5f, shown = part(t, 1.4f, 2.2f) * 5f, typed = (t / 0.3f).toInt())
         if (t > 2.3f) label("Cracked! +250", 50f, 46f, 8f, Right)
     },
+)
+
+internal val wordVaultTutorial = guessingSteps + listOf(
     TutorialStep(
-        "Timed: race the clock",
+        "Race the clock",
         "Every vault you crack wins time, and more if you have guesses to spare. You win a little less each vault. The run " +
-            "ends when the clock does. Pick a mode before you type.",
+            "ends when the clock does.",
         seconds = 4.5f,
     ) { t ->
         backdrop(Back)
@@ -101,9 +105,13 @@ internal val wordVaultTutorial = listOf(
         word(VaultWords.SECRET, 16f, 23f, 12.5f, shown = part(t, 1.2f, 2f) * 5f)
         if (cracked) label("Cracked! +${WordVaultState.timeBonus(0, 3)}s", 50f, 46f, 8f, Right)
     },
+    hintStep(timed = true),
+)
+
+internal val wordVaultZenTutorial = guessingSteps + listOf(
     TutorialStep(
-        "Zen: look after your keys",
-        "Zen has no clock. Failing a vault costs one of your ${WordVaultState.START_KEYS} keys, and the run ends when they're gone. Crack a vault " +
+        "Look after your keys",
+        "There's no clock. Failing a vault costs one of your ${WordVaultState.START_KEYS} keys, and the run ends when they're gone. Crack a vault " +
             "in 3 guesses or fewer, without hints, to win a key back.",
         seconds = 4.5f,
     ) { t ->
@@ -116,22 +124,27 @@ internal val wordVaultTutorial = listOf(
             else -> label("3 keys to start", 50f, 42f, 6f, Dim)
         }
     },
-    TutorialStep(
-        "Stuck? Take a hint",
-        "A hint puts one letter in place, but it halves what the vault is worth. It also costs " +
-            "${WordVaultState.HINT_SECONDS} seconds in Timed, or a key in Zen. You can't use one on your last key.",
-        seconds = 4f,
-    ) { t ->
-        backdrop(Back)
-        val used = t > 1.4f
-        repeat(5) { i ->
-            val on = used && i == 2
-            tile(16f + i * 14f, 6f, 12.5f, edge = if (on) Right else Edge)
-            if (on) label("A", 22.25f + i * 14f, 12.25f, 7f, Right)
-        }
-        keys(if (used) 2 else 3, 29f)
-        box(29f, 43f, 42f, 11f, Color(0xFF2A313B), round = 5.5f)
-        label("Hint (1 key)", 50f, 48.5f, 5f, Gold)
-        if (t < 2f) finger(66f, 51f, down = t in 1.1f..1.5f)
-    },
+    hintStep(timed = false),
 )
+
+private fun hintStep(timed: Boolean) = TutorialStep(
+    "Stuck? Take a hint",
+    "A hint puts one letter in place, but it halves what the vault is worth. It also " +
+        if (timed) "takes ${WordVaultState.HINT_SECONDS} seconds off the clock." else "costs a key. You can't use one on your last key.",
+    seconds = 4f,
+) { t ->
+    backdrop(Back)
+    val used = t > 1.4f
+    repeat(5) { i ->
+        val on = used && i == 2
+        tile(16f + i * 14f, 6f, 12.5f, edge = if (on) Right else Edge)
+        if (on) label("A", 22.25f + i * 14f, 12.25f, 7f, Right)
+    }
+    if (timed) {
+        val left = 125 - t.toInt() - if (used) WordVaultState.HINT_SECONDS else 0
+        label("%d:%02d".format(left / 60, left % 60), 50f, 30f, 11f, Gold)
+    } else keys(if (used) 2 else 3, 29f)
+    box(29f, 43f, 42f, 11f, Color(0xFF2A313B), round = 5.5f)
+    label(if (timed) "Hint (−${WordVaultState.HINT_SECONDS}s)" else "Hint (1 key)", 50f, 48.5f, 5f, Gold)
+    if (t < 2f) finger(66f, 51f, down = t in 1.1f..1.5f)
+}
