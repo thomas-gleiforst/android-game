@@ -27,7 +27,9 @@ If sign-in works but cloud save says it couldn't reach the cloud save, look for 
 
 ## How syncing works
 
-`CloudSave.kt` holds the merge rules and `PlayGamesLink.kt` talks to Google. A sync runs when the app opens, when you return to the main menu and when you leave the app. Downloaded progress is only put in place on the main menu, never during a game. New saved data is picked up by itself if it's in the `high_scores`, `hill_rider_garage`, `tutorials` or `saved_games` preferences; anything that can go down as well as up (like coins) needs a rule in `CloudSave.merge`.
+`CloudSave.kt` holds the merge rules and `PlayGamesLink.kt` talks to Google. A sync runs when the app opens, when you return to the main menu and when you leave the app. Downloaded progress is only put in place on the main menu, never during a game. New saved data is picked up by itself if it's in the `high_scores`, `hill_rider_garage`, `tutorials` or `saved_games` preferences; anything that can go down as well as up (like coins) needs a rule in `CloudSave.merge`. The menu's play times (`play_stats`) stay on the device on purpose.
+
+Zen versions used to share a saved run with their game. `SplitModes.kt` moves such runs to the right game whenever an older save is read.
 
 If two devices both play offline after their last sync, their wallets can't be told apart, so the larger one is kept rather than the sum.
 

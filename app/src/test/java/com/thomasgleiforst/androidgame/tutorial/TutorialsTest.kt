@@ -49,6 +49,7 @@ class TutorialsTest {
         assertFalse(seen.shouldOffer(Game.LUMEN, best = 0, inProgress = true))
         seen.markSeen(Game.LUMEN)
         assertFalse(seen.shouldOffer(Game.LUMEN, best = 0, inProgress = false))
+        assertFalse(seen.shouldOffer(Game.LUMEN_ZEN, best = 0, inProgress = false))
         assertTrue(seen.shouldOffer(Game.DODGE, best = 0, inProgress = false))
     }
 

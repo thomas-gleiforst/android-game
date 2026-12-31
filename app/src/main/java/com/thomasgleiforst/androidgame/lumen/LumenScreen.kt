@@ -104,7 +104,7 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
     var best by remember { mutableIntStateOf(scores.best(Game.LUMEN.name)) }
     var newBest by remember { mutableStateOf(false) }
     // Every board ever solved in Zen mode.
-    var zenTotal by remember { mutableIntStateOf(scores.best(LumenState.ZEN_SOLVED_KEY)) }
+    var zenTotal by remember { mutableIntStateOf(scores.best(Game.LUMEN_ZEN.name)) }
     val angles = remember { Angles() }
     val frame by rememberGameLoop { dt ->
         val wasOver = state.isGameOver
@@ -177,15 +177,6 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
                 }
                 }
             }
-            if (!state.started) {
-                // Pick a mode before the first tap.
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ModeChip("Timed", !state.zen) { state.zen = false; taps++ }
-                    Spacer(Modifier.width(8.dp))
-                    ModeChip("Zen", state.zen) { state.zen = true; taps++ }
-                }
-            }
             Spacer(Modifier.height(6.dp))
             // The clock as a bar, full at a minute.
             if (!state.zen) Box(
@@ -244,7 +235,7 @@ fun LumenScreen(state: LumenState, onExit: () -> Unit) {
                             if (state.tap(x, y)) {
                                 taps++
                                 if (state.zen && state.solving) {
-                                    zenTotal = scores.submit(LumenState.ZEN_SOLVED_KEY, scores.best(LumenState.ZEN_SOLVED_KEY) + 1)
+                                    zenTotal = scores.submit(Game.LUMEN_ZEN.name, scores.best(Game.LUMEN_ZEN.name) + 1)
                                 }
                             }
                         }
@@ -428,17 +419,3 @@ internal fun DrawScope.drawMine(mid: Offset, c: Float, lit: Boolean, time: Doubl
 /** The ring that spreads from each crystal when a board is solved, [u] from 0 to 1. */
 internal fun DrawScope.drawFlare(mid: Offset, c: Float, u: Float) =
     drawCircle(Color(0xFFFFF59D).copy(alpha = 0.6f * (1f - u)), c * (0.3f + 0.6f * u), mid, style = Stroke(width = c * 0.06f))
-
-@Composable
-private fun ModeChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Text(
-        label,
-        color = if (selected) background else Color(0xFFCFD8DC),
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Bold,
-        modifier = Modifier
-            .background(if (selected) accent else Color(0xFF263238), RoundedCornerShape(50))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-    )
-}

@@ -144,8 +144,7 @@ private const val FILE_NAME = "game-labs-saves"
 private fun titles(names: Set<String>) = Game.entries.filter { it.name in names }.joinToString { it.title }
 
 private fun describe(changes: SaveFile.Changes, newer: Boolean) = buildList {
-    // Extra bests, like Boomtown's per length, have keys that start with their game's name.
-    val scores = Game.entries.filter { g -> changes.betterScores.any { it == g.name || it.startsWith(g.name + "_") } }
+    val scores = changes.betterScores.mapNotNull(Game::ofScore).distinct().sorted()
     if (scores.isNotEmpty()) add("Better scores: ${scores.joinToString { it.title }}.")
     if (changes.garage) add("Hill Rider garage: coins, parts, maps and cars are added.")
     titles(changes.runsAdded).let { if (it.isNotEmpty()) add("Unfinished games added: $it.") }

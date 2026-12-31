@@ -1,12 +1,14 @@
 package com.thomasgleiforst.androidgame
 
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var garage: Garage
     private lateinit var scoreBoard: ScoreBoard
     private lateinit var tutorials: TutorialsSeen
+    private lateinit var stats: PlayStats
     private lateinit var progress: LocalProgress
     private lateinit var playGames: PlayGamesLink
 
@@ -67,6 +70,7 @@ class MainActivity : ComponentActivity() {
         val scores = HighScores(applicationContext)
         scoreBoard = ScoreBoard(scores, garage)
         tutorials = TutorialsSeen(PrefsStore(applicationContext, "tutorials"))
+        stats = PlayStats(PrefsStore(applicationContext, "play_stats"), SystemClock::elapsedRealtime)
         progress = LocalProgress(applicationContext)
         playGames = PlayGamesLink(
             this, progress, scores,
@@ -78,6 +82,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 var current by rememberSaveable { mutableStateOf<String?>(null) }
+                // The menu category being looked at, still there after coming back from a game.
+                var category by rememberSaveable { mutableStateOf<String?>(null) }
                 var inGarage by rememberSaveable { mutableStateOf(false) }
                 var inPlayGames by rememberSaveable { mutableStateOf(false) }
                 var inDevTools by rememberSaveable { mutableStateOf(false) }
@@ -87,6 +93,10 @@ class MainActivity : ComponentActivity() {
                 val game = current?.let { name -> Game.entries.firstOrNull { it.name == name } }
                 LaunchedEffect(game, inGarage) {
                     GameLog.log("Screen: " + (game?.title ?: "Main menu") + if (inGarage && game != null) " garage" else "")
+                }
+                DisposableEffect(game) {
+                    game?.let(stats::start)
+                    onDispose { stats.leave() }
                 }
                 val learning = tutorial?.let { name -> Game.entries.firstOrNull { it.name == name } }
                 if (learning != null && learning == game) SideEffect { sessions.holdForTutorial(learning) }
@@ -124,13 +134,18 @@ class MainActivity : ComponentActivity() {
                         }
                     } else when (game) {
                         null -> MenuScreen(
-                            inProgress = sessions::inProgress,
-                            onPlay = {
-                                // The first time someone opens a game, show how it works.
-                                if (tutorials.shouldOffer(it, scores.best(it.name), sessions.inProgress(it))) tutorial = it.name
-                                current = it.name
-                            },
-                            onTutorial = { tutorial = it.name },
+                            MenuActions(
+                                inProgress = sessions::inProgress,
+                                onPlay = {
+                                    // The first time someone opens a game, show how it works.
+                                    if (tutorials.shouldOffer(it, scores.best(it.name), sessions.inProgress(it))) tutorial = it.name
+                                    current = it.name
+                                },
+                                onTutorial = { tutorial = it.name },
+                            ),
+                            stats,
+                            open = category?.let { name -> Category.entries.firstOrNull { it.name == name } },
+                            onOpen = { category = it?.name },
                             onShareAll = { ScoreShare.shareAll(this@MainActivity, scoreBoard.all()) },
                             onReportBug = { sendReport(null) },
                             onPlayGames = if (PlayGamesLink.available(this@MainActivity)) ({ inPlayGames = true }) else null,
@@ -150,11 +165,14 @@ class MainActivity : ComponentActivity() {
                         Game.DODGE -> DodgeScreen(sessions.dodge, onExit = exit)
                         Game.CASCADE -> CascadeScreen(sessions.cascade, onExit = exit)
                         Game.OVERFLOW -> OverflowScreen(sessions.overflow, onExit = exit)
+                        Game.OVERFLOW_ZEN -> OverflowScreen(sessions.overflowZen, onExit = exit)
                         Game.LUMEN -> LumenScreen(sessions.lumen, onExit = exit)
+                        Game.LUMEN_ZEN -> LumenScreen(sessions.lumenZen, onExit = exit)
                         Game.RICOCHET -> RicochetScreen(sessions.ricochet, onExit = exit)
                         Game.BOOMTOWN -> BoomtownScreen(sessions.boomtown, onExit = exit)
                         Game.LUCKY_21 -> Lucky21Screen(sessions.lucky21, onExit = exit)
-                        Game.WORD_VAULT -> WordVaultScreen(sessions.wordVault, onExit = exit)
+                        Game.WORD_VAULT_TIMED -> WordVaultScreen(sessions.wordVaultTimed, onExit = exit)
+                        Game.WORD_VAULT -> WordVaultScreen(sessions.wordVaultZen, onExit = exit)
                         Game.WORD_ALCHEMY -> AlchemyScreen(sessions.alchemy, onExit = exit)
                         Game.SNUG -> SnugScreen(sessions.snug, onExit = exit)
                     }
@@ -201,11 +219,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        stats.resume()
         playGames.resume()
     }
 
     override fun onStop() {
         super.onStop()
+        stats.pause()
         sessions.pauseAndSaveAll()
         if (onMenu == false) progress.markPlayed()
         playGames.update()
