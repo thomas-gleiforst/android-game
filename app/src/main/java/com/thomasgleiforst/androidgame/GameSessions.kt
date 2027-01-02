@@ -16,6 +16,7 @@ import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.play.SplitModes
 import com.thomasgleiforst.androidgame.ricochet.RicochetState
 import com.thomasgleiforst.androidgame.snug.SnugState
+import com.thomasgleiforst.androidgame.tollbridge.TollBridgeState
 import com.thomasgleiforst.androidgame.towers.TowersState
 import com.thomasgleiforst.androidgame.wordvault.WordBank
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState
@@ -59,6 +60,7 @@ class GameSessions(private val context: Context) {
     val wordVaultZen get() = get(Game.WORD_VAULT) as WordVaultState
     val alchemy get() = get(Game.WORD_ALCHEMY) as AlchemyState
     val snug get() = get(Game.SNUG) as SnugState
+    val tollBridge get() = get(Game.TOLL_BRIDGE) as TollBridgeState
 
     /** Word lists bundled in the app, read the first time a word game opens. */
     private fun readWords(name: String) = context.assets.open("words/$name").bufferedReader().use { it.readText() }
@@ -95,6 +97,7 @@ class GameSessions(private val context: Context) {
         Game.WORD_VAULT -> WordVaultState(words, freshRandom()).apply { timed = false }
         Game.WORD_ALCHEMY -> AlchemyState(wordGraph, freshRandom())
         Game.SNUG -> SnugState(freshRandom())
+        Game.TOLL_BRIDGE -> TollBridgeState(freshRandom())
     }
 
     /**

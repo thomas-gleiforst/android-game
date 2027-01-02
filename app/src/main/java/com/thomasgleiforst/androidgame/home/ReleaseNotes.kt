@@ -16,6 +16,16 @@ data class Release(val id: Int, val items: List<NewsItem>)
 object ReleaseNotes {
     val all = listOf(
         Release(
+            2,
+            listOf(
+                NewsItem(
+                    "New game: Toll Bridge",
+                    "Build a bridge, then send heavier and heavier traffic over it for tolls. Know when to stop.",
+                    Game.TOLL_BRIDGE,
+                ),
+            ),
+        ),
+        Release(
             1,
             listOf(
                 NewsItem(

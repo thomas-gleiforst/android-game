@@ -9,6 +9,7 @@ import com.thomasgleiforst.androidgame.common.SaveWriter
 import com.thomasgleiforst.androidgame.lucky21.Lucky21State
 import com.thomasgleiforst.androidgame.lucky21.Lucky21State.Outcome
 import com.thomasgleiforst.androidgame.snug.SnugState
+import com.thomasgleiforst.androidgame.tollbridge.Crossing
 import com.thomasgleiforst.androidgame.wordvault.Mark
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState
 import java.io.File
@@ -99,6 +100,15 @@ class TutorialsTest {
         assertTrue(full.place(1, crowded.col, crowded.row))
         assertTrue(full.place(0, roomy.col, roomy.row))
         assertEquals(null, full.lastClear)
+    }
+
+    @Test
+    fun `toll bridge crossings end the way the pictures say`() = with(TollBridges) {
+        assertEquals(Crossing.Result.CROSSED, Crossing(gorge, road + truss, LIGHT).finish())
+        assertEquals(Crossing.Result.FELL, Crossing(gorge, road + truss, HEAVY).finish())
+        // On its own the road can't even carry the light one.
+        assertEquals(Crossing.Result.FELL, Crossing(gorge, road, LIGHT).finish())
+        assertTrue(cables.none { harbour.inLane(it.a, it.b) })
     }
 
     @Test

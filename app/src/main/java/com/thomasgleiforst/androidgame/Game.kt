@@ -91,6 +91,11 @@ enum class Game(
         "Fit pieces onto the board to fill rows and columns. Every deal can be placed if you find the order. Clear gems to earn spins, and spend them turning awkward pieces.",
         "pts", Color(0xFF4FC3F7), Category.PUZZLE, LocalDate.of(2026, 12, 28),
     ),
+    TOLL_BRIDGE(
+        "Toll Bridge",
+        "Build bridges that hold, then send traffic over for tolls. Every vehicle is heavier than the last, so move on in time or push your luck.",
+        "in tolls", Color(0xFF90B4E8), Category.PUZZLE, LocalDate.of(2027, 1, 2),
+    ),
     DODGE(
         "Dodge",
         "Drag to dodge falling blocks. They keep getting faster.",

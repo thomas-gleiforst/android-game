@@ -22,6 +22,7 @@ object BotScores {
         "WORD_VAULT_TIMED" to 3275,
         "WORD_ALCHEMY" to 2325,
         "SNUG" to 118350,
+        "TOLL_BRIDGE" to 32220,
         "DODGE" to 110,
     )
 
