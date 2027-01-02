@@ -16,5 +16,6 @@
   {"key": "WORD_VAULT_TIMED", "name": "Word Vault, timed", "unit": "pts"},
   {"key": "WORD_ALCHEMY", "name": "Word Alchemy", "unit": "pts"},
   {"key": "SNUG", "name": "Snug", "unit": "pts"},
+  {"key": "UNDERLINE", "name": "Underline", "unit": "pts"},
   {"key": "DODGE", "name": "Dodge", "unit": "s"}
 ]

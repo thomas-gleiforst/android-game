@@ -21,6 +21,7 @@ object Tutorials {
         Game.WORD_VAULT -> wordVaultZenTutorial
         Game.WORD_ALCHEMY -> alchemyTutorial
         Game.SNUG -> snugTutorial
+        Game.UNDERLINE -> underlineTutorial
         Game.DODGE -> dodgeTutorial
     }
 }

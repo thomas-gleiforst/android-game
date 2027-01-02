@@ -26,6 +26,7 @@ object Leaderboards {
         "WORD_VAULT_TIMED" to "CgkIl7z62rkSEAIQEg",
         "WORD_ALCHEMY" to "CgkIl7z62rkSEAIQDA",
         "SNUG" to "CgkIl7z62rkSEAIQEQ",
+        "UNDERLINE" to "", // Created once this is on main.
         "DODGE" to "CgkIl7z62rkSEAIQDQ",
     )
 

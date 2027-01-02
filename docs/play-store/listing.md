@@ -38,6 +38,7 @@ Everything to paste into Play Console for **Game Labs** (`com.gleiforst.gamelab`
 > • Word Vault: crack secret words one vault after another. They grow as you go. Race the clock in Timed or take your time in Zen.
 > • Word Alchemy: turn one word into another, one real word at a time.
 > • Snug: fit pieces onto the board to fill rows and columns. Every deal can be placed if you find the order.
+> • Underline: plan a metro by night and watch the rush by day, with one upgrade to pick every evening.
 > • Dodge: drag to dodge falling blocks that keep getting faster.
 >
 > MADE FOR QUICK BREAKS
