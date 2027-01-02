@@ -17,6 +17,8 @@ import com.thomasgleiforst.androidgame.lumen.LumenState
 import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.ricochet.RicochetState
+import com.thomasgleiforst.androidgame.shortcut.ShortcutBot
+import com.thomasgleiforst.androidgame.shortcut.ShortcutState
 import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.towers.TowerType
 import com.thomasgleiforst.androidgame.towers.TowersState
@@ -75,6 +77,7 @@ class BotScoresTest {
             "OVERFLOW" to best("OVERFLOW") { overflow(it) },
             "LUMEN" to best("LUMEN") { lumen(it) },
             "RICOCHET" to best("RICOCHET") { ricochet(it) },
+            "SHORTCUT" to best("SHORTCUT") { ShortcutBot(ShortcutState(Random(it)), think = 4f).play() },
             "BOOMTOWN_10" to best("BOOMTOWN_10") { boomtown(it, 10) },
             "BOOMTOWN_15" to best("BOOMTOWN_15") { boomtown(it, 15) },
             "BOOMTOWN_20" to best("BOOMTOWN_20") { boomtown(it, 20) },

@@ -14,6 +14,7 @@ object BotScores {
         "OVERFLOW" to 118890,
         "LUMEN" to 3900,
         "RICOCHET" to 7220,
+        "SHORTCUT" to 15384,
         "BOOMTOWN_10" to 1940,
         "BOOMTOWN_15" to 2925,
         "BOOMTOWN_20" to 3766,

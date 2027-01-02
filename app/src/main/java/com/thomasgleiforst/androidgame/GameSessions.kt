@@ -15,6 +15,7 @@ import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.play.SplitModes
 import com.thomasgleiforst.androidgame.ricochet.RicochetState
+import com.thomasgleiforst.androidgame.shortcut.ShortcutState
 import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.towers.TowersState
 import com.thomasgleiforst.androidgame.wordvault.WordBank
@@ -53,6 +54,7 @@ class GameSessions(private val context: Context) {
     val lumen get() = get(Game.LUMEN) as LumenState
     val lumenZen get() = get(Game.LUMEN_ZEN) as LumenState
     val ricochet get() = get(Game.RICOCHET) as RicochetState
+    val shortcut get() = get(Game.SHORTCUT) as ShortcutState
     val boomtown get() = get(Game.BOOMTOWN) as BoomtownState
     val lucky21 get() = get(Game.LUCKY_21) as Lucky21State
     val wordVaultTimed get() = get(Game.WORD_VAULT_TIMED) as WordVaultState
@@ -89,6 +91,7 @@ class GameSessions(private val context: Context) {
         Game.LUMEN -> LumenState(freshRandom())
         Game.LUMEN_ZEN -> LumenState(freshRandom()).apply { zen = true }
         Game.RICOCHET -> RicochetState(freshRandom())
+        Game.SHORTCUT -> ShortcutState(freshRandom())
         Game.BOOMTOWN -> BoomtownState(freshRandom())
         Game.LUCKY_21 -> Lucky21State(freshRandom())
         Game.WORD_VAULT_TIMED -> WordVaultState(words, freshRandom()).apply { timed = true }

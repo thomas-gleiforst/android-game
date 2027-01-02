@@ -16,6 +16,16 @@ data class Release(val id: Int, val items: List<NewsItem>)
 object ReleaseNotes {
     val all = listOf(
         Release(
+            2,
+            listOf(
+                NewsItem(
+                    "New game: Shortcut",
+                    "Drivers wear tracks over the grass wherever they want to go. Pave the right ones to keep the town moving.",
+                    Game.SHORTCUT,
+                ),
+            ),
+        ),
+        Release(
             1,
             listOf(
                 NewsItem(
