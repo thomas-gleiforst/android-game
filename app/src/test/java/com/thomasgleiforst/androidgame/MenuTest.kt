@@ -25,7 +25,8 @@ class MenuTest {
 
     @Test fun `games are new for two weeks, newest first`() {
         val new = Category.NEW.games(today) { false }
-        assertEquals(setOf(Game.RICOCHET, Game.SNUG), new.take(2).toSet())
+        assertTrue(Game.RICOCHET in new && Game.SNUG in new)
+        assertEquals(new.sortedByDescending { it.added }, new)
         assertFalse(Game.HILL_RIDER in new)
         assertTrue(Game.SNUG.isNew(Game.SNUG.added.plusDays(13)))
         assertFalse(Game.SNUG.isNew(Game.SNUG.added.plusDays(14)))

@@ -20,6 +20,7 @@ import com.thomasgleiforst.androidgame.ricochet.RicochetState
 import com.thomasgleiforst.androidgame.snug.SnugState
 import com.thomasgleiforst.androidgame.towers.TowerType
 import com.thomasgleiforst.androidgame.towers.TowersState
+import com.thomasgleiforst.androidgame.underline.UnderlineBot
 import com.thomasgleiforst.androidgame.wordvault.Mark
 import com.thomasgleiforst.androidgame.wordvault.WordBank
 import com.thomasgleiforst.androidgame.wordvault.WordVaultState
@@ -83,6 +84,7 @@ class BotScoresTest {
             "WORD_VAULT_TIMED" to best("WORD_VAULT_TIMED") { wordVault(it, timed = true) },
             "WORD_ALCHEMY" to best("WORD_ALCHEMY") { alchemy(it) },
             "SNUG" to best("SNUG") { snug(it) },
+            "UNDERLINE" to best("UNDERLINE") { UnderlineBot(it).play().score },
             "DODGE" to best("DODGE") { dodge(it) },
         )
         println("Bot best scores, for BotScores.kt:")
