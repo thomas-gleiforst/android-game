@@ -43,6 +43,7 @@ import com.thomasgleiforst.androidgame.play.PlayGamesScreen
 import com.thomasgleiforst.androidgame.ricochet.RicochetScreen
 import com.thomasgleiforst.androidgame.saves.SavesScreen
 import com.thomasgleiforst.androidgame.snug.SnugScreen
+import com.thomasgleiforst.androidgame.tollbridge.TollBridgeScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialsSeen
@@ -178,6 +179,7 @@ class MainActivity : ComponentActivity() {
                         Game.WORD_VAULT -> WordVaultScreen(sessions.wordVaultZen, onExit = exit)
                         Game.WORD_ALCHEMY -> AlchemyScreen(sessions.alchemy, onExit = exit)
                         Game.SNUG -> SnugScreen(sessions.snug, onExit = exit)
+                        Game.TOLL_BRIDGE -> TollBridgeScreen(sessions.tollBridge, onExit = exit)
                     }
                     if (learning != null) {
                         TutorialScreen(learning) {

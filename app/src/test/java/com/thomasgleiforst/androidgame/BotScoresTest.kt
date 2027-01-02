@@ -18,6 +18,8 @@ import com.thomasgleiforst.androidgame.merge.MergeBoard
 import com.thomasgleiforst.androidgame.overflow.OverflowState
 import com.thomasgleiforst.androidgame.ricochet.RicochetState
 import com.thomasgleiforst.androidgame.snug.SnugState
+import com.thomasgleiforst.androidgame.tollbridge.TollBridgeBot
+import com.thomasgleiforst.androidgame.tollbridge.TollBridgeState
 import com.thomasgleiforst.androidgame.towers.TowerType
 import com.thomasgleiforst.androidgame.towers.TowersState
 import com.thomasgleiforst.androidgame.wordvault.Mark
@@ -83,6 +85,7 @@ class BotScoresTest {
             "WORD_VAULT_TIMED" to best("WORD_VAULT_TIMED") { wordVault(it, timed = true) },
             "WORD_ALCHEMY" to best("WORD_ALCHEMY") { alchemy(it) },
             "SNUG" to best("SNUG") { snug(it) },
+            "TOLL_BRIDGE" to best("TOLL_BRIDGE") { TollBridgeBot(TollBridgeState(Random(it)), it).play() },
             "DODGE" to best("DODGE") { dodge(it) },
         )
         println("Bot best scores, for BotScores.kt:")
