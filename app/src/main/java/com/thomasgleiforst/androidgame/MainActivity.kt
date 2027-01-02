@@ -42,6 +42,7 @@ import com.thomasgleiforst.androidgame.play.PlayGamesLink
 import com.thomasgleiforst.androidgame.play.PlayGamesScreen
 import com.thomasgleiforst.androidgame.ricochet.RicochetScreen
 import com.thomasgleiforst.androidgame.saves.SavesScreen
+import com.thomasgleiforst.androidgame.shortcut.ShortcutScreen
 import com.thomasgleiforst.androidgame.snug.SnugScreen
 import com.thomasgleiforst.androidgame.towers.TowersScreen
 import com.thomasgleiforst.androidgame.tutorial.TutorialScreen
@@ -172,6 +173,7 @@ class MainActivity : ComponentActivity() {
                         Game.LUMEN -> LumenScreen(sessions.lumen, onExit = exit)
                         Game.LUMEN_ZEN -> LumenScreen(sessions.lumenZen, onExit = exit)
                         Game.RICOCHET -> RicochetScreen(sessions.ricochet, onExit = exit)
+                        Game.SHORTCUT -> ShortcutScreen(sessions.shortcut, onExit = exit)
                         Game.BOOMTOWN -> BoomtownScreen(sessions.boomtown, onExit = exit)
                         Game.LUCKY_21 -> Lucky21Screen(sessions.lucky21, onExit = exit)
                         Game.WORD_VAULT_TIMED -> WordVaultScreen(sessions.wordVaultTimed, onExit = exit)

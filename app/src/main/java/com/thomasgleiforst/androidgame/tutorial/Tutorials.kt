@@ -15,6 +15,7 @@ object Tutorials {
         Game.LUMEN -> lumenTutorial
         Game.LUMEN_ZEN -> lumenZenTutorial
         Game.RICOCHET -> ricochetTutorial
+        Game.SHORTCUT -> shortcutTutorial
         Game.BOOMTOWN -> boomtownTutorial
         Game.LUCKY_21 -> lucky21Tutorial
         Game.WORD_VAULT_TIMED -> wordVaultTutorial

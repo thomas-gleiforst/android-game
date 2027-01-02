@@ -61,6 +61,11 @@ enum class Game(
         "Aim a stream of balls and let them bounce through numbered bricks. Collect more balls, set off bombs and lasers, and break the bricks before they reach you.",
         "pts", Color(0xFFFF8A65), Category.ARCADE, LocalDate.of(2026, 12, 28),
     ),
+    SHORTCUT(
+        "Shortcut",
+        "Drivers won't wait for roads: they cut across the grass and wear tracks where they want to go. Pave the right ones and keep a growing town moving before tempers run out.",
+        "pts", Color(0xFF9CCC65), Category.ARCADE, LocalDate.of(2027, 1, 2),
+    ),
     BOOMTOWN(
         "Boomtown",
         "Buy up a little town against 1 to 3 AI rivals. Charge rent, build up your lots, steer your dice, and haggle for the lots you need. Play 10, 15 or 20 rounds, or endlessly until one player is left.",

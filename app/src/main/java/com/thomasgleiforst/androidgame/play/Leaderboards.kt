@@ -18,6 +18,7 @@ object Leaderboards {
         "LUMEN" to "CgkIl7z62rkSEAIQBg",
         "LUMEN_ZEN" to "CgkIl7z62rkSEAIQFA",
         "RICOCHET" to "CgkIl7z62rkSEAIQEA",
+        "SHORTCUT" to "",
         "BOOMTOWN_10" to "CgkIl7z62rkSEAIQBw",
         "BOOMTOWN_15" to "CgkIl7z62rkSEAIQCA",
         "BOOMTOWN_20" to "CgkIl7z62rkSEAIQCQ",
